@@ -6,6 +6,7 @@ use fashioncraft::{
     avatar::SurfaceMesh,
     avatar_look::{self, BoundPart, DecodedImage, LookChoice, PRESETS},
     avatar_maker::{self, MacroBody, MacroTargets},
+    avatar_shape::{self, BodyMeasurements},
     render::{AvatarLookDraw, AvatarPartDraw, GraphicImage},
 };
 use glam::{DVec3, Vec3};
@@ -319,15 +320,92 @@ fn draw_thumbnails(out: Arc<Mutex<Vec<Option<egui::ColorImage>>>>, ctx: egui::Co
     }
 }
 
+/// Axis-aligned scale of the head vertices from `before` to `after`: `avatar_shape::reshape`
+/// scales the body uniformly and stretches vertically above the crotch, leaving the head's
+/// deformation purely diagonal so fitted parts follow `after[anchor] + scale * (p - before[anchor])`.
+fn head_scale(before: &[DVec3], after: &[DVec3], neck_y: Option<f64>) -> DVec3 {
+    let cutoff = neck_y.map(|y| y + 0.02);
+    let indices: Vec<usize> = before
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| cutoff.is_none_or(|y| p.y > y))
+        .map(|(i, _)| i)
+        .collect();
+    if indices.len() < 3 {
+        return DVec3::ONE;
+    }
+    let n = indices.len() as f64;
+    let mean_before = indices.iter().map(|&i| before[i]).sum::<DVec3>() / n;
+    let mean_after = indices.iter().map(|&i| after[i]).sum::<DVec3>() / n;
+    let mut scale = [1.0; 3];
+    for (axis, out) in scale.iter_mut().enumerate() {
+        let (mut num, mut den) = (0.0, 0.0);
+        for &i in &indices {
+            let db = before[i][axis] - mean_before[axis];
+            let da = after[i][axis] - mean_after[axis];
+            num += db * da;
+            den += db * db;
+        }
+        if den > 1e-12 {
+            let s = num / den;
+            if s.is_finite() && s > 0.1 {
+                *out = s;
+            }
+        }
+    }
+    DVec3::from_array(scale)
+}
+
+/// Carry look parts fitted on the unreshaped MakeHuman body (`before`) onto the reshaped body
+/// (`after`), preserving head scale and local surface attachment for eyes, brows, lashes and hair.
+fn remap_look_parts(
+    before: &[DVec3],
+    after: &[DVec3],
+    neck_y: Option<f64>,
+    look: &mut avatar_look::Look,
+) {
+    if before.len() != after.len() || look.parts.is_empty() {
+        return;
+    }
+    let scale = head_scale(before, after, neck_y);
+    for part in &mut look.parts {
+        let points: Vec<DVec3> = part
+            .vertices
+            .iter()
+            .map(|v| Vec3::from_array(*v).as_dvec3())
+            .collect();
+        let anchors = avatar_look::nearest_body_vertices(before, &points);
+        for ((dst, p), a) in part.vertices.iter_mut().zip(&points).zip(anchors) {
+            let moved = after[a] + (*p - before[a]) * scale;
+            *dst = moved.as_vec3().to_array();
+        }
+    }
+}
+
 /// Write the body and look made from `body` and `choice` in a folder of `output` named after
-/// them, with the body's joints and anchors: the avatar file to offer.
-pub(super) fn write_made_avatar(
+/// them, optionally reshaped to exact `target` measurements, with the body's joints and anchors:
+/// the avatar file to offer.
+pub(super) fn write_made_avatar_to_cm(
     output: &Path,
     body: &MacroBody,
     choice: &LookChoice,
+    target: Option<&BodyMeasurements>,
 ) -> Result<PathBuf, String> {
-    let made = MacroTargets::bundled()?.make(body)?;
-    let hash = hash_of(&format!("{body:?}{choice:?}"));
+    let mut made = MacroTargets::bundled()?.make(body)?;
+    let reshaped_from = if let Some(target_m) = target {
+        let before = made.surface.vertices.clone();
+        let neck_y = made.joints.get("joint-neck").map(|p| p.y);
+        let (surface, joints) = avatar_shape::reshape(&made.surface, &made.joints, target_m)?;
+        made.surface = surface;
+        made.joints = joints;
+        Some((before, neck_y))
+    } else {
+        None
+    };
+    let hash = match target {
+        Some(t) => hash_of(&format!("{body:?}{choice:?}{t:?}")),
+        None => hash_of(&format!("{body:?}{choice:?}")),
+    };
     let dir = output.join(format!("avatar-makehuman-{hash:016x}"));
     let obj = super::avatar_shape_ui::write_avatar(&dir, &made.surface, &made.joints)?;
     let look_path = dir.join("look.json");
@@ -336,11 +414,24 @@ pub(super) fn write_made_avatar(
             std::fs::remove_file(&look_path).map_err(|e| e.to_string())?;
         }
     } else {
-        let look = avatar_look::make_look(&made, choice)?;
+        let mut look = avatar_look::make_look(&made, choice)?;
+        if let Some((before, neck_y)) = reshaped_from {
+            remap_look_parts(&before, &made.surface.vertices, neck_y, &mut look);
+        }
         let text = serde_json::to_string(&look).map_err(|e| e.to_string())?;
         std::fs::write(&look_path, text).map_err(|e| e.to_string())?;
     }
     Ok(obj)
+}
+
+/// Write the body and look made from `body` and `choice` in a folder of `output` named after
+/// them, with the body's joints and anchors: the avatar file to offer.
+pub(super) fn write_made_avatar(
+    output: &Path,
+    body: &MacroBody,
+    choice: &LookChoice,
+) -> Result<PathBuf, String> {
+    write_made_avatar_to_cm(output, body, choice, None)
 }
 
 impl Atelier {

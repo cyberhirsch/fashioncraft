@@ -3054,6 +3054,15 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Bust size" => "Talla de busto",
         "Bust firmness" => "Firmeza del busto",
         "Measurements" => "Medidas",
+        "Body proportions" => "Proporciones del cuerpo",
+        "Target measurements (cm)" => "Medidas objetivo (cm)",
+        "Match base" => "Igualar a la base",
+        "Set exact measurements in cm; the generated body is reshaped to match them." => {
+            "Indica medidas exactas en cm; el cuerpo generado se ajusta para coincidir con ellas."
+        }
+        "Reset target measurements to match the base body" => {
+            "Restablecer las medidas objetivo para igualar el cuerpo base"
+        }
         "Each from −100 % smaller to +100 % larger than the settings make it." => {
             "Cada una de −100 % más chica a +100 % más grande de lo que dan los ajustes."
         }

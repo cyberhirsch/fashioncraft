@@ -17,7 +17,8 @@ use std::{io::Read, path::Path};
 /// Largest garment or project file read, as in the template browser.
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 
-/// The garment in a saved garment, or the garment of a saved project.
+/// The garment in a saved garment, a saved project, or a parametric pattern
+/// specification (`*_specification.json`).
 fn read_garment(path: &Path) -> Result<GarmentTemplate, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -31,9 +32,25 @@ fn read_garment(path: &Path) -> Result<GarmentTemplate, String> {
     if let Ok(template) = serde_json::from_slice::<GarmentTemplate>(&bytes) {
         return Ok(template);
     }
-    serde_json::from_slice::<FittingProject>(&bytes)
-        .map(|project| project.template)
-        .map_err(|_| format!("{} is neither a garment nor a project", path.display()))
+    if let Ok(project) = serde_json::from_slice::<FittingProject>(&bytes) {
+        return Ok(project.template);
+    }
+    fashioncraft::garment::spec_json_import::from_slice(&bytes)
+        .map(|mut template| {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                let name = stem.strip_suffix("_specification").unwrap_or(stem).trim();
+                if !name.is_empty() {
+                    template.name = name.into();
+                }
+            }
+            template
+        })
+        .map_err(|spec_err| {
+            format!(
+                "{} is not a FashionCraft garment, project, or parametric pattern specification ({spec_err})",
+                path.display()
+            )
+        })
 }
 
 impl Atelier {
@@ -60,7 +77,7 @@ impl Atelier {
     pub(super) fn add_garment(&mut self) -> Result<(), String> {
         let Some(path) = FileDialog::new()
             .set_title("Add a garment")
-            .add_filter("FashionCraft garment or project", &["json"])
+            .add_filter("FashionCraft garment, project, or pattern spec", &["json"])
             .pick_file()
         else {
             return Ok(());
@@ -227,5 +244,89 @@ impl Atelier {
         }
         self.authoring.pose.draft = None;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_garment;
+    use fashioncraft::garment::presets::{self, GarmentKind};
+    use std::path::PathBuf;
+
+    fn temp_json_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "fashioncraft_garment_files_{}_{name}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn read_garment_loads_parametric_pattern_specification() {
+        let spec = r#"{
+            "pattern": {
+                "panels": {
+                    "front": {
+                        "translation": [0.0, 100.0, 12.0],
+                        "rotation": [0.0, 0.0, 0.0],
+                        "vertices": [[-15.0, 0.0], [15.0, 0.0], [15.0, 40.0], [-15.0, 40.0]],
+                        "edges": [
+                            {"endpoints": [0, 1]},
+                            {"endpoints": [1, 2]},
+                            {"endpoints": [2, 3]},
+                            {"endpoints": [3, 0]}
+                        ]
+                    },
+                    "back": {
+                        "translation": [0.0, 100.0, -12.0],
+                        "rotation": [0.0, 0.0, 0.0],
+                        "vertices": [[-15.0, 0.0], [-15.0, 40.0], [15.0, 40.0], [15.0, 0.0]],
+                        "edges": [
+                            {"endpoints": [0, 1]},
+                            {"endpoints": [1, 2]},
+                            {"endpoints": [2, 3]},
+                            {"endpoints": [3, 0]}
+                        ]
+                    }
+                },
+                "stitches": [
+                    [{"panel": "front", "edge": 1}, {"panel": "back", "edge": 2}],
+                    [{"panel": "front", "edge": 3}, {"panel": "back", "edge": 0}]
+                ]
+            },
+            "properties": {"units_in_meter": 100, "curvature_coords": "relative"}
+        }"#;
+        let path = temp_json_path("sample_skirt_specification");
+        std::fs::write(&path, spec).unwrap();
+        let loaded = read_garment(&path);
+        let _ = std::fs::remove_file(&path);
+        let template = loaded.expect("parametric spec should load via read_garment");
+        assert_eq!(template.version, 2);
+        assert_eq!(
+            template.name,
+            "fashioncraft_garment_files_".to_string()
+                + &format!("{}_sample_skirt", std::process::id())
+        );
+        assert_eq!(template.panels.len(), 2);
+        assert_eq!(template.seams.len(), 2);
+        assert!(template.compile().is_ok());
+    }
+
+    #[test]
+    fn read_garment_keeps_native_template_and_reports_invalid_json() {
+        let native = presets::basic(GarmentKind::Tshirt, 0);
+        let native_path = temp_json_path("native_tshirt");
+        std::fs::write(&native_path, serde_json::to_vec(&native).unwrap()).unwrap();
+        let loaded = read_garment(&native_path);
+        let _ = std::fs::remove_file(&native_path);
+        assert_eq!(loaded.unwrap().panels.len(), native.panels.len());
+
+        let bad_path = temp_json_path("invalid");
+        std::fs::write(&bad_path, r#"{"unrelated": true}"#).unwrap();
+        let err = read_garment(&bad_path).unwrap_err();
+        let _ = std::fs::remove_file(&bad_path);
+        assert!(
+            err.contains("parametric pattern specification"),
+            "unexpected error: {err}"
+        );
     }
 }

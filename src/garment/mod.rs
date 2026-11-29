@@ -27,6 +27,7 @@ pub mod seam;
 pub mod seam_break;
 pub mod shapes;
 pub mod shapes2d;
+pub mod spec_json_import;
 pub mod steam;
 pub mod svg_import;
 pub mod template;
