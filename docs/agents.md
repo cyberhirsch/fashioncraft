@@ -133,21 +133,21 @@ twice, after 3 and 10 seconds, and the chat says so. If it still fails, the turn
 went wrong in plain words (no JSON) and the work so far stays: write "continue" to go on. A wrong
 key, a model name or a used-up limit is not sent again.
 
-**A garment from a photo.** The system prompt tells the model to draft the closest base, simulate
-and show it within about ten steps, then adapt it, and never to delete a drafted front or back to
-draw it again by coordinates. `guide('dress_recipes')` gives the drafted dress's points and
-segments and three recipes made of existing tools: a halter or cut-in shoulders (`move_points`
-with `pieces [front, back]`, scooped armholes), a high-low hem (a point added in the middle of each
-hem, moved up in front and down behind, rounded with `bend_segment`) and a ruffle (`add_detail`
-ruffle), which comes last, once the body's fit, neckline and straps are settled. Ruffles are
-found from their seams and follow the garment: a reset lays them hanging from their hem again,
-and an edit of the dress under them on a drape lays them again from the new hem instead of being
-refused for starting inside them.
+**A garment from a photo or sketch.** The Assistant describes the visible silhouette, seams,
+neckline, length, fit and fabric, then uses `garment_spec` as its first drafting tool. It uses the
+kind and cut options in the tool's schema, including bodysuits, leotards and declarative
+`style_cuts` where supported. After the tool drafts, sews and simulates the garment, the Assistant
+inspects it with one `screenshot` from the reference angle. It makes at most one spec rebuild or
+two or three small seam or length adjustments, then simulates after the adjustments. The Assistant
+reports which custom cuts or details still need manual editing on the 2D board. See
+[`garment_spec`](garment-spec.md) and `guide('dress_recipes')`.
 
 **How long a job runs.** The Assistant works until the job is done: there is no limit on its
-steps. It is kept from wandering instead: every 15 steps without a simulation the model is told
-to put what there is on the body (simulate, check it, show it), to adapt the drafted base rather
-than delete it and draw pieces by coordinates, and to leave out a detail that fights it. Every 30
+steps. Every 15 steps without a simulation the model is told to simulate the current garment,
+read the check and show the result. A successful `garment_spec` call also resets that count. In a
+turn with an attached image, or after a `garment_spec` call in the same turn, every six successful
+low-level point edits prompt the model to stop sculpting, simulate, take one screenshot and report
+which details the person can finish on the 2D board. Every 30
 steps or 15 minutes of the model's time the chat shows a card with what the job has taken (and
 whether anything is on the body yet), with **Ask for the simpler way** (it stops after the current
 step and then asks to start from the drafted garment, simulate it and add the details after) and
@@ -324,7 +324,7 @@ goes away.
 | Tool | What it does |
 |---|---|
 | `draft_garment` | A base drafted from the avatar's measurements (or the defaults), with overrides in cm: `tshirt` (kimono sleeves), `shirt` (front, back and two set-in sleeves wrapped around the arms, each cap half eased into the armhole it faces), `dress` (sleeveless A-line), `skirt`, `trousers`. `mode` `add` (the default) wears it over the garment there, which keeps its pieces and drape: it must be draped first; the new garment keeps its arrangement around the avatar, goes on an outer layer, moves up to 8 cm out where it would start inside or within 3 mm of the other cloth, and its pieces are named after it ("t-shirt front"), in one undo step. `replace` drafts it instead of everything there. It warns when a piece starts touching the body. Each base is cut from a fitting fabric (a t-shirt in jersey, the others in light woven cotton), its own even when added over a garment of the same preset, and the reply names it. |
-| `garment_spec` | A whole garment from a description (`src/garment_spec.rs`, [garment-spec.md](garment-spec.md)): the model fills what it reads off a photo or a request (`kind` dress, top or skirt; `silhouette`; `length` or `length_cm`; `neckline`; `straps` or sleeves; `bodice` plain, darts, ruched, crossed or gathered; `skirt` plain, gathered, high-low, tiers or ruffle hem; `slit` with the wearer's side and its height; `closure`; `fabric`; `color_rgb`) and FashionCraft drafts every piece from the avatar's measurements, sews and places them, starts the simulation and answers once the cloth is at rest (at most 30 s) with what it `built`, the seams and the check, as `simulate` does. `mode` as `draft_garment`'s. The model then makes two or three corrections at most. |
+| `garment_spec` | Builds a whole garment from a description. The model reads the visible or requested features and fills the [spec](garment-spec.md). FashionCraft drafts every piece from the avatar's measurements, sews and places them, then simulates until the cloth comes to rest or 30 s elapse. It reports what it `built`, the seams and the check, as `simulate` does. `mode` works as in `draft_garment`. After inspecting the result, the model makes at most one spec rebuild or two or three small seam or length adjustments. |
 | `create_piece` | A new piece from a rectangle or an outline of points, named. |
 | `move_points` | Moves outline points by an offset in cm. With `pieces` instead of `piece` it moves the same points of several pieces in one step (a front and a back), so the seams between them stay equal: moving one side of a sewn segment alone is refused, and the error says to do this. |
 | `set_segment_length` | Makes a straight segment a given length, keeping its start, end or middle. |
@@ -405,6 +405,14 @@ the command accepts it. Four commands are not offered, each with its reason (`ed
 | `project_notes` | Adds or removes one of the notes kept with the project (who it is for, sizes, fabrics, the workshop's rules); they go to the model at the start of every conversation and show in the Assistant's new chat. |
 
 `fashioncraft-cli tools` prints the tools with their input schemas.
+
+**Strain by fabric.** `check_garment` compares each piece's stretch beyond rest length with a
+diagnostic threshold for its assigned fabric. Wovens and legacy `woven-reference` use 8 %.
+When both material directions extend at least 12 % under 5 N on a 5 cm strip, the threshold is
+45 % of the larger extension, rounded to a whole percent and clamped to 8–25 %. The jersey and
+stretch presets use 16 % and 25 %, respectively. A spot becomes a problem if at least 1 % of the
+piece exceeds its threshold or its peak reaches twice that threshold. With `details: true`, each
+strain spot includes `limit_percent`. The report's `strain_limit_percent` gives the 8 % fallback.
 
 **Cloth that starts inside cloth.** A change that would make cloth start inside other cloth or
 the body is undone and refused, with the pieces named. If the simulation still pauses on such an
