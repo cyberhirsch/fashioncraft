@@ -319,7 +319,10 @@ pub fn tools() -> Vec<Tool> {
             "Build a whole garment from a description: the way to make one from a photo or a \
              request. Fill in what you can see or were told (kind, silhouette, length, neckline, \
              straps or sleeves, bodice, skirt, slit, closure, fabric, colour) and leave out the \
-             rest. FashionCraft drafts every piece from the avatar's measurements with real \
+             rest. kind bodysuit (also leotard, swimsuit) is a stretch one-piece to the crotch \
+             with leg_cut low, classic or high; style_cuts cut colour-blocked panels between two \
+             edges (shoulder to side, neck to side...), mirrored on both halves. FashionCraft \
+             drafts every piece from the avatar's measurements with real \
              pattern-making (darts, a cowl cut on the bias, straps, ruching, tiers, a slit left \
              open in a seam), sews and places them, simulates until the cloth settles and \
              answers with what it built and the check. Then correct only what still differs, \

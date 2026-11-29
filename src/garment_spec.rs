@@ -22,7 +22,12 @@
 //!   flared, gathered (the waist eased), high-low (the hem curved), tiers and a ruffled hem
 //!   (wider pieces gathered onto the one above);
 //! - a slit: part of a seam left unsewn up to its height, on the side seam or on a seam cut
-//!   for it at the front, the back or over a leg.
+//!   for it at the front, the back or over a leg;
+//! - a bodysuit (leotard, one-piece swimsuit): the bodice carried down to the crotch, cut with
+//!   negative ease from a stretch knit, its leg openings curved from the outer hip down to a
+//!   narrow crotch sewn front to back (see `bodysuit`);
+//! - style lines: a piece cut in two along a line between two of its edges and sewn back
+//!   together, the cut-off part optionally in a contrast colour or fabric (see `style`).
 //!
 //! "Left" and "right" in piece and segment names are as one looks at the pattern from the
 //! front, as in every drafted base: the wearer's left is "right". A slit's side in the spec
@@ -36,15 +41,19 @@ use crate::avatar::SurfaceMesh;
 use crate::garment::{
     GarmentTemplate,
     appearance::FabricAppearance,
+    meshing::MeshingSettings,
     presets::{self, GarmentKind},
     seam::{BoundaryRef, SeamSpec, Side},
-    template::{Panel, PanelWrap, Placement, Tack, TackPoint},
+    template::{Fabric, Panel, PanelWrap, Placement, Tack, TackPoint},
 };
 use crate::model::Pattern;
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+
+mod bodysuit;
+mod style;
 
 /// What garment it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +63,78 @@ pub enum Kind {
     Dress,
     Top,
     Skirt,
+    /// A close one-piece from the shoulders to the crotch, its legs left bare: a bodysuit, a
+    /// gymnastics or dance leotard, a one-piece swimsuit.
+    #[serde(alias = "leotard", alias = "swimsuit", alias = "one_piece")]
+    Bodysuit,
+}
+
+impl Kind {
+    /// The garment's word, as answers and piece names use it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Dress => "dress",
+            Kind::Top => "top",
+            Kind::Skirt => "skirt",
+            Kind::Bodysuit => "bodysuit",
+        }
+    }
+}
+
+/// How high a bodysuit's leg openings rise at the side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LegCut {
+    /// Lower than classic: a third of the way from the hip down to the crotch.
+    Low,
+    /// At the hip.
+    #[default]
+    Classic,
+    /// Raised from the hip more than halfway to the waist.
+    High,
+}
+
+/// Which pieces a style cut is drawn on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CutTarget {
+    #[default]
+    Front,
+    Back,
+    Both,
+}
+
+/// A style line: the front or back (a skirt's, or a dress's skirt when the edges are there)
+/// cut in two along a line from a point on one edge to a point on another, and sewn back
+/// together along it. The smaller part is the cut-off panel; given a colour or a fabric other
+/// than the garment's, it is cut from a contrast fabric of its own (colour blocking).
+///
+/// Edges are named by family (`shoulder`, `neck`, `armhole`, `side`, `hip`, `hem`, `waist`,
+/// `leg`, `crotch`, or an earlier cut's `style-N`) and found on the pattern's right half (the
+/// wearer's left), or by a segment's full name (`side-left`). `t` runs from an edge's upper
+/// end (0) to its lower end (1); along a level edge (shoulder, neck, hem, waist, crotch) from
+/// the end nearer the centre (0) outward (1).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StyleCut {
+    pub on: CutTarget,
+    pub from_edge: String,
+    pub from_t: f64,
+    pub to_edge: String,
+    pub to_t: f64,
+    /// How far the line bows from straight at its middle, cm: positive away from the piece's
+    /// middle, negative toward it. Straight when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curve_cm: Option<f64>,
+    /// Mirrored on the other half of the piece too (true when absent).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symmetric: Option<bool>,
+    /// The cut-off panel's colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_rgb: Option<[u8; 3]>,
+    /// The cut-off panel's fabric preset, when not the garment's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fabric: Option<String>,
 }
 
 /// How close it fits and how the skirt falls.
@@ -260,13 +341,19 @@ pub struct GarmentSpec {
     /// cut from silk.
     pub fabric: Option<String>,
     pub color_rgb: Option<[u8; 3]>,
+    /// A bodysuit's leg openings: classic when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leg_cut: Option<LegCut>,
+    /// Style lines and colour blocks, applied in order once the garment is drafted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub style_cuts: Vec<StyleCut>,
 }
 
 /// The fields of a spec and their values, as a JSON schema's properties (the garment_spec
 /// tool's).
 pub fn schema_properties() -> Value {
     json!({
-        "kind": {"type": "string", "enum": ["dress", "top", "skirt"]},
+        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit"], "description": "bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given"},
         "silhouette": {"type": "string", "enum": ["fitted", "a_line", "fit_and_flare", "shift"], "description": "fitted: close, straight skirt; a_line (default); fit_and_flare: full skirt; shift: loose"},
         "length": {"type": "string", "enum": ["crop", "waist", "hip", "mini", "knee", "midi", "ankle", "floor"], "description": "crop/waist/hip for tops; knee by default"},
         "length_cm": {"type": "number", "description": "Instead of length: the skirt from the waist down, or a top from the shoulder"},
@@ -288,7 +375,28 @@ pub fn schema_properties() -> Value {
         },
         "closure": {"type": "string", "enum": ["none", "back_zip", "side_zip", "front_buttons"]},
         "fabric": {"type": "string", "description": "cotton, jersey, wool, denim, leather, silk, linen, nylon, stretch; satin, charmeuse, chiffon or crepe are cut from silk"},
-        "color_rgb": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 3}
+        "color_rgb": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 3},
+        "leg_cut": {"type": "string", "enum": ["low", "classic", "high"], "description": "A bodysuit's leg openings at the side: classic (default) at the hip, high toward the waist, low toward the crotch"},
+        "style_cuts": {
+            "type": "array",
+            "maxItems": style::MAX_CUTS,
+            "description": "Style lines and colour blocks: the front or back cut along a line from a point on one edge to a point on another and sewn back together; the smaller part is the cut-off panel, in its own colour or fabric when given. Edges: shoulder, neck, armhole, side, hip, waist, hem, leg, crotch, or an earlier cut's style-N; found on the pattern's right half and mirrored on the left unless symmetric is false. t runs from the edge's upper end (0) to its lower end (1); along shoulder, neck, hem, waist and crotch from the centre (0) outward (1). E.g. white side panels on a navy leotard: {\"from_edge\": \"shoulder\", \"from_t\": 0.5, \"to_edge\": \"side\", \"to_t\": 0.7, \"color_rgb\": [245, 245, 245]}",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "on": {"type": "string", "enum": ["front", "back", "both"], "description": "front (default), back or both"},
+                    "from_edge": {"type": "string"},
+                    "from_t": {"type": "number", "minimum": 0, "maximum": 1},
+                    "to_edge": {"type": "string", "description": "Another edge than from_edge"},
+                    "to_t": {"type": "number", "minimum": 0, "maximum": 1},
+                    "curve_cm": {"type": "number", "description": "Bow at the line's middle: positive away from the piece's middle, negative toward it"},
+                    "symmetric": {"type": "boolean", "description": "Mirrored on the other half too (default true)"},
+                    "color_rgb": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 3, "description": "The cut-off panel's colour"},
+                    "fabric": {"type": "string", "description": "The cut-off panel's fabric preset, when not the garment's"}
+                },
+                "required": ["from_edge", "to_edge"]
+            }
+        }
     })
 }
 
@@ -311,6 +419,8 @@ pub struct Body {
     pub bust_y: f64,
     pub waist_y: f64,
     pub hip_y: f64,
+    /// Where the legs part below the pelvis (the floor plus the inseam).
+    pub crotch_y: f64,
     /// The +x leg's hip, knee and ankle joints, (x, y).
     pub leg: [DVec2; 3],
     /// Shoulder and elbow joints of each arm, the +x arm (the avatar's left) first.
@@ -394,6 +504,7 @@ impl Body {
             bust_y,
             waist_y,
             hip_y,
+            crotch_y: floor_y + m.inseam_m,
             leg: [
                 xy(joint("joint-l-upper-leg")?),
                 xy(joint("joint-l-knee")?),
@@ -610,6 +721,8 @@ struct Piece {
     origin: DVec3,
     grain: f64,
     layer: u32,
+    /// The fabric it is cut from, by id; empty for the garment's own.
+    fabric: String,
 }
 
 impl Piece {
@@ -621,6 +734,7 @@ impl Piece {
             origin,
             grain: 90.,
             layer: 0,
+            fabric: String::new(),
         }
     }
 
@@ -668,6 +782,12 @@ struct Sew {
 /// straps carry its weight and are stiffer still.
 const SEAM_STIFFER: f64 = 2.;
 const SHOULDER_STIFFER: f64 = 4.;
+
+/// Whether a seam carries the garment's weight (shoulders, straps sewn there, a bodysuit's
+/// crotch, which holds it down against the shoulders) and is sewn the stiffest.
+fn carries_weight(seam: &str) -> bool {
+    seam.starts_with("shoulder") || seam == "crotch"
+}
 
 #[derive(Default)]
 struct Draft {
@@ -756,13 +876,35 @@ pub fn compile(
 ) -> Result<Compiled, String> {
     let mut d = Draft::default();
     let s = body.scale();
+    let bodysuit = spec.kind == Kind::Bodysuit;
     let bodice = spec
         .bodice
-        .unwrap_or(if spec.silhouette == Silhouette::Shift {
+        .unwrap_or(if bodysuit || spec.silhouette == Silhouette::Shift {
             Bodice::Plain
         } else {
             Bodice::Darts
         });
+    // A bodysuit is shaped at its side seams: it has no waist seam for darts, gathers or
+    // crossed fronts.
+    let bodice = if bodysuit && bodice != Bodice::Plain {
+        d.notes.push(format!(
+            "A bodysuit is shaped at its side seams: the {} bodice was left plain",
+            match bodice {
+                Bodice::Darts => "darted",
+                Bodice::Ruched => "ruched",
+                Bodice::Crossed => "crossed",
+                Bodice::Gathered => "gathered",
+                Bodice::Plain => "plain",
+            }
+        ));
+        Bodice::Plain
+    } else {
+        bodice
+    };
+    if spec.leg_cut.is_some() && !bodysuit {
+        d.notes
+            .push("leg_cut is a bodysuit's: it was left out of this garment".into());
+    }
     // A crossed front is a plain wrap unless gathers are asked for.
     let ruching = spec
         .ruching
@@ -775,6 +917,15 @@ pub fn compile(
         _ => Length::Knee,
     });
     match (spec.kind, length) {
+        (Kind::Bodysuit, _) => {
+            if spec.length.is_some() || spec.length_cm.is_some() {
+                d.notes.push(
+                    "A bodysuit reaches the crotch: length was left out (leg_cut sets how high \
+                     its leg openings rise)"
+                        .into(),
+                );
+            }
+        }
         (Kind::Top, Length::Crop | Length::Waist | Length::Hip) => {}
         (Kind::Top, _) if spec.length_cm.is_none() => {
             return Err("A top is crop, waist or hip length (or give length_cm)".into());
@@ -784,8 +935,11 @@ pub fn compile(
         }
         _ => {}
     }
-    if spec.skirt != Skirt::Plain && spec.kind == Kind::Top {
-        return Err("A top has no skirt: leave skirt out".into());
+    if spec.skirt != Skirt::Plain && matches!(spec.kind, Kind::Top | Kind::Bodysuit) {
+        return Err(format!(
+            "A {} has no skirt: leave skirt out",
+            spec.kind.word()
+        ));
     }
     if spec.kind == Kind::Top && bodice == Bodice::Gathered {
         d.notes
@@ -800,7 +954,7 @@ pub fn compile(
             .push("A skirt has no bodice: neckline, straps and bodice were left out".into());
     }
     if let Some(slit) = spec.slit {
-        if spec.kind == Kind::Top {
+        if matches!(spec.kind, Kind::Top | Kind::Bodysuit) {
             return Err("Slits open in skirts and dresses".into());
         }
         if matches!(spec.skirt, Skirt::HighLow | Skirt::Tiers | Skirt::RuffleHem) {
@@ -816,32 +970,15 @@ pub fn compile(
     }
 
     // The fabric, first: a knit closes tighter than a woven where nothing else holds it.
-    let fabric_id = spec.fabric.as_deref().map(|f| f.to_lowercase());
-    let preset_id = match fabric_id.as_deref() {
-        None => {
-            crate::agent_build::fabric_for(match spec.kind {
-                Kind::Skirt => "skirt",
-                _ => "dress",
-            })
-            .id
-        }
-        Some("satin" | "charmeuse" | "chiffon" | "crepe" | "georgette" | "organza") => "silk",
-        Some("knit") => "jersey",
-        Some(other) => other,
+    let preset = match spec.fabric.as_deref() {
+        Some(name) => preset_named(name)?,
+        // A bodysuit is a stretch knit's (Lycra): it is cut smaller than the body.
+        None if bodysuit => preset_named("stretch")?,
+        None => crate::agent_build::fabric_for(match spec.kind {
+            Kind::Skirt => "skirt",
+            _ => "dress",
+        }),
     };
-    let preset = crate::fabrics::PRESETS
-        .iter()
-        .find(|p| p.id == preset_id)
-        .ok_or_else(|| {
-            format!(
-                "Unknown fabric '{preset_id}': {}",
-                crate::fabrics::PRESETS
-                    .iter()
-                    .map(|p| p.id)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })?;
     let knit = matches!(preset.id, "jersey" | "stretch");
     // What a strapless edge closes to: a little under the body's girth, a tenth for a knit.
     let close = move |girth: f64| if knit { girth * 0.9 } else { girth - 0.01 };
@@ -856,13 +993,28 @@ pub fn compile(
     } else {
         0.08
     };
+    // A bodysuit's ease, a share of each girth: a stretch knit is cut 6 % smaller than the
+    // body so it hugs it (a stretch's preset passes 40 % at the reference pull, and the check
+    // flags strain past 8 %), a jersey to the body; a woven one has the fitted bodice's ease.
+    let girth_ease = if bodysuit {
+        match preset.id {
+            "stretch" => Some(bodysuit::STRETCH_EASE),
+            "jersey" => Some(0.),
+            _ => None,
+        }
+    } else {
+        None
+    };
     let shoulder = (body.shoulders + 0.03) / 2.;
     let neck = (0.08 * shoulder / 0.22).min(shoulder - 0.04);
-    let chest = (body.bust + bust_ease) / 4.;
+    let chest = match girth_ease {
+        Some(e) => body.bust * (1. + e) / 4.,
+        None => (body.bust + bust_ease) / 4.,
+    };
     let sleeves = matches!(spec.straps, Straps::ShortSleeves | Straps::LongSleeves);
     let upper_arm = 0.28 * s;
     let sleeve_width = upper_arm + 0.06;
-    let mut armhole = ((body.bust + bust_ease) * 0.22).max(0.16);
+    let mut armhole = (4. * chest * 0.22).max(0.16);
     if sleeves {
         let reach = (chest - shoulder).abs();
         armhole = armhole.max(
@@ -871,14 +1023,17 @@ pub fn compile(
                 .sqrt(),
         );
     }
-    let hip = (body.hip + if fitted { 0.04 } else { 0.08 }) / 4.;
+    let hip = match girth_ease {
+        Some(e) => body.hip * (1. + e) / 4.,
+        None => (body.hip + if fitted { 0.04 } else { 0.08 }) / 4.,
+    };
     // A shift hangs straight from the underarm: its waist is as wide as its bust, and the skirt
     // (or a top's hem) widens to the hip below it. Cut out to the hip from the underarm, as it
     // was, its side seams spread away from the narrowing body and stood out in fins under the arms.
-    let waist = if fitted {
-        (body.waist + 0.03) / 4.
-    } else {
-        chest
+    let waist = match girth_ease {
+        Some(e) => body.waist * (1. + e) / 4.,
+        None if fitted => (body.waist + 0.03) / 4.,
+        None => chest,
     };
     let block = Block {
         neck,
@@ -932,12 +1087,23 @@ pub fn compile(
             (Kind::Top, None) => Some(body.shoulder_y - body.hem_y(length)),
             _ => None,
         };
-        bodice_pieces(&mut d, spec, body, &block, bodice, ruching, hem_y)?;
+        if bodysuit {
+            bodysuit::pieces(
+                &mut d,
+                spec,
+                body,
+                &block,
+                preset.id,
+                spec.leg_cut.unwrap_or_default(),
+            )?;
+        } else {
+            bodice_pieces(&mut d, spec, body, &block, bodice, ruching, hem_y)?;
+        }
         if sleeves {
             add_sleeves(&mut d, spec, body, &block, sleeve_width, vertices)?;
         }
     }
-    if spec.kind != Kind::Top {
+    if matches!(spec.kind, Kind::Dress | Kind::Skirt) {
         let skirt_waist = if spec.kind == Kind::Skirt {
             (body.waist + 0.03) / 4.
         } else {
@@ -976,43 +1142,62 @@ pub fn compile(
         )),
     }
 
-    let mut template = into_template(&d)?;
-    for fabric in &mut template.fabrics {
-        fabric.name = format!("{} (approx.)", preset.name);
-        fabric.properties = preset.properties();
+    // Style lines and colour blocks, on the drafted pieces, before anything is checked.
+    let contrasts = style::apply(&mut d, spec, preset)?;
+    // The garment's fabric is named by its preset (`piece_detail` and `scene_summary` report
+    // it), each contrast panel's by its own.
+    let mut fabrics = vec![Fabric {
+        id: preset.id.to_owned(),
+        name: format!("{} (approx.)", preset.name),
+        properties: preset.properties(),
+    }];
+    let mut looks = vec![(preset.id.to_owned(), preset, spec.color_rgb)];
+    for c in &contrasts {
+        fabrics.push(Fabric {
+            id: c.id.clone(),
+            name: format!("{} (approx.), {}", c.preset.name, c.id.replace('-', " ")),
+            properties: c.preset.properties(),
+        });
+        looks.push((c.id.clone(), c.preset, c.color_rgb.or(spec.color_rgb)));
     }
-    if let Some(rgb) = spec.color_rgb {
-        let id = template.fabrics[0].id.clone();
-        template.fabric_appearance.insert(
-            id,
-            FabricAppearance {
-                color_srgb: rgb,
-                roughness: if preset.id == "silk" { 0.35 } else { 0.8 },
-                ..Default::default()
-            },
-        );
+    let mut template = into_template(&d, fabrics)?;
+    for (id, preset, rgb) in looks {
+        if let Some(rgb) = rgb {
+            template.fabric_appearance.insert(
+                id,
+                FabricAppearance {
+                    color_srgb: rgb,
+                    roughness: if preset.id == "silk" { 0.35 } else { 0.8 },
+                    ..Default::default()
+                },
+            );
+        }
     }
-    let kind = match spec.kind {
-        Kind::Dress => "dress",
-        Kind::Top => "top",
-        Kind::Skirt => "skirt",
+    let kind = spec.kind.word();
+    let what = if bodysuit {
+        "Bodysuit".to_owned()
+    } else {
+        format!(
+            "{} {kind}",
+            match spec.silhouette {
+                Silhouette::Fitted => "Fitted",
+                Silhouette::ALine => "A-line",
+                Silhouette::FitAndFlare => "Fit-and-flare",
+                Silhouette::Shift => "Shift",
+            }
+        )
     };
     template.name = format!(
-        "{} {kind} for a {:.0} cm bust, {:.0} cm waist, {:.0} cm hip",
-        match spec.silhouette {
-            Silhouette::Fitted => "Fitted",
-            Silhouette::ALine => "A-line",
-            Silhouette::FitAndFlare => "Fit-and-flare",
-            Silhouette::Shift => "Shift",
-        },
+        "{what} for a {:.0} cm bust, {:.0} cm waist, {:.0} cm hip",
         body.bust * 100.,
         body.waist * 100.,
         body.hip * 100.
     );
     let summary = format!(
-        "Built a {kind}: {}. Fabric {} (approx.){}. Pieces: {}",
+        "Built a {kind}: {}. Fabric {} (approx., id {}){}. Pieces: {}",
         d.built.join("; "),
         preset.name,
+        preset.id,
         spec.color_rgb.map_or(String::new(), |[r, g, b]| format!(
             ", coloured rgb({r}, {g}, {b})"
         )),
@@ -1027,6 +1212,32 @@ pub fn compile(
         summary,
         notes: d.notes,
     })
+}
+
+/// The fabric preset a spec names: a preset's id, or a cloth cut from one (satin, charmeuse,
+/// chiffon, crepe, georgette and organza from silk; a knit from jersey; Lycra and spandex from
+/// stretch).
+fn preset_named(name: &str) -> Result<&'static crate::fabrics::FabricPreset, String> {
+    let lower = name.trim().to_lowercase();
+    let id = match lower.as_str() {
+        "satin" | "charmeuse" | "chiffon" | "crepe" | "georgette" | "organza" => "silk",
+        "knit" => "jersey",
+        "lycra" | "spandex" | "elastane" => "stretch",
+        other => other,
+    };
+    crate::fabrics::PRESETS
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| {
+            format!(
+                "Unknown fabric '{id}': {}",
+                crate::fabrics::PRESETS
+                    .iter()
+                    .map(|p| p.id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
 }
 
 /// The right half of the bodice's top, from the centre of the neckline to the underarm (the
@@ -1408,31 +1619,8 @@ fn bodice_pieces(
             d.sew_same(more, front, "bodice-back", more, false);
         }
     }
-    let mut built = vec![format!(
-        "{} neckline",
-        match spec.neckline {
-            Neckline::Round => "round",
-            Neckline::Scoop => "scoop",
-            Neckline::V => "V",
-            Neckline::Square => "square",
-            Neckline::Sweetheart => "sweetheart",
-            Neckline::Cowl => "cowl (front cut on the bias)",
-            Neckline::Boat => "boat",
-            Neckline::Straight => "straight",
-        }
-    )];
-    built.push(
-        match spec.straps {
-            Straps::Sleeveless => "sleeveless",
-            Straps::WideStraps => "wide straps",
-            Straps::Spaghetti => "spaghetti straps sewn at the shoulders",
-            Straps::Halter => "halter straps rising to the neck",
-            Straps::Strapless => "strapless",
-            Straps::ShortSleeves => "short sleeves",
-            Straps::LongSleeves => "sleeves to the elbow",
-        }
-        .into(),
-    );
+    let mut built = vec![neckline_word(spec.neckline).to_owned()];
+    built.push(straps_word(spec.straps).into());
     built.push(match bodice {
         Bodice::Plain => "bodice shaped at the side seams".into(),
         Bodice::Darts if hem_y.is_some() => "shaped at the side seams".into(),
@@ -1449,6 +1637,33 @@ fn bodice_pieces(
     });
     d.built.extend(built);
     Ok(())
+}
+
+/// What a neckline is called in an answer.
+fn neckline_word(neckline: Neckline) -> &'static str {
+    match neckline {
+        Neckline::Round => "round neckline",
+        Neckline::Scoop => "scoop neckline",
+        Neckline::V => "V neckline",
+        Neckline::Square => "square neckline",
+        Neckline::Sweetheart => "sweetheart neckline",
+        Neckline::Cowl => "cowl neckline (front cut on the bias)",
+        Neckline::Boat => "boat neckline",
+        Neckline::Straight => "straight neckline",
+    }
+}
+
+/// What straps or sleeves are called in an answer.
+fn straps_word(straps: Straps) -> &'static str {
+    match straps {
+        Straps::Sleeveless => "sleeveless",
+        Straps::WideStraps => "wide straps",
+        Straps::Spaghetti => "spaghetti straps sewn at the shoulders",
+        Straps::Halter => "halter straps rising to the neck",
+        Straps::Strapless => "strapless",
+        Straps::ShortSleeves => "short sleeves",
+        Straps::LongSleeves => "sleeves to the elbow",
+    }
 }
 
 /// Moves everything of a right half above its side seam up by `extra`, the side seam taking
@@ -2181,9 +2396,15 @@ fn cut_vertical(p: &Piece, x: f64, slit_y: f64) -> Result<(Piece, Piece), String
 }
 
 /// The pattern as a template: pieces with their outlines moved to their own corner, seams,
-/// layers and tacks.
-fn into_template(d: &Draft) -> Result<GarmentTemplate, String> {
+/// layers and tacks, cut from `fabrics` (the garment's own first).
+fn into_template(d: &Draft, fabrics: Vec<Fabric>) -> Result<GarmentTemplate, String> {
     let mut t = presets::basic(GarmentKind::Dress, SUBDIVISIONS);
+    let base = fabrics
+        .first()
+        .ok_or("a garment needs a fabric")?
+        .id
+        .clone();
+    t.fabrics = fabrics;
     let proto = t.panels[0].clone();
     let proto_polygon = proto.polygon.clone().ok_or("no outline to copy")?;
     let mut shifts: BTreeMap<String, DVec2> = BTreeMap::new();
@@ -2218,6 +2439,16 @@ fn into_template(d: &Draft) -> Result<GarmentTemplate, String> {
                             .map(|[a, b]| (s.name.clone(), [a + shift, b + shift]))
                     })
                     .collect(),
+                // A panel cut off by a style line is often narrow and pointed where the line
+                // meets an edge: meshed twice as fine, its point is not one sliver triangle.
+                meshing: if p.id.contains("-style-") {
+                    proto_polygon.meshing.clone().map(|m| MeshingSettings {
+                        target_edge_m: m.target_edge_m / 2.,
+                        ..m
+                    })
+                } else {
+                    proto_polygon.meshing.clone()
+                },
                 ..proto_polygon.clone()
             };
             let placement = match sleeve {
@@ -2237,6 +2468,11 @@ fn into_template(d: &Draft) -> Result<GarmentTemplate, String> {
                     ny: 1,
                 },
                 polygon: Some(polygon),
+                fabric: if p.fabric.is_empty() {
+                    base.clone()
+                } else {
+                    p.fabric.clone()
+                },
                 grain_degrees: p.grain,
                 placement,
                 ..proto.clone()
@@ -2274,7 +2510,7 @@ fn into_template(d: &Draft) -> Result<GarmentTemplate, String> {
                 reverse_b: s.reverse_b,
                 notches: vec![],
                 stiffness: crate::garment::seam::DEFAULT_SEAM_STIFFNESS
-                    * if s.id.starts_with("shoulder") {
+                    * if carries_weight(&s.id) {
                         SHOULDER_STIFFER
                     } else {
                         SEAM_STIFFER

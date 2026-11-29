@@ -16,7 +16,7 @@ Every field is optional; a spec says only what it knows.
 
 | Field | Values | Default |
 |---|---|---|
-| `kind` | `dress`, `top`, `skirt` | `dress` |
+| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`) | `dress` |
 | `silhouette` | `fitted` (close, straight skirt), `a_line`, `fit_and_flare` (full skirt), `shift` (loose) | `a_line` |
 | `length` | tops: `crop`, `waist`, `hip`; dresses and skirts: `mini`, `knee`, `midi`, `ankle`, `floor` | `hip` for tops, `knee` otherwise |
 | `length_cm` | instead of `length`: the skirt from the waist down, or a top from the shoulder | |
@@ -30,10 +30,52 @@ Every field is optional; a spec says only what it knows.
 | `high_low_cm` | how much shorter the front is at the centre | 35 % of the skirt below the hip |
 | `slit` | `{position, height_cm}`: `left`, `right` (side seams), `front`, `back`, `front_left`, `front_right` (over a leg); the wearer's side. `side` is read as `position`; any other field gets an error that lists the positions | |
 | `closure` | `none`, `back_zip`, `side_zip`, `front_buttons` (drawn closed) | `none` |
-| `fabric` | a preset (`cotton`, `jersey`, `wool`, `denim`, `leather`, `silk`, `linen`, `nylon`, `stretch`); satin, charmeuse, chiffon, crepe, georgette and organza are cut from silk, a knit from jersey | light woven cotton |
+| `fabric` | a preset (`cotton`, `jersey`, `wool`, `denim`, `leather`, `silk`, `linen`, `nylon`, `stretch`); satin, charmeuse, chiffon, crepe, georgette and organza are cut from silk, a knit from jersey, Lycra, spandex and elastane from stretch | light woven cotton; stretch knit for a bodysuit |
 | `color_rgb` | `[r, g, b]` | off-white |
+| `leg_cut` | a bodysuit's leg openings at the side: `low`, `classic`, `high` | `classic` |
+| `style_cuts` | style lines and colour blocks, up to 8, applied in order (see below) | none |
 
 The tool also takes `mode` (`add` or `replace`), as `draft_garment` does.
+
+The garment's fabric is named by its preset: a spec cut from `stretch` makes a template whose
+fabric id is `stretch`, every piece cut from it and its colour keyed by it, so `piece_detail` and
+`scene_summary` report the fabric asked for (it was `woven-reference` whatever the preset, before).
+
+### Style cuts
+
+Each entry of `style_cuts` cuts the front or the back in two along a line from a point on one edge
+to a point on another and sews the two parts back together along it:
+
+| Field | Values | Default |
+|---|---|---|
+| `on` | `front`, `back`, `both` | `front` |
+| `from_edge`, `to_edge` | two different edges: a family (`shoulder`, `neck`, `armhole`, `side`, `hip`, `waist`, `hem`, `leg`, `crotch`, or an earlier cut's line `style-N`) found on the pattern's right half, or a segment's full name (`side-left`) | required |
+| `from_t`, `to_t` | 0 to 1 along that edge: from its upper end down; along `shoulder`, `neck`, `hem`, `waist` and `crotch` from the centre outward | 0 |
+| `curve_cm` | how far the line bows at its middle: positive away from the piece's middle, negative toward it | straight |
+| `symmetric` | mirrored on the other half too | `true` |
+| `color_rgb` | the cut-off panel's colour | the garment's |
+| `fabric` | the cut-off panel's preset | the garment's |
+
+The piece cut is the bodice's front or back (a dress's skirt when both edges are there, a skirt's
+pieces for a skirt). The smaller part is the cut-off panel, named after the piece and the cut
+(`bodice-front-style-1-right`, its mirror `…-left`); the larger keeps the piece's name. Given a
+colour or fabric other than the garment's, the panels of one cut are cut from a contrast fabric
+of their own (`contrast-1`, `contrast-2`…, with the preset's properties and its own colour), so
+they render and drape as that fabric; otherwise the cut is a style line in the same cloth.
+
+A navy gymnastics leotard with white panels from each shoulder down to the side seam:
+
+```json
+{"kind": "leotard", "neckline": "scoop", "leg_cut": "high", "color_rgb": [20, 32, 72],
+ "style_cuts": [{"on": "both", "from_edge": "shoulder", "from_t": 0.5, "to_edge": "side",
+                 "to_t": 0.7, "color_rgb": [245, 245, 245]}]}
+```
+
+An unknown edge, a `t` outside 0 to 1, a line that crosses the outline (a dart, or past a curved
+edge), one that cuts off less than about 15 cm², one that runs within 8 mm of another edge
+along all but a tenth at each end (the panel between would be a sliver), or a cut that cannot be mirrored is an error that
+says so (and lists the piece's edges); nothing is half built. Cut-off panels are meshed twice as
+fine as the rest, so a panel's narrow point is not one sliver triangle.
 
 ## What the compiler does
 
@@ -89,6 +131,30 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
   `high_low_cm`, the front centre all of it. `tiers` splits the length into tiers, each 1.4 times
   as wide as the one above and gathered onto it; `ruffle_hem` hangs an 18 cm ruffle 1.8 times
   as full.
+- **Bodysuit.** The bodice block carried past the hip to the crotch, a front and a back. Cut
+  from `stretch` (the default) it is 6 % smaller than the body's bust, waist and hip girths
+  (negative ease; the stretch preset passes 40 % at the reference pull and the check flags strain
+  past 8 %), from `jersey` to the body's girths, and neither has darts: the knit takes the body's
+  shape. A woven one keeps the fitted bodice's ease and a bust dart in the side seam. All are
+  cut with the bodice's extra length from the shoulders. The side seam runs from the underarm to the waist and
+  on to the outer hip, where the leg opening starts: at the hip (`classic`), 55 % of the way up
+  to the waist (`high`) or a third of the way down to the crotch (`low`). Each leg opening is
+  one cubic curve down to a crotch 6.5 cm across (scaled with height): scooped in on the front,
+  fuller over the seat on the back, both arriving steeply so the crotch is a narrow strip. The
+  crotch lies 6 cm (scaled with height) below where the legs part (the floor plus the
+  inseam the avatar editor measures), what the cloth needs to reach under the body to the seam
+  in the middle. Front and back crotches are sewn to each other as stiffly as the shoulders: the
+  crotch holds the garment down against them. The pieces start flat 3 cm in front of and behind
+  the body between 10 cm under the crotch and the shoulders, so they start clear of the thighs
+  and the groin (the toes, which keep a dress's front 38 cm out, are far below).
+- **Style cuts.** Applied once every piece is drafted and sewn. The outline is split at the
+  line's two ends (a curved edge by de Casteljau, so both parts keep its exact shape), each part
+  takes the outline on its side and the line, and every seam that sewed an edge now cut in two
+  sews both parts in its place, one after the other along the edge (an M:N seam): shoulder,
+  armhole, side and sleeve seams stay as they were. The line is sewn panel to piece. The panel
+  starts half a centimetre away across the line, as a slit's two sides do. A symmetric cut is
+  mirrored geometrically: the line's ends are reflected about the centre line and found again on
+  the mirrored edges.
 - **Slits.** A seam left unsewn from the hem up. On the side seams the seam is split at the
   slit's height; at the front, the back or over a leg the skirt piece is cut there and sewn above
   the slit only.
@@ -106,6 +172,9 @@ Right and left in piece and segment names are the pattern's as seen from the fro
 drafted base: the wearer's left side seam is `side-right`. The spec's slit side is the wearer's.
 
 ## Bench
+
+`leotard-colorblock` (the navy leotard above) was added with GarmentSpec v2; the table below is
+the 2026-11-28 GPU run, before it. Its CPU run is in "Bodysuit on the CPU" below.
 
 `cargo run --release --bin spec-bench -- --gpu` builds every spec in
 `evals/garment-specs/bench.json` on the mannequin, simulates it without a window until the cloth
@@ -151,6 +220,27 @@ they came in, boat-shift and top-tee showed 3 cm fins under the arms: a shift's 
 to the hip from the underarm, and its full bust dart folded out at the side seam (see the bodice
 block); both pass since. The first run of the bench, before any of these fixes, simulated 18 of
 23 and passed 4.
+
+### Bodysuit on the CPU (2026-11-29)
+
+`spec-bench` without `--gpu` (CPU VBD, `--profile test`, two Rayon threads, at most 8 simulated
+seconds) on the 1.75 m mannequin:
+
+| Spec | Seams closed | Widest gap, mm | At rest, s | Inside body | Check |
+|---|---|---|---|---|---|
+| leotard, scoop, high leg (no cuts) | 7/7 | 1.8 | 3.0 | 0 | fails: strain 33 % at the front crotch, 29 % at the back hip |
+| leotard-colorblock (straight line) | 11/11 | 3.0 | 1.25 | 0 | fails: strain 40–83 % in the white panels near their point at the side seam, 27–31 % at the legs |
+
+Every seam closes and nothing starts in or ends up inside the body, but the check fails on
+strain for both. The check's limit (8 %) is a woven's: a stretch bodysuit is cut 6 % smaller
+than the body and is meant to stretch onto it, so some of that strain is the design. The panels'
+peaks sit at their narrow point, where the shoulder-to-side line meets the side seam at about
+17°. The same panel with a line bowed 2 cm toward it was a few millimetres wide near its point,
+strained past 1000 % and left its seams 8 mm open. Such lines are now refused, and panels are
+meshed twice as fine. Earlier, with the stretch bodysuit cut without the bodice's extra length
+from the shoulders and 3.5 cm under the crotch, the top hung 4 cm under the shoulder line and the
+crotch strained 45–52 %. Not yet measured: the GPU bench, longer simulations, and how a
+leotard's strain compares with a real Lycra garment's.
 
 ## End to end: the red gown
 
