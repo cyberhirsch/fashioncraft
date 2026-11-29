@@ -21,14 +21,16 @@
 //! sleeves, flat beside them.
 use super::{
     BACK_Z, Block, Body, Collar, Cuffs, Draft, FRONT_Z, FrontOpening, GarmentSpec, HemBand, Kind,
-    LAYER_GAP, Length, Neckline, Piece, Pocket, Pockets, Seg, SleeveStyle, Straps, add_sleeves,
-    curved, lengthen_top, mirror_path, seg, style, symmetric, top_right,
+    Length, Neckline, Piece, Pocket, Pockets, Seg, SleeveStyle, Straps, add_sleeves, curved,
+    lengthen_top, mirror_path, seg, style, symmetric, top_right,
 };
-use crate::garment::template::Placement;
+use crate::garment::template::{PanelWrap, Placement};
 use glam::{DVec2, DVec3};
 
-/// Ribbed bands: how much shorter than their edge, and how deep (on a 1.75 m body).
-const RIB_CUFF: (f64, f64) = (0.85, 0.055);
+/// Ribbed bands: how much shorter than their edge, and how deep (on a 1.75 m body). A rib
+/// cuff is stretched to its sleeve's hem rather than gathering it: at 0.85 a jersey hoodie's
+/// cuffs were stretched 17.8 %, past jersey's 16 % limit, and kept the drape moving past 8 s.
+const RIB_CUFF: (f64, f64) = (0.90, 0.055);
 const RIB_HEM: (f64, f64) = (0.90, 0.055);
 const RIB_NECK: (f64, f64) = (0.92, 0.028);
 /// A stand collar and a jacket's waistband: as long as their edge.
@@ -38,6 +40,14 @@ const WAISTBAND: (f64, f64) = (1.0, 0.040);
 const BAND_GAP: f64 = 0.01;
 /// How far beside the avatar a piece starts, metres.
 const CLEARANCE: f64 = 0.03;
+/// How far down from the neckline an open cape's fronts are fastened to each other. Open to
+/// the neck, a cape started clear of the arms slid back off the shoulders to the floor.
+const CLASP: f64 = 0.03;
+/// How far beside the torso's sides (the shoulder joints) a wrapped shell's sides start.
+const SIDE_CLEARANCE: f64 = 0.02;
+/// How much longer than a wrapped piece's half width the quarter of its wrap is: its side
+/// stops short of the wrap's side, so a front and a back never start overlapping there.
+const WRAP_SPARE: f64 = 0.02;
 
 /// The fields of a v3 spec, defaults resolved and reserved values refused.
 pub(super) struct Options {
@@ -47,6 +57,9 @@ pub(super) struct Options {
     pub hem_band: HemBand,
     pub opening: FrontOpening,
     pub pockets: Pockets,
+    /// Cut from a knit (jersey, stretch): only a knit's rib cuff is gathered smaller than
+    /// the sleeve's hem.
+    pub knit: bool,
 }
 
 impl Options {
@@ -91,6 +104,11 @@ impl Options {
             hem_band: spec.hem_band.unwrap_or_default(),
             opening,
             pockets,
+            knit: spec
+                .fabric
+                .as_deref()
+                .and_then(|f| super::preset_named(f).ok())
+                .is_some_and(|p| matches!(p.id, "jersey" | "stretch")),
         })
     }
 }
@@ -169,6 +187,151 @@ pub(super) fn planes(vertices: Option<&[DVec3]>, lo: f64, hi: f64, x_half: f64) 
         Some([f, b]) => (f + CLEARANCE, b - CLEARANCE),
         None => (FRONT_Z, BACK_Z),
     }
+}
+
+/// How a jacket's (or jumpsuit's) shell starts wrapped half round the torso: front and back
+/// each bent on a half elliptical cylinder about the centre line (as draft_garment's skirts
+/// start), the sides meeting beside the torso at `zc`.
+///
+/// Flat in front of and behind the body, a shell's side seams start out in line with the
+/// arms: the mannequin's upper arms slant out from the shoulders, so the underarm corners
+/// (at the chest's width, a few centimetres under the armpit) lie over the arm, and front and
+/// back closed through it and snagged there (the side, armhole and sleeve seams of the
+/// bomber and the jumpsuit stayed 4 to 9 cm open). Wrapped, the corners start beside the torso
+/// under the armpit and close in the gap between it and the arm.
+#[derive(Clone, Debug)]
+pub(super) struct TorsoWrap {
+    /// Where the sides meet (z).
+    pub zc: f64,
+    /// Half the wrap's width: the torso's half width (to the shoulder joints) and a clearance.
+    pub a: f64,
+    /// The least depth of the front's and the back's wraps from `zc`: the torso's reach and a
+    /// clearance.
+    pub depth: [f64; 2],
+    /// The avatar's vertices near the torso, which a wrapped piece starts clear of.
+    near: Vec<DVec3>,
+}
+
+/// The wrap of a shell between heights `lo` and `hi`, from the avatar's vertices (its torso
+/// within the shoulder joints) or the body's measured reach.
+pub(super) fn torso_wrap(body: &Body, vertices: Option<&[DVec3]>, lo: f64, hi: f64) -> TorsoWrap {
+    let side = body.arms[0][0].x.abs().min(body.arms[1][0].x.abs());
+    let [f, b] = reach(vertices, lo, hi, side)
+        .or_else(|| body.z_extent(lo, hi))
+        .map_or(body.torso_z, |[f, b]| {
+            [f.max(body.torso_z[0]), b.min(body.torso_z[1])]
+        });
+    let (f, b) = if f.is_finite() && b.is_finite() && f > b {
+        (f, b)
+    } else {
+        (FRONT_Z - 0.2, BACK_Z + 0.1)
+    };
+    let zc = (f + b) / 2.;
+    let a = side + SIDE_CLEARANCE;
+    TorsoWrap {
+        zc,
+        a,
+        depth: [f - zc + CLEARANCE, zc - b + CLEARANCE],
+        near: vertices
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.x.abs() < a + 0.1)
+            .copied()
+            .collect(),
+    }
+}
+
+/// A quarter of the ellipse of half width `a` and depth `b`, by its arc length.
+fn quarter(a: f64, b: f64) -> f64 {
+    let n = 256;
+    let h = std::f64::consts::FRAC_PI_2 / f64::from(n);
+    (0..n)
+        .map(|i| {
+            let t = (f64::from(i) + 0.5) * h;
+            (a * a * t.cos().powi(2) + b * b * t.sin().powi(2)).sqrt() * h
+        })
+        .sum()
+}
+
+/// Whether `p` lies inside the closed polygon `ring`.
+fn inside(ring: &[DVec2], p: DVec2) -> bool {
+    let n = ring.len();
+    (0..n)
+        .filter(|&i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)
+        })
+        .count()
+        % 2
+        == 1
+}
+
+impl TorsoWrap {
+    /// The wrap of a piece (front or back) whose centre line is its frame's x = 0, placed at
+    /// `origin` (its z left to the wrap), and the z of its centre line: as deep as the torso
+    /// needs, deeper where its quarter would be shorter than the piece's half width, and deeper
+    /// still until the piece starts [`SIDE_CLEARANCE`] clear of the avatar's vertices (the
+    /// backs of the arms' roots stand behind the torso's sides).
+    fn of(&self, front: bool, outline: &[Seg], origin: DVec3) -> (PanelWrap, f64) {
+        let sign = if front { 1. } else { -1. };
+        let wrap = |b: f64| PanelWrap {
+            axis_x_m: 0.,
+            radius_m: sign * b,
+            max_angle_degrees: 90.,
+            half_width_m: Some(self.a),
+        };
+        // The piece's outline and a grid over its inside, in its frame.
+        let ring = style::ring(outline);
+        let (lo, hi) = ring.iter().fold(
+            (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+            |(l, h), p| (l.min(*p), h.max(*p)),
+        );
+        let step = 0.02;
+        let (nx, ny) = (
+            ((hi.x - lo.x) / step).ceil() as usize,
+            ((hi.y - lo.y) / step).ceil() as usize,
+        );
+        let mut samples = ring.clone();
+        for i in 0..=nx {
+            for j in 0..=ny {
+                let p = lo + DVec2::new(i as f64 * step, j as f64 * step);
+                if inside(&ring, p) {
+                    samples.push(p);
+                }
+            }
+        }
+        let near: Vec<DVec3> = self
+            .near
+            .iter()
+            .filter(|v| v.y > origin.y - hi.y - 0.05 && v.y < origin.y - lo.y + 0.05)
+            .copied()
+            .collect();
+        let clear = |b: f64| {
+            let w = wrap(b);
+            let z = self.zc + sign * b;
+            samples.iter().all(|p| {
+                let q = w.bend(DVec3::new(p.x, -p.y, 0.));
+                let world = DVec3::new(origin.x + q.x, origin.y + q.y, z + q.z);
+                near.iter()
+                    .all(|v| v.distance_squared(world) >= SIDE_CLEARANCE * SIDE_CLEARANCE)
+            })
+        };
+        let half = half_width(outline);
+        let mut b = self.depth[usize::from(!front)];
+        while b < 1. && (quarter(self.a, b) < half + WRAP_SPARE || !clear(b)) {
+            b += 0.005;
+        }
+        (wrap(b), self.zc + sign * b)
+    }
+}
+
+/// How far a piece's outline reaches either side of its frame's x = 0.
+fn half_width(outline: &[Seg]) -> f64 {
+    outline
+        .iter()
+        .flat_map(|s| std::iter::once(s.at).chain(s.bend.into_iter().flatten()))
+        .map(|p| p.x.abs())
+        .fold(0., f64::max)
 }
 
 /// A point of a flat piece in the world: its frame's x right, y down from its origin.
@@ -374,6 +537,15 @@ fn band_set(
             )
         };
         d.pieces.push(piece);
+        // In its host's frame, so bent round the body as its host starts.
+        if let Some(wrap) = d
+            .wraps
+            .iter()
+            .find(|(id, _)| *id == b.plane_of)
+            .map(|w| w.1)
+        {
+            d.wraps.push((b.id.clone(), wrap));
+        }
         let ease = (ratio - 1.).abs() > 1e-12 || bent(d, &b.host);
         let attach = vec![r(&b.id, "attach")];
         let reverse = opposite(d, &flat, &attach);
@@ -495,8 +667,10 @@ pub(super) struct ShellSpec<'a> {
     /// Half the hem's width.
     pub hem_x: f64,
     pub raglan: bool,
-    /// Front and back planes.
+    /// Front and back planes, where the shell starts flat (a cape).
     pub z: (f64, f64),
+    /// The shell starts wrapped round the torso instead (a jacket's, a jumpsuit's).
+    pub wrap: Option<TorsoWrap>,
     /// How far a bodice is lengthened above its side seam.
     pub lengthen: f64,
     /// The pieces' frame origin height in the world (the shoulder line).
@@ -531,31 +705,55 @@ pub(super) fn shell(
             rag[usize::from(!front)] = raglan_cut(&mut right, if front { 0.8 } else { 0.7 })?;
         }
         let origin = |x: f64, z: f64| DVec3::new(x, sh.origin_y, z);
+        // Flat at its plane, or wrapped round the torso from its centre line: both fronts
+        // as deep as the one that needs it most.
+        let wrapped = |outline: &[Seg], x: f64| {
+            sh.wrap
+                .as_ref()
+                .map(|w| w.of(front, outline, origin(x, 0.)))
+        };
         if front {
             let mut outline = right;
             outline.push(seg(0., sh.e, "front-center"));
+            if sh.cape && opening == FrontOpening::Open {
+                // An open cape is fastened at the throat (a clasp): the top of its front edges.
+                let top = outline[0].at.y;
+                outline.push(seg(0., top + CLASP, "front-clasp"));
+            }
             let start = outline[0].at;
             let left = mirror_path(&outline, start);
+            let z = match (wrapped(&outline, 0.005), wrapped(&left, -0.005)) {
+                (Some(r), Some(l)) => {
+                    let (wrap, z) = if r.1 >= l.1 { r } else { l };
+                    d.wraps.push(("bodice-front-right".into(), wrap));
+                    d.wraps.push(("bodice-front-left".into(), wrap));
+                    z
+                }
+                _ => sh.z.0,
+            };
             d.pieces.push(Piece::new(
                 "bodice-front-right",
                 "front right",
                 outline,
-                origin(0.005, sh.z.0),
+                origin(0.005, z),
             ));
             d.pieces.push(Piece::new(
                 "bodice-front-left",
                 "front left",
                 left,
-                origin(-0.005, sh.z.0),
+                origin(-0.005, z),
             ));
         } else {
             let outline = symmetric(right, DVec2::new(0., sh.e));
-            d.pieces.push(Piece::new(
-                "bodice-back",
-                "back",
-                outline,
-                origin(0., sh.z.1),
-            ));
+            let z = match wrapped(&outline, 0.) {
+                Some((wrap, z)) => {
+                    d.wraps.push(("bodice-back".into(), wrap));
+                    z
+                }
+                None => sh.z.1,
+            };
+            d.pieces
+                .push(Piece::new("bodice-back", "back", outline, origin(0., z)));
         }
     }
     let (fr, fl, bk) = ("bodice-front-right", "bodice-front-left", "bodice-back");
@@ -574,6 +772,8 @@ pub(super) fn shell(
     sew_pair(d, "side-left", fl, bk, "side-left", "side-left");
     if opening != FrontOpening::Open {
         sew_pair(d, "front-center", fr, fl, "front-center", "front-center");
+    } else if sh.cape {
+        sew_pair(d, "front-clasp", fr, fl, "front-clasp", "front-clasp");
     }
     if opening == FrontOpening::Zip {
         d.zippers.push(r(fr, "front-center"));
@@ -594,7 +794,11 @@ pub(super) fn block(body: &Body, ease: f64, sleeves: bool) -> (Block, f64) {
     let shoulder = (body.shoulders + 0.04) / 2.;
     let neck = (0.085 * shoulder / 0.22).min(shoulder - 0.04);
     let chest = (body.bust + ease) / 4.;
-    let sleeve_width = 0.30 * s + 0.06;
+    // A jacket's sleeve is roomy: 40 cm across at the underarm on a 1.75 m body. At 36 cm the
+    // tube wrapped over the slanting upper arm closed under it on one side only (which, the
+    // solver's order decided in the first tenth of a second) and the other sleeve's underarm
+    // stayed 8 to 9 cm open round the arm.
+    let sleeve_width = 0.34 * s + 0.06;
     let mut armhole = (4. * chest * 0.22).max(0.17);
     if sleeves {
         let reach = (chest - shoulder).abs();
@@ -667,6 +871,10 @@ pub(super) fn finish_upper(
     let s = body.scale();
     let close = o.opening != FrontOpening::Open;
     let cuff = (o.cuffs == Cuffs::Rib).then_some(RIB_CUFF.1 * s);
+    // A rib gathers a knit's sleeve in. Cut from a woven (the ribs are the garment's own
+    // fabric) a cuff 0.85 of the hem is smaller than the arm near the elbow (a leather bomber's
+    // was 26 cm round an arm of 24 to 27) and cannot close round it: it is as long as the hem.
+    let cuff_ratio = if o.knit { RIB_CUFF.0 } else { 1. };
     match sleeves {
         Some((long, width)) => match rag {
             None => {
@@ -683,6 +891,7 @@ pub(super) fn finish_upper(
                                 DVec2::new(x - hem / 2., length),
                             ),
                             depth,
+                            cuff_ratio,
                         );
                     }
                 }
@@ -692,7 +901,7 @@ pub(super) fn finish_upper(
                 ));
             }
             Some(rag) => {
-                raglan_sleeves(d, body, rag, long, cuff, vertices)?;
+                raglan_sleeves(d, body, rag, long, cuff.map(|c| (c, cuff_ratio)), vertices)?;
                 d.built.push(format!(
                     "raglan sleeves {}",
                     if long { "to the elbow" } else { "short" }
@@ -887,11 +1096,11 @@ pub(super) fn finish_upper(
 }
 
 /// A ribbed cuff under a sleeve's hem (`hem`: its start and end in the sleeve's frame),
-/// starting in the sleeve's own placement (and wrap) a centimetre below it, eased on and
-/// closed into a tube.
-fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64) {
+/// `ratio` times its length, starting in the sleeve's own placement (and wrap) a centimetre
+/// below it, eased on (when shorter) and closed into a tube.
+fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64, ratio: f64) {
     let (a, b) = hem;
-    let len = RIB_CUFF.0 * a.distance(b);
+    let len = ratio * a.distance(b);
     let mid = (a + b) / 2.;
     let y0 = a.y.max(b.y) + BAND_GAP;
     let side = sleeve.trim_start_matches("sleeve-");
@@ -923,7 +1132,7 @@ fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64) {
         vec![r(sleeve, "hem")],
         vec![r(&id, "attach")],
         reverse,
-        true,
+        ratio < 1.,
     );
     d.sew(
         &format!("{id}-closing"),
@@ -934,35 +1143,162 @@ fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64) {
     );
 }
 
+/// Where a raglan sleeve starts: wrapped over the upper arm (half an ellipse about the centre
+/// of its width, the rest of the width hanging straight down in front of and behind the arm),
+/// its x across the arm from front to back, its y down the arm from the top, its top centre
+/// `t_top` along the arm from the shoulder joint (negative: up toward the neck). Of the
+/// ellipses and lifts off the arm's axis that keep `outline` (in its frame, `lowest` deep with
+/// its cuff) [`CLEARANCE`] clear of the avatar's vertices: the least lift, then the narrowest,
+/// then the shallowest, so the underarm edges hang lowest beside the arm.
+///
+/// Started flat beside the arm, hanging straight down, a sleeve's hem and cuff began by the
+/// wrist and, pulled up over the shoulder, its underarm caught on the elbow (the shell's side
+/// seams followed it and stayed 6 cm open). Started flat over the arm, its underarm seam closed
+/// straight across the top of the arm. Its edges must start below the arm's axis, so the seam
+/// pulls them under it.
+fn raglan_placement(
+    arm: [DVec3; 2],
+    plus_x: bool,
+    outline: &[Seg],
+    (width, lowest, t_top): (f64, f64, f64),
+    vertices: Option<&[DVec3]>,
+    scale: f64,
+) -> (Placement, PanelWrap) {
+    let [joint, elbow] = arm;
+    let down = DVec3::new(elbow.x - joint.x, elbow.y - joint.y, 0.).normalize_or(DVec3::NEG_Y);
+    // The frame's x runs from the front edge back: across -z on the +x arm, +z on the other
+    // (its outline mirrored); y down the arm; the cloth's normal up and out.
+    let across = if plus_x { DVec3::NEG_Z } else { DVec3::Z };
+    let up = across.cross(-down);
+    let rotation = glam::DQuat::from_mat3(&glam::DMat3::from_cols(across, -down, up));
+    let (rx, ry, rz) = rotation.to_euler(glam::EulerRot::XYZ);
+    let rotation_degrees = DVec3::new(rx, ry, rz) * (180. / std::f64::consts::PI);
+    // Half an ellipse `half` across and `depth` deep over the arm, its centre `lift` over the
+    // arm's axis; the rest of the width hangs straight down in front of and behind the arm.
+    let at = |half: f64, depth: f64, lift: f64| {
+        (
+            Placement {
+                translation: joint + down * t_top + up * (depth + lift) - across * (width / 2.),
+                rotation_degrees,
+            },
+            PanelWrap {
+                axis_x_m: width / 2.,
+                radius_m: depth,
+                max_angle_degrees: 90.,
+                half_width_m: Some(half),
+            },
+        )
+    };
+    let Some(v) = vertices else {
+        return at(0.08 * scale, 0.08 * scale, 0.);
+    };
+    // The outline, a grid over its inside and the cuff's strip under it, in its frame.
+    let ring = style::ring(outline);
+    let below = ring.iter().map(|q| q.y).fold(0., f64::max);
+    // The hem's span, which the cuff's strip takes.
+    let (h0, h1) = outline
+        .iter()
+        .position(|sg| sg.name == "hem")
+        .map_or((0., width), |i| {
+            let (a, b) = (outline[i].at.x, outline[(i + 1) % outline.len()].at.x);
+            (a.min(b), a.max(b))
+        });
+    let step = 0.02;
+    let mut samples = ring.clone();
+    for i in 0..=(width / step).ceil() as usize {
+        for j in 0..=(lowest / step).ceil() as usize {
+            let p = DVec2::new(i as f64 * step, j as f64 * step);
+            if inside(&ring, p) || (p.y > below && p.x >= h0 - step && p.x <= h1 + step) {
+                samples.push(p);
+            }
+        }
+    }
+    let base = joint + down * t_top;
+    let near: Vec<DVec3> = v
+        .iter()
+        .filter(|p| {
+            let along = (**p - base).dot(down);
+            along > -0.15 && along < lowest + 0.15
+        })
+        .copied()
+        .collect();
+    let clear = |(pl, wrap): &(Placement, PanelWrap)| {
+        samples.iter().all(|p| {
+            let w = pl.transform(wrap.bend(DVec3::new(p.x, -p.y, 0.)));
+            near.iter()
+                .all(|b| b.distance_squared(w) >= CLEARANCE * CLEARANCE)
+        })
+    };
+    // The least lift, then the narrowest, then the shallowest.
+    (0..16)
+        .flat_map(|h| {
+            (0..6).flat_map(move |a| {
+                (0..8).map(move |b| {
+                    (
+                        0.075 + 0.01 * f64::from(a),
+                        0.06 + 0.01 * f64::from(b),
+                        0.01 * f64::from(h),
+                    )
+                })
+            })
+        })
+        .map(|(a, b, h)| at(a * scale, b * scale, h))
+        .find(clear)
+        .unwrap_or_else(|| at(0.08 * scale, 0.08 * scale, 0.2))
+}
+
 /// Raglan sleeves: each takes the shoulder from the neckline to the underarm, its diagonal
-/// seams exactly as long as the shell's. Placed flat beside the arm, turned to face out, its
-/// front edge forward.
+/// seams exactly as long as the shell's. Placed flat over the upper arm (see
+/// [`raglan_placement`]), its front edge forward.
 fn raglan_sleeves(
     d: &mut Draft,
     body: &Body,
     rag: Raglan,
     long: bool,
-    cuff: Option<f64>,
+    cuff: Option<(f64, f64)>,
     vertices: Option<&[DVec3]>,
 ) -> Result<(), String> {
     let s = body.scale();
     let Raglan { nf, nb, f, k } = rag;
-    let width = (0.32 * s).max(0.33 * body.bust).max(nf + nb + 0.06 * s);
+    // As roomy as a set-in jacket sleeve (see `block`): at 32 cm across, wrapped round the
+    // arm, its underarm edges started only level with the arm's axis and closed over it.
+    let width = (0.34 * s + 0.06)
+        .max(0.33 * body.bust)
+        .max(nf + nb + 0.06 * s);
     let q = (width - nf - nb) / 2.;
     if !(q > 0. && q < f.min(k) - 0.02) {
         return Err("This avatar's shoulders are too narrow for a raglan sleeve".into());
     }
     let df = DVec2::new(-q, (f * f - q * q).sqrt());
     let db = DVec2::new(nf + nb + q, (k * k - q * q).sqrt());
-    // Below the underarm: to the elbow (as set-in sleeves stop), or short.
-    let elbow = body.arms[0][0].distance(body.arms[0][1]);
-    let m = if long {
-        (elbow - 0.04 - 0.06 * s).max(0.06 * s)
-    } else {
-        0.08 * s
-    } - cuff.map_or(0., |c| c + BAND_GAP);
-    let m = m.max(0.035 * s);
-    let z = (0.30 * width).min(((width - 0.23 * s) / 2.).max(0.));
+    // The underarm corners start level with the shell's (see `raglan_placement`): how far
+    // down each arm from its shoulder joint that is.
+    let shell = d.piece("bodice-front-right");
+    let under = shell
+        .outline
+        .iter()
+        .find(|sg| sg.name == "side-right")
+        .map_or(body.shoulder_y - 0.2 * s, |sg| shell.origin.y - sg.at.y);
+    let along = |[joint, elbow]: [DVec3; 2]| {
+        let slant = ((joint.y - elbow.y) / joint.distance(elbow)).max(0.3);
+        (joint.y - under) / slant
+    };
+    // Below the underarm, sleeve and cuff stop 4 cm above the elbow (as set-in sleeves do,
+    // the cuff giving up depth down to 2 cm first), short ones sooner. Drafted as if the
+    // underarm were at the shoulder joint, they ran 5 cm on past the bent elbow.
+    let room = body
+        .arms
+        .iter()
+        .map(|a| a[0].distance(a[1]) - 0.04 - along(*a))
+        .fold(f64::INFINITY, f64::min)
+        - (df.y.max(db.y) - df.y);
+    let want = cuff.map_or(0., |(c, _)| c + BAND_GAP);
+    let m = if long { room } else { room.min(0.08 * s) } - want;
+    let m = m.max(0.02 * s);
+    let cuff = cuff.map(|(c, ratio)| ((room - m - BAND_GAP).min(c).max(0.02), ratio));
+    // The hem as a set-in sleeve's (0.85 of the width long, 0.9 short): the sleeve stops above
+    // the elbow, where a wrist's 23 cm (the blueprint's taper) is smaller than the arm.
+    let z = width * if long { 0.075 } else { 0.05 };
     let qf = df + DVec2::new(z, m);
     let qb = db + DVec2::new(-z, m);
     let shift = DVec2::new(q, 0.);
@@ -987,38 +1323,25 @@ fn raglan_sleeves(
         })
         .collect();
     let lowest =
-        right.iter().map(|sg| sg.at.y).fold(0., f64::max) + cuff.map_or(0., |c| c + BAND_GAP);
-    // Beside the arms, clear of everything there, the top a little over the shoulder line.
-    let y_top = body.shoulder_y + 0.03;
-    let side_x = vertices
-        .map(|v| {
-            v.iter()
-                .filter(|p| p.y >= y_top - lowest - 0.05 && p.y <= y_top + 0.05)
-                .map(|p| p.x.abs())
-                .fold(0., f64::max)
-        })
-        .unwrap_or(0.40 * s)
-        + CLEARANCE;
-    let z_front = width / 2.;
-    for (side, outline, sign) in [("right", right, 1.), ("left", left, -1.)] {
+        right.iter().map(|sg| sg.at.y).fold(0., f64::max) + cuff.map_or(0., |(c, _)| c + BAND_GAP);
+    for (k, (side, outline)) in [("right", right), ("left", left)].into_iter().enumerate() {
         let id = format!("sleeve-{side}");
-        // Turned about y so the sleeve's x runs from front (+z) to back: the right one by a
-        // quarter turn, the left (mirrored) by the opposite one, both facing out.
-        let placement = Placement {
-            translation: DVec3::new(
-                sign * side_x,
-                y_top,
-                if sign > 0. { z_front } else { z_front - width },
-            ),
-            rotation_degrees: DVec3::new(0., 90. * sign, 0.),
-        };
+        let t_top = along(body.arms[k]) - df.y;
+        let (placement, wrap) = raglan_placement(
+            body.arms[k],
+            k == 0,
+            &outline,
+            (width, lowest, t_top),
+            vertices,
+            s,
+        );
         d.pieces.push(Piece::new(
             &id,
             &format!("sleeve {side}"),
             outline,
             DVec3::ZERO,
         ));
-        d.sleeves.push((id.clone(), placement, None));
+        d.sleeves.push((id.clone(), placement, Some(wrap)));
     }
     // Diagonals: the shell's right halves run neck to underarm, its left halves underarm to
     // neck; the right sleeve's front diagonal runs underarm to neck, its back one neck to
@@ -1061,11 +1384,11 @@ fn raglan_sleeves(
             true,
             false,
         );
-        if let Some(depth) = cuff {
+        if let Some((depth, ratio)) = cuff {
             let p = d.piece(&id);
             let i = p.outline.iter().position(|sg| sg.name == "hem").unwrap();
             let hem = (p.outline[i].at, p.outline[(i + 1) % p.outline.len()].at);
-            cuff_on(d, &id, hem, depth);
+            cuff_on(d, &id, hem, depth, ratio);
         }
     }
     Ok(())
@@ -1158,29 +1481,80 @@ fn hood(
         right
     };
     let left = mirror_path(&right, right[0].at);
-    // Behind the head, over the back's top.
+    // Each panel flat beside the head, turned a quarter about the vertical (its face edge
+    // forward), its base level with the neckline's top over the shoulders, centred front to
+    // back on the head, clear of everything the avatar has there: the crown closes over the
+    // head. Started flat behind the head, a base's front end had to come round the neck
+    // while the fronts' neckline was dragged back to it, and the hood's base seams and the
+    // centre front stayed 5 to 10 cm open.
     let back = d.piece("bodice-back");
-    let base_y = top_of(back) - 0.02;
-    let head_back = reach(vertices, body.shoulder_y - 0.05, body.shoulder_y + 0.5, 0.3)
-        .map_or(BACK_Z, |[_, b]| b - CLEARANCE);
-    let z = head_back.min(back.origin.z) - LAYER_GAP;
-    let origin = |dz: f64| DVec3::new(0., body.shoulder_y - base_y, z - dz);
-    d.pieces.push(Piece {
-        layer: 1,
-        ..Piece::new("hood-right", "hood right", right, origin(0.))
-    });
-    d.pieces.push(Piece {
-        layer: 1,
-        ..Piece::new("hood-left", "hood left", left, origin(LAYER_GAP))
-    });
+    let base = body.shoulder_y - (top_of(back) - 0.02);
+    let [hf, hb] = reach(vertices, base, base + a, 0.12 * s).unwrap_or([0.12 * s, -0.10 * s]);
+    let z_r = (hf + hb) / 2. - l / 2.;
+    let side = vertices.map_or(0.10 * s, |v| {
+        v.iter()
+            .filter(|p| {
+                p.y > base - 0.02
+                    && p.y < base + a + 0.02
+                    && p.z > z_r - 0.05
+                    && p.z < z_r + l + 0.05
+            })
+            .map(|p| p.x.abs())
+            .fold(0., f64::max)
+    }) + CLEARANCE;
+    // Whether each panel's base runs from F to R.
+    let mut f_to_r = Vec::new();
+    for (id, name, outline, sign) in [
+        ("hood-right", "hood right", right, 1.),
+        ("hood-left", "hood left", left, -1.),
+    ] {
+        // Placed by its own placement, its outline in its frame's positive quarter.
+        let lo = outline
+            .iter()
+            .flat_map(|sg| std::iter::once(sg.at).chain(sg.bend.into_iter().flatten()))
+            .fold(DVec2::splat(f64::INFINITY), DVec2::min);
+        let shift = DVec2::new(0.01 - lo.x, -lo.y);
+        let outline: Vec<Seg> = outline
+            .into_iter()
+            .map(|mut sg| {
+                sg.at += shift;
+                sg.bend = sg.bend.map(|[p, q]| [p + shift, q + shift]);
+                sg
+            })
+            .collect();
+        let i = outline.iter().position(|sg| sg.name == "base").unwrap();
+        let (p0, p1) = (outline[i].at, outline[(i + 1) % outline.len()].at);
+        // F is the end further from the centre line (frame x 0 before the shift), R the other.
+        let (f, r_end) = if (p0.x - shift.x).abs() > (p1.x - shift.x).abs() {
+            (p0, p1)
+        } else {
+            (p1, p0)
+        };
+        f_to_r.push(p0 == f);
+        // A quarter turn about y takes the frame's x to +z (or −z), so F comes forward.
+        let (turn, z) = if f.x > r_end.x {
+            (-90., z_r - r_end.x)
+        } else {
+            (90., z_r + r_end.x)
+        };
+        d.pieces.push(Piece {
+            layer: 1,
+            ..Piece::new(id, name, outline, DVec3::ZERO)
+        });
+        d.sleeves.push((
+            id.into(),
+            Placement {
+                translation: DVec3::new(sign * side, base + r_end.y, z),
+                rotation_degrees: DVec3::new(0., turn, 0.),
+            },
+            None,
+        ));
+    }
     // The base runs F → R or R → F: the chain runs front to back.
-    for (id, chain) in [("hood-right", plus), ("hood-left", minus)] {
-        let p = d.piece(id);
-        let i = p.outline.iter().position(|sg| sg.name == "base").unwrap();
-        let start = p.outline[i].at;
-        let end = p.outline[(i + 1) % p.outline.len()].at;
-        // F is the end further from the centre line.
-        let front_to_back = start.x.abs() > end.x.abs();
+    for ((id, chain), front_to_back) in [("hood-right", plus), ("hood-left", minus)]
+        .into_iter()
+        .zip(f_to_r)
+    {
         d.sew(
             &format!("{id}-base"),
             chain,
@@ -1251,24 +1625,21 @@ fn jacket(
         let flared = b.hip.max(b.chest) + 0.16 * (e - hip_y);
         flared.max(body.legs_quarter(body.shoulder_y - e))
     };
-    // Flat in front of and behind the body as a dress starts, clear of the sleeves wrapped
-    // round the arms; behind a raglan's sleeves, which start flat beside the arms.
-    let z = planes(
+    // Wrapped round the torso from below its hem band to over the shoulders, inside the
+    // sleeves wrapped round the arms (or a raglan's, flat beside them).
+    let wrap = torso_wrap(
+        body,
         vertices,
-        body.shoulder_y - e - 0.05,
+        body.shoulder_y - finished - 0.05,
         body.shoulder_y + 0.05,
-        hem_x + 0.05,
     );
-    let mut z = (z.0.max(FRONT_Z), z.1.min(BACK_Z));
-    if raglan {
-        z.1 = z.1.min(-0.25 * s);
-    }
     let sh = ShellSpec {
         top: &top,
         e,
         hem_x,
         raglan,
-        z,
+        z: (FRONT_Z, BACK_Z),
+        wrap: Some(wrap),
         lengthen: b.shoulder_length,
         origin_y: body.shoulder_y,
         cape: false,
@@ -1344,7 +1715,24 @@ fn cape(
         Some(cm) => (cm / 100.).clamp(0.25, origin_y - body.floor_y - 0.02),
         None => origin_y - body.hem_y(length),
     };
-    let hem_x = (b.chest + 0.25 * finished).max(arms + CLEARANCE + 0.02);
+    // The side seam runs straight from the shoulder's end to the hem's: it starts outside the
+    // arms all the way down, the hands too. Hem as wide as the arms' widest only, the line
+    // crossed the bent forearms (they reach forward to the hands), and front and back closed
+    // round a forearm and snagged on it, the side seams left 7 to 8 cm open.
+    let (x0, d0) = (b.chest, b.underarm);
+    let clear = vertices.map_or(0., |v| {
+        v.iter()
+            .filter_map(|p| {
+                let depth = origin_y - p.y;
+                let need = p.x.abs() + CLEARANCE - x0;
+                (depth > d0 + 0.02 && depth <= finished && need > 0.)
+                    .then(|| x0 + need * (finished - d0) / (depth - d0))
+            })
+            .fold(0., f64::max)
+    });
+    let hem_x = (b.chest + 0.25 * finished)
+        .max(arms + CLEARANCE + 0.02)
+        .max(clear);
     let z = planes(
         vertices,
         origin_y - finished - 0.05,
@@ -1357,6 +1745,7 @@ fn cape(
         hem_x,
         raglan: false,
         z,
+        wrap: None,
         lengthen: 0.,
         origin_y,
         cape: true,
@@ -1368,7 +1757,7 @@ fn cape(
         finished * 100.,
         hem_x * 400.,
         if o.opening == FrontOpening::Open {
-            "open at the front"
+            "open at the front below a clasp at the throat"
         } else {
             "closed at the front"
         }
@@ -1384,6 +1773,7 @@ fn cape(
         hem_band: HemBand::None,
         opening: o.opening,
         pockets: Pockets::None,
+        knit: o.knit,
     };
     finish_upper(d, body, &b, &cape_o, None, None, vertices, &top, None)
 }

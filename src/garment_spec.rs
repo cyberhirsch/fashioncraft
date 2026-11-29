@@ -1011,6 +1011,9 @@ struct Draft {
     /// Pieces placed by their own placement, their outline where it expects it: sleeves and
     /// cuffs wrapped round the arms, raglan sleeves turned beside them.
     sleeves: Vec<(String, Placement, Option<PanelWrap>)>,
+    /// Pieces placed at their origin but starting bent round the body (a jacket's shell and
+    /// its bands), each wrap's axis in the piece's own frame.
+    wraps: Vec<(String, PanelWrap)>,
     /// Segments a sewing chain runs against their outline's direction, as (piece, segment).
     reversed: BTreeSet<(String, String)>,
     /// Patch pockets to stitch on once the pattern is a template.
@@ -2858,6 +2861,16 @@ fn into_template(
         if let Some(wrap) = wrap {
             t.panel_wraps.insert(id.clone(), *wrap);
         }
+    }
+    for (id, wrap) in &d.wraps {
+        let shift = shifts.get(id).copied().unwrap_or_default();
+        t.panel_wraps.insert(
+            id.clone(),
+            PanelWrap {
+                axis_x_m: wrap.axis_x_m + shift.x,
+                ..*wrap
+            },
+        );
     }
     let reference = |(panel, edge): &(String, String)| BoundaryRef {
         reversed: d.reversed.contains(&(panel.clone(), edge.clone())),

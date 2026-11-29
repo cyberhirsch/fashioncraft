@@ -293,22 +293,42 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   lengths; `length_cm` from the shoulder. `closed` and `zip` sew the centre front shut; `zip`
   also draws a zipper (`TrimKind::Zipper`, through `add_trim`'s engine) down each half's
   `front-center`; `open` leaves it unsewn. `straps: sleeveless` makes a vest (the armholes left
-  free; cuffs are then left out with a note).
+  free; cuffs are then left out with a note). The shell (a jacket's or a jumpsuit's) starts
+  wrapped half round the torso (`outerwear::TorsoWrap`): front and back each bent on half an
+  elliptical cylinder about the centre line, as draft_garment's skirts start, its half width
+  the shoulder joints' and 2 cm, its depth the torso's reach (arms left out) and 3 cm, deepened
+  until a quarter of the ellipse is 2 cm longer than the piece's half width (so a front's and the
+  back's sides never start overlapping) and until every point of the piece is 2 cm clear of the
+  avatar's vertices. Bands sewn to a wrapped piece share its wrap. Started flat in front of and
+  behind the body, the shell's underarm corners lay over the slanting upper arms and front and
+  back closed through them.
 - **Set-in sleeves** are the dress's: a cap eased into each armhole, wrapped round the arm, long
-  ones stopping above the elbow (said in a note). With rib cuffs the sleeve is shortened by the
-  cuff (on a short arm the cuff gives up depth, down to 2 cm) and the cuff starts in the sleeve's
-  own wrap below its hem, so the sleeve's clearance check covers both.
+  ones stopping above the elbow (said in a note). A jacket's or jumpsuit's sleeve is 0.34 × the
+  height scale + 6 cm across (40 cm on the 1.75 m mannequin): at 36 cm the tube wrapped over the
+  slanting upper arm closed under it on one side only. With rib cuffs the sleeve is shortened by
+  the cuff (on a short arm the cuff gives up depth, down to 2 cm) and the cuff starts in the
+  sleeve's own wrap below its hem, so the sleeve's clearance check covers both.
 - **Raglan sleeves.** The shell's neckline is split at 80 % (front) and 70 % (back) of its
   length from the centre and a straight `raglan-right`/`raglan-left` runs from there to the
   underarm, replacing the shoulder and armhole; no shoulder seam. The sleeve's top is the two
   neck portions cut away (`neck-front`, `neck-back`), and its diagonals reach underarm points
   placed so each is exactly as long as the shell's (`allow_ease: false`, equal to 1e-8). The
-  sleeve is at least 32 cm across at the underarm (scaled with height), tapering to the hem. It
-  starts flat beside the arm (outside everything the avatar has at that height, turned a
-  quarter about the vertical, its front edge forward): wrapped round the arm's axis, its top
-  would run up through the shoulder. The jacket's back then starts at least 25 cm behind the
-  body's axis, clear of it.
-- **Bands.** Straight strips: rib cuffs 0.85 of the sleeve's hem and 5.5 cm deep, a rib hem
+  sleeve is as wide as a set-in jacket sleeve at the underarm (and at least a third of the bust),
+  its hem 0.85 of that (0.9 short) as a set-in sleeve's: it stops above the elbow, where the
+  blueprint's 23 cm wrist taper is smaller than the arm. Below the underarm, sleeve and cuff stop
+  4 cm above the elbow measured from where the underarm corner sits on the arm (level with the
+  shell's), the cuff giving up depth down to 2 cm first; short ones stop sooner. The sleeve
+  starts wrapped over the upper arm (`raglan_placement`): its frame's y down the arm, half an
+  ellipse about the centre of its width over the arm and the rest of the width hanging straight
+  down in front of and behind it, its underarm corners level with the shell's; of the ellipses
+  and lifts off the arm's axis that keep it (and its cuff) 3 cm clear of the avatar's vertices,
+  the least lift, then the narrowest, then the shallowest. Started flat beside the arm hanging
+  straight down, its hem began by the wrist and its underarm caught on the elbow; started flat
+  over the arm, its underarm seam closed across the top of the arm.
+- **Bands.** Straight strips: rib cuffs 0.90 of the sleeve's hem from a knit (`jersey`,
+  `stretch`; at 0.85 a jersey hoodie's cuffs were stretched 17.8 %, past jersey's 16 % limit)
+  and as long as the hem, not eased, from a woven (gathered to 0.85, a leather cuff was smaller
+  than the arm near the elbow and could not close round it), 5.5 cm deep; a rib hem
   band 0.90 of the hem and 5.5 cm, a rib neck band 0.92 of the neckline and 2.8 cm, a stand
   collar 1.0 and 3.6 cm, a jacket's waistband 1.0 and 4 cm (all depths scaled with height).
   One band per front half and one for the back; each starts a centimetre from its edge in that
@@ -321,10 +341,18 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   sleeve tops included on a raglan) at the base, 30 cm high (scaled; the blueprint's 20 cm left
   no room for the head), its crown curved out behind; the crowns are sewn to each other
   (mirror images, `allow_ease: false`), each base to its neckline with ease, the face edges free.
-  They start flat behind the head, over the back's top.
+  Each starts flat beside the head, turned a quarter about the vertical with its face edge
+  forward, its base level with the neckline's top over the shoulders and centred front to back
+  on the head, 3 cm clear of the avatar: the crown closes over the head. Started flat behind the
+  head, a base's front end had to come round the neck while the fronts' neckline was dragged
+  back to it.
 - **Pockets.** `patch` (14 × 15 cm) and `cargo` (16 × 19 cm) on a jacket's fronts, low above the
-  hem; on trousers `cargo` over each front thigh halfway between the crotch and the knee (left
-  out with a note on trousers too short for it) and `patch` on the seat. They are stitched on
+  hem; on trousers `cargo` (14 × 19 cm) over each front thigh halfway between the crotch and the
+  knee, 3 cm from the outseam where the leg is narrowest beside it (the pocket's bottom; left
+  out with a note on trousers too short for it), and `patch` on the seat. Nearer the outseam a
+  cargo pocket strained past cotton's 8 % where the leg curves round to the seam; 16 cm wide,
+  its inner edge lay over the front of the thigh, where the leg presses on it, and its stitching
+  shook (still moving after 14 simulated seconds). They are stitched on
   three sides through `add_detail`'s patch-pocket engine (an internal stitching line on the host)
   and laid flat 8 mm outside it; pieces it makes are named "Patch pocket", "Cargo pocket" and so
   on, with the engine's ids.
@@ -352,17 +380,25 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   10 cm from the centre; a bib pocket with any `pockets`. A jumpsuit has no separate waistband.
 - **Cape.** The shell without sleeves or armholes, its shoulder line raised 2.5 cm over the
   avatar's and running on 8 cm past the shoulder point, then straight down the side to a hem
-  wide enough to clear the arms; front and back are sewn along the shoulder and down the side to
-  the hem, the front left open (`closed` or `zip` sew it). The pieces start flat in front of and
-  behind everything the avatar has from the hem to 30 cm over the shoulder line. A `stand` or
-  `band_rib` collar or a `hood` go on as on a jacket.
+  wide enough that the line stays 3 cm outside every vertex of the arms and hands all the way
+  down (the mannequin's bent forearms reach forward to the hands: with the hem only as wide as
+  the arms' widest, front and back closed round a forearm and snagged on it). Front and back are
+  sewn along the shoulder and down the side to the hem; the front is left open (`closed` or
+  `zip` sew it) below a clasp at the throat, its front edges' top 3 cm sewn (`front-clasp`):
+  open to the neck, a cape whose sides close outside the arms slid back off the shoulders to the
+  floor. The pieces start flat in front of and behind everything the avatar has from the hem to
+  30 cm over the shoulder line. A `stand` or `band_rib` collar or a `hood` go on as on a
+  jacket.
 
 What is not built yet: tailored two-piece sleeves, shirt collars, lapels and their roll, button
 and double-breasted fronts with overlapping plackets, welt pockets, kimono sleeves and the corset
 the blueprint describes; long sleeves still stop above the elbow; trouser darts, a fly, belt loops
 and a separate jumpsuit waistband; style cuts on the v3 kinds. Rib bands are the garment's fabric,
 not a calibrated rib knit. The hood's height and the raglan's width are proportions of the
-body's height, not head or arm measurements, which `Body` does not have.
+body's height, not head or arm measurements, which `Body` does not have. The starting wraps
+(shell, raglan sleeves, hood) are measured against the avatar's vertices when they are given;
+without them the shell's comes from the body's measured reach and the raglan's and the hood's
+from proportions of its height.
 
 ### v3 on the CPU (29 November 2026)
 
@@ -370,27 +406,45 @@ body's height, not head or arm measurements, which `Body` does not have.
 mannequin reshaped to 161 cm, checks that it compiles, that its sewing audit is valid with no
 length mismatch on a seam not allowed to ease, that it starts clear of the avatar
 (`check_vbd_initialization`), and that four CPU VBD steps keep it finite while the widest seam
-gap shrinks. The drape on the CPU (`spec-bench` without `--gpu`, release build, two Rayon
-threads, at most 8 simulated seconds, 1.75 m mannequin):
+gap shrinks; it drapes the bomber and the raglan hoodie on the CPU for 0.3 simulated seconds and
+asserts that every seam is under 1 cm and no cloth is inside the body. The drape on the CPU
+(`spec-bench` without `--gpu`, release build, two Rayon threads, at most 8 simulated seconds,
+1.75 m mannequin), first as the v3 kinds were merged, then with the starts and drafting values
+described above (branch `t3/outerwear-drape-polish`):
 
 | Spec | Seams closed | Widest gap, mm | At rest, s | Inside body | Wall, s | Check |
 |---|---|---|---|---|---|---|
-| bomber-cropped-leather | 15/27 | 91.9 | 5.75 | 0 | 159.8 | fails: the sleeves' underarm and the side seams stay 8–9 cm open |
-| hoodie-raglan | 10/22 | 94.0 | no (8 s) | 0 | 407.4 | fails: side and raglan seams stay about 9 cm open |
-| trousers-cargo | 12/12 | 3.1 | 4.5 | 0 | 302.2 | fails only on one small spot: 8.8 % strain over 1.0 % of a cargo pocket (limit 8 % for cotton) |
-| jumpsuit-zip | 17/25 | 92.8 | 3.25 | 0 | 271.8 | fails: the sleeves' underarm and the side seams stay 8–9 cm open |
-| cape-stand | 7/9 | 76.7 | 3.0 | 0 | 175.5 | fails: the side seams (shoulder line run down to the hem) stay 7.7 cm open |
-| leotard-colorblock (line bowed −5 cm) | all | 3.1 | 7.0 | 0 | 367.9 | ok (strain 27–32 % in small spots under the 25 % limit's 1 % share: armholes, hips) |
+| bomber-cropped-leather, before | 15/27 | 91.9 | 5.75 | 0 | 134.7 | fails: the sleeves' underarm and the side seams stay 8–9 cm open |
+| bomber-cropped-leather, after | 27/27 | 3.3 | 1.5 | 0 | 35.1 | ok |
+| hoodie-raglan, before | 10/22 | 94.0 | no (8 s) | 0 | 351.6 | fails: side and raglan seams stay about 9 cm open |
+| hoodie-raglan, after | 22/22 | 3.4 | 3.25 | 0 | 122.8 | ok |
+| trousers-cargo, before | 12/12 | 3.1 | 4.5 | 0 | 252.8 | fails only on one small spot: 8.8 % strain over 1.0 % of a cargo pocket (limit 8 % for cotton) |
+| trousers-cargo, after | 12/12 | 3.5 | 4.75 | 0 | 261.9 | ok |
+| jumpsuit-zip, before | 17/25 | 92.8 | 3.25 | 0 | 233.1 | fails: the sleeves' underarm and the side seams stay 8–9 cm open |
+| jumpsuit-zip, after | 24/25 | 7.8 | 1.75 | 0 | 123.2 | fails: the right shoulder seam's neck end is 7.8 mm open (closed is under 6 mm), 42.8 % strain at the back's corner there |
+| cape-stand, before | 7/9 | 76.7 | 3.0 | 0 | 149.8 | fails: the side seams (shoulder line run down to the hem) stay 7.7 cm open |
+| cape-stand, after | 10/10 | 3.0 | 3.75 | 0 | 169.1 | fails on one spot: 16.6 % strain at the back's right neck corner (0.0 % of the piece over 8 %; a spot at twice the limit counts) |
+| leotard-colorblock (line bowed −5 cm) | 11/11 | 3.1 | 7.0 | 0 | 306.0 | ok, as before |
 
-Nothing starts in or ends up inside the body, and every v3 piece starts clear of the avatar, but
-of the new kinds only the trousers close every seam. The jackets', the jumpsuit's and the cape's
-side and underarm seams come to rest 8–9 cm apart, about an arm's thickness: their pieces start
-flat far in front of and behind the body (the dress's planes, clear of the wrapped sleeves), and
-on their way round to meet, the side edges catch on the hanging arms, which OGC's non-
-intersection bounds do not let them pass. Starting the shell wrapped round the torso (as the
-sleeves are round the arms), or between the arms and the body, is the next step; until then the
-check reports those seams open. This explanation is from where the gaps sit, not yet tested by
-draping from another start.
+Before, the jackets', the jumpsuit's and the cape's side and underarm seams came to rest about an
+arm's thickness apart. Probed seam by seam, every open seam of the bomber and the jumpsuit met at
+the underarm corner, which started at the chest's width a few centimetres under the armpit,
+inside the outline of the mannequin's slanting upper arm; front and back closed through the arm
+and snagged on it (a v1 top with long denim sleeves did the same on one side, so it was the
+geometry, not the fabric). The cape's side seams closed round the bent forearms. Each fix above
+was tried on the bench before it was kept; the outcome of a sleeve's underarm is decided in the
+first tenth of a simulated second, so short runs told them apart. With 36 cm sleeves the
+jumpsuit closed one underarm and not the other, the solver's order choosing which; with 40 cm
+both close.
+
+What is left: the jumpsuit's right shoulder seam and the cape's back, both at the back piece's
+right neck corner, where the shoulder seam's end meets the neckline. The corner is one small
+triangle of the back's mesh on one side and a sliver on the other (the outline is mirror
+symmetric; the meshes are not), and the side that fails carries the garment's weight there: the
+jumpsuit's whole denim body hangs from its shoulders with no neck band to hold the neckline (the
+bomber, with the same shell and a band, closes both). The jumpsuit's gap was still closing
+(20 mm at 0.1 s, 10.6 mm at 1 s) when it came to rest; lowering the shell's start by 3 or 5 cm
+opened it further (12 and 10 mm). Both are reported as they stand.
 The leotard row is the bench spec run alone on the same settings with the drafting values now in
 the code (the full bench run that started it was stopped at its 30-minute limit before writing
 it); `tests/garment_spec_v3.rs` drapes it again on the CPU and asserts the check passes.

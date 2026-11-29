@@ -213,16 +213,26 @@ fn leg_pockets(d: &mut Draft, body: &Body, pockets: Pockets) {
                 );
                 return;
             }
-            let size = DVec2::new(0.16, 0.19) * s;
+            // 14 cm across: 16, set 3 cm in from the outseam, its inner edge lay over the
+            // front of the thigh, where the leg presses on it, and the stitching there shook
+            // (still moving at 14 simulated seconds); nearer the outseam it strained past 8 %.
+            let size = DVec2::new(0.14, 0.19) * s;
             for (id, sign) in [("front-right", 1.), ("front-left", -1.)] {
                 let p = d.piece(id);
                 let y = 0.5 * (y_cr + y_knee).min(2. * y_hem - 0.1);
-                // Toward the outseam, the pocket's width from it.
-                let out = p
+                // Toward the outseam, 3 cm from it where the leg is narrowest beside the
+                // pocket (its bottom): measured from the hip's width instead, it came within
+                // a centimetre or two of the seam down the thigh, where the leg's curve
+                // strained it past a woven's limit.
+                let i = p
                     .outline
                     .iter()
-                    .find(|q| q.name == "outseam-lower")
-                    .map_or(0.2, |q| q.at.x.abs());
+                    .position(|q| q.name == "outseam-lower")
+                    .expect("a leg panel has an outseam");
+                let (a, b) = (p.outline[i].at, p.outline[(i + 1) % p.outline.len()].at);
+                let bottom = y + size.y / 2.;
+                let t = ((bottom - a.y) / (b.y - a.y)).clamp(0., 1.);
+                let out = a.x.abs() + (b.x.abs() - a.x.abs()) * t;
                 let centre = DVec2::new(sign * (out - size.x / 2. - 0.03 * s), y);
                 d.pockets.push(Pocket {
                     host: id.into(),
@@ -397,22 +407,15 @@ pub(super) fn jumpsuit(
     if e < b.underarm + 0.05 {
         return Err("This avatar's waist is too close to its underarm for a jumpsuit".into());
     }
-    let z = planes(
-        vertices,
-        body.waist_y - 0.05,
-        body.shoulder_y + 0.05,
-        b.chest + 0.05,
-    );
-    let mut z = (z.0.max(super::FRONT_Z), z.1.min(super::BACK_Z));
-    if raglan {
-        z.1 = z.1.min(-0.25 * s);
-    }
+    // Wrapped round the torso as a jacket's shell starts (see outerwear::TorsoWrap).
+    let wrap = outerwear::torso_wrap(body, vertices, body.waist_y - 0.05, body.shoulder_y + 0.05);
     let sh = ShellSpec {
         top: &top,
         e,
         hem_x: w4,
         raglan,
-        z,
+        z: (super::FRONT_Z, super::BACK_Z),
+        wrap: Some(wrap),
         lengthen: b.shoulder_length,
         origin_y: body.shoulder_y,
         cape: false,
@@ -492,6 +495,7 @@ pub(super) fn jumpsuit(
         hem_band: HemBand::None,
         opening,
         pockets: Pockets::None,
+        knit: o.knit,
     };
     outerwear::finish_upper(
         d,

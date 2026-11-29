@@ -1,5 +1,27 @@
 # Repository handoff
 
+## Outerwear drape polish (B5.4) — 29 November 2026
+
+Read [garment-spec.md](garment-spec.md#v3-on-the-cpu-29-november-2026). The v3 jackets, jumpsuit
+and cape now close their side, underarm, raglan and hood seams on the CPU: their starts and a few
+drafting values changed, no format did (`src/garment_spec/outerwear.rs`, `lower.rs`; `Draft`
+gained `wraps`, pieces placed at their origin but bent round the body, in `garment_spec.rs`).
+A jacket's or jumpsuit's shell starts wrapped half round the torso (`outerwear::TorsoWrap`, an
+elliptical wrap deepened until it clears the avatar's vertices by 2 cm), its bands sharing the
+wrap; set-in and raglan jacket sleeves are 40 cm across on the mannequin (0.34 × scale + 6 cm);
+raglan sleeves start wrapped over the upper arm (`raglan_placement`), their hem as wide as a
+set-in sleeve's and stopping, with the cuff, 4 cm above the elbow from where the underarm sits;
+hoods start beside the head; rib cuffs are 0.90 of the hem from a knit and as long as the hem
+(not eased) from a woven; the cape's hem clears the arms and hands down its whole side line and an
+open cape is fastened at the throat (`front-clasp`, the fronts' top 3 cm); cargo trousers'
+pockets are 14 × 19 cm, 3 cm from the outseam at their bottom. On the release `spec-bench`
+(CPU, 8 s cap) the bomber, raglan hoodie and cargo trousers pass the check and the colour-blocked
+leotard still does; the jumpsuit closes 24/25 seams (its right shoulder's neck end 7.8 mm open)
+and the cape all 10 but fails on one 16.6 % strain spot, both at the back's right neck corner
+(an asymmetric one-triangle mesh corner carrying the weight). `tests/garment_spec_v3.rs` drapes
+the bomber and the hoodie for 0.3 s and asserts every seam under 1 cm and nothing inside the
+body, checks the woven and knit cuffs and the cargo pockets' distance from the outseam.
+
 ## GarmentSpec v3: jackets, trousers, jumpsuits, capes — 29 November 2026
 
 Read [garment-spec.md](garment-spec.md#garmentspec-v3-jackets-trousers-jumpsuits-capes) and the

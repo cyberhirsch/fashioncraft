@@ -1,7 +1,8 @@
 //! GarmentSpec v3: jackets (bomber, hoodie, coat), trousers (cargo, shorts), jumpsuits (bib
 //! overalls too) and capes, with their bands, hoods, pockets and zippers; the v2 colour-blocked
-//! leotard draped to a passing check; and a "cyber bomber" built end to end with the trim,
-//! graphic and prop tools. Everything here runs on the CPU.
+//! leotard draped to a passing check; the bomber and the raglan hoodie draped until every
+//! seam closes; and a "cyber bomber" built end to end with the trim, graphic and prop tools.
+//! Everything here runs on the CPU.
 use fashioncraft::{
     agent_build, agent_check, agent_ops,
     authoring::{self, Command},
@@ -380,16 +381,23 @@ fn a_bomber_is_zipped_banded_and_eased() {
     }
     // Ribbed bands are shorter than their edge and eased on; their ends meet exactly.
     let report = audit::report(&t).unwrap();
-    for id in [
-        "cuff-right-attach",
-        "hem-band-back-attach",
-        "collar-back-attach",
-    ] {
+    let lengths = |report: &audit::SewingAudit, id: &str| {
         let s = report.seams.iter().find(|s| s.seam_id == id).unwrap();
-        let [host, band] = s.lengths_m.unwrap();
-        assert!(s.allow_ease, "{id}");
+        (s.allow_ease, s.lengths_m.unwrap())
+    };
+    for id in ["hem-band-back-attach", "collar-back-attach"] {
+        let (ease, [host, band]) = lengths(&report, id);
+        assert!(ease, "{id}");
         assert!(band < host && band > 0.8 * host, "{id}: {host} {band}");
     }
+    // A woven's (this leather's) cuff is as long as the sleeve's hem: gathered to 0.85 of it,
+    // it was smaller than the arm near the elbow and could not close round it. A knit's is
+    // gathered.
+    let (ease, [host, band]) = lengths(&report, "cuff-right-attach");
+    assert!(!ease && (band - host).abs() < 1e-9, "{host} {band}");
+    let hoodie = build(&bench("hoodie-raglan"), &avatar).template;
+    let (ease, [host, band]) = lengths(&audit::report(&hoodie).unwrap(), "cuff-right-attach");
+    assert!(ease && band < host && band > 0.8 * host, "{host} {band}");
     for id in [
         "cuff-right-closing",
         "hem-band-front-right-plus",
@@ -470,6 +478,36 @@ fn cargo_trousers_have_exact_leg_seams_and_thigh_pockets() {
         .map(|p| p.id.as_str())
         .collect();
     assert_eq!(pockets.len(), 2, "{}", built.summary);
+    // Each 3 cm or more from its outseam all the way down: 1 to 2 cm from it near the bottom
+    // (measured from the hip's width), a pocket strained past cotton's 8 % where the leg
+    // curves round to the seam.
+    let garment = t.compile().unwrap();
+    let x = &garment.initial_state.x;
+    let range = |id: &str| garment.panels.iter().find(|p| p.id == id).unwrap();
+    for id in pockets {
+        let pocket: Vec<DVec3> = range(id).vertices.clone().map(|v| x[v]).collect();
+        // Over the +x leg's front, or the other's (both start flat, side by side).
+        let host = range(if pocket[0].x > 0. {
+            "front-right"
+        } else {
+            "front-left"
+        });
+        let seam: Vec<DVec3> = host.boundaries["outseam-lower"]
+            .iter()
+            .map(|&v| x[v])
+            .collect();
+        for q in &pocket {
+            let out = seam
+                .iter()
+                .min_by(|a, b| (a.y - q.y).abs().total_cmp(&(b.y - q.y).abs()))
+                .unwrap();
+            assert!(
+                out.x.abs() - q.x.abs() > 0.025,
+                "{id}: {q} is {:.3} m from the outseam",
+                out.x.abs() - q.x.abs()
+            );
+        }
+    }
     // The back is longer from the crotch to the centre than the front: a deeper crotch curve.
     let crotch = |id: &str| {
         let s = report
@@ -532,7 +570,13 @@ fn a_cape_hangs_from_over_the_shoulders_open_in_front() {
     let body = Body::measure(&avatar.0, &avatar.1).unwrap();
     let t = build(&bench("cape-stand"), &avatar).template;
     assert!(!t.seams.iter().any(|s| s.id == "front-center"));
-    for id in ["shoulder-right", "side-left", "collar-back-attach"] {
+    // Fastened at the throat: open to the neck, it slid off the shoulders to the floor.
+    for id in [
+        "shoulder-right",
+        "side-left",
+        "collar-back-attach",
+        "front-clasp",
+    ] {
         seam(&t, id);
     }
     // Every piece of the cape proper starts over the shoulder line and outside the body.
@@ -547,6 +591,77 @@ fn a_cape_hangs_from_over_the_shoulders_open_in_front() {
             .map(|v| garment.initial_state.x[v].y)
             .fold(f64::NEG_INFINITY, f64::max);
         assert!(top > body.shoulder_y + 0.02, "{}: {top}", p.id);
+    }
+}
+
+/// Drapes `t` on the mannequin as the spec bench does (the window's scene, collider and
+/// settings) for `seconds` on the CPU; returns each seam's widest gap, metres, and the check's
+/// report.
+fn drape_and_check(t: &GarmentTemplate, seconds: f64) -> (Vec<(String, f64)>, Value) {
+    let avatar = mannequin();
+    let body = Body::measure(&avatar.0, &avatar.1).unwrap();
+    let mut project = FittingProject::basic(GarmentKind::Tshirt, 2, mannequin_path());
+    project.template = t.clone();
+    let scene = project.compile().unwrap();
+    let garment = scene.garment.clone();
+    let mut state = scene.state.clone();
+    let mut solver =
+        VbdSolver::new(garment.clone(), Some(&scene.collider.surface), &state).unwrap();
+    let settings = VbdSettings {
+        dt: 1. / 120.,
+        iterations: 24,
+        friction: 0.3,
+        ..Default::default()
+    };
+    while state.time < seconds {
+        solver.step(&mut state, &settings, None).unwrap();
+    }
+    assert!(state.x.iter().chain(&state.v).all(|p| p.is_finite()));
+    let gaps = garment
+        .seams
+        .iter()
+        .map(|s| (s.id.clone(), s.max_gap(&state.x)))
+        .collect();
+    let report = agent_check::check(&agent_check::Input {
+        template: t,
+        live: agent_ops::Live {
+            garment: &garment,
+            x: &state.x,
+            simulated: true,
+        },
+        v: &state.v,
+        body: Some(&scene.collider),
+        pressure: None,
+        body_cm: Some([
+            body.height * 100.,
+            body.bust * 100.,
+            body.waist * 100.,
+            body.hip * 100.,
+            body.arm * 100.,
+            0.,
+        ]),
+    });
+    (gaps, report)
+}
+
+/// The bomber and the raglan hoodie close every seam (sides, armholes or raglans, sleeves'
+/// underarms, cuffs, hood) within a third of a simulated second on the CPU, no cloth inside
+/// the body. Started flat in front of and behind the body (their sleeves 36 and 32 cm across,
+/// the leather cuffs gathered to 0.85 of the hem, the hood flat behind the head), their side
+/// and underarm seams snagged on the slanting upper arms and stayed 6 to 9 cm open.
+#[test]
+fn the_bomber_and_the_raglan_hoodie_close_every_seam_on_the_cpu() {
+    for id in ["bomber-cropped-leather", "hoodie-raglan"] {
+        let t = build(&bench(id), &mannequin()).template;
+        let (gaps, report) = drape_and_check(&t, 0.3);
+        for (seam, gap) in &gaps {
+            assert!(*gap < 0.01, "{id}: {seam} is {:.1} mm open", gap * 1000.);
+        }
+        assert_eq!(
+            report["inside_body"].as_array().map_or(0, Vec::len),
+            0,
+            "{id}: {report:#}"
+        );
     }
 }
 
