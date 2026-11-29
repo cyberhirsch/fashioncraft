@@ -1,5 +1,25 @@
 # Repository handoff
 
+## GarmentSpec v3: jackets, trousers, jumpsuits, capes — 29 November 2026
+
+Read [garment-spec.md](garment-spec.md#garmentspec-v3-jackets-trousers-jumpsuits-capes) and the
+status note of [garment-archetypes-blueprint.md](garment-archetypes-blueprint.md). This branch
+merges the GarmentSpec v2 bodysuit and style cuts, the fabric strain limits, the `add_trim`,
+`place_graphic` and `attach_prop_3d` tools, the photo-to-spec eval fixtures and the blueprint,
+and adds `Kind::Jacket`, `Kind::Trousers`, `Kind::Jumpsuit` and `Kind::Cape` with the fields
+`sleeve_style`, `collar`, `cuffs`, `hem_band`, `front_opening` and `pockets`
+(`src/garment_spec/outerwear.rs`, `src/garment_spec/lower.rs`). Styles written as the kind
+(`bomber`, `hoodie`, `coat`, `shorts`, `cargo`, `overalls`…) resolve to their fields before the
+spec is read (`garment_spec::resolve_style`, through a `#[serde(remote = "Self")]`
+deserializer that keeps `deny_unknown_fields`). A zipped front is sewn shut and draws its zipper
+through `agent_build::add_trim`; pockets go on through `add_detail`'s patch-pocket engine after
+the template is made (`garment_spec::details`). `tests/garment_spec_v3.rs` covers compile, audit,
+initialization on the mannequin and the 161 cm avatar, a few CPU steps, the colour-blocked
+leotard's check after a CPU drape, and a "cyber bomber" built with the trim, graphic and prop
+tools. GarmentTemplate v2, FittingProject v1 and Project v1 are unchanged. Limits are listed in
+garment-spec.md (no lapels, shirt collars, welts, button fronts, two-piece sleeves or corset;
+long sleeves stop above the elbow; ribs are not a calibrated knit).
+
 ## Editing sewn boundaries — 28 November 2026
 
 Read [authoring.md](authoring.md#editing-sewn-boundaries). `SplitBoundary`, `RemovePoint` and

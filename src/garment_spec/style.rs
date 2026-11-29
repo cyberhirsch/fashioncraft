@@ -41,6 +41,11 @@ const UPRIGHT: [&str; 5] = ["side", "armhole", "underarm", "hip", "leg"];
 const MIN_CLEARANCE: f64 = 0.008;
 /// A cut's line can bow at most this much, cm.
 const MAX_CURVE_CM: f64 = 20.;
+/// The narrowest angle a cut's line may meet an edge at, degrees: a panel narrowing to a
+/// sharper point is meshed into sliver triangles there, whose strain spikes as it drapes (a
+/// shoulder-to-side line meeting the side seam at about 19° peaked at 83 % strain in the
+/// panel's point on the CPU).
+const MIN_EDGE_ANGLE_DEGREES: f64 = 15.;
 
 /// A contrast fabric a style cut asked for.
 pub(super) struct Contrast {
@@ -176,6 +181,8 @@ fn bases(spec: &GarmentSpec, side: &str) -> Vec<String> {
         Kind::Skirt => vec![format!("skirt-{side}")],
         Kind::Dress => vec![format!("bodice-{side}"), format!("skirt-{side}")],
         Kind::Top | Kind::Bodysuit => vec![format!("bodice-{side}")],
+        // Refused before drafting (outerwear::draft): not cut here yet.
+        Kind::Jacket | Kind::Trousers | Kind::Jumpsuit | Kind::Cape => vec![],
     }
 }
 
@@ -294,7 +301,7 @@ fn end_of(outline: &[Seg], i: usize) -> DVec2 {
     outline[(i + 1) % outline.len()].at
 }
 
-fn cubic(p0: DVec2, p1: DVec2, p2: DVec2, p3: DVec2, t: f64) -> DVec2 {
+pub(super) fn cubic(p0: DVec2, p1: DVec2, p2: DVec2, p3: DVec2, t: f64) -> DVec2 {
     let m = 1. - t;
     p0 * (m * m * m) + p1 * (3. * m * m * t) + p2 * (3. * m * t * t) + p3 * (t * t * t)
 }
@@ -323,7 +330,7 @@ fn samples(outline: &[Seg], i: usize) -> Vec<(f64, DVec2)> {
         .collect()
 }
 
-fn seg_length(outline: &[Seg], i: usize) -> f64 {
+pub(super) fn seg_length(outline: &[Seg], i: usize) -> f64 {
     samples(outline, i)
         .windows(2)
         .map(|w| w[0].1.distance(w[1].1))
@@ -517,7 +524,7 @@ fn insert_vertex(outline: &mut Vec<Seg>, at: OnOutline) -> (usize, Option<usize>
 }
 
 /// The outline as a closed ring of points (curves sampled).
-fn ring(outline: &[Seg]) -> Vec<DVec2> {
+pub(super) fn ring(outline: &[Seg]) -> Vec<DVec2> {
     (0..outline.len())
         .flat_map(|i| {
             let mut pts: Vec<DVec2> = samples(outline, i).into_iter().map(|(_, p)| p).collect();
@@ -527,7 +534,7 @@ fn ring(outline: &[Seg]) -> Vec<DVec2> {
         .collect()
 }
 
-fn signed_area(ring: &[DVec2]) -> f64 {
+pub(super) fn signed_area(ring: &[DVec2]) -> f64 {
     let n = ring.len();
     (0..n)
         .map(|k| ring[k].perp_dot(ring[(k + 1) % n]))
@@ -683,6 +690,43 @@ fn split(
             clearance * 100.,
             job.side
         ));
+    }
+    // Where it meets the outline, the line keeps an angle to the edges there.
+    let tangent = |from: DVec2, toward: DVec2| (toward - from).normalize_or_zero();
+    let ends = [
+        (
+            pv,
+            pa,
+            match bend {
+                None => tangent(pa, qa),
+                Some([c1, _]) => tangent(pa, c1),
+            },
+        ),
+        (
+            qv,
+            qa,
+            match bend {
+                None => tangent(qa, pa),
+                Some([_, c2]) => tangent(qa, c2),
+            },
+        ),
+    ];
+    for (v, at, along) in ends {
+        let after = point_on(&outline, OnOutline { seg: v, u: 0.02 });
+        let prev = (v + m - 1) % m;
+        let before = point_on(&outline, OnOutline { seg: prev, u: 0.98 });
+        let narrowest = [tangent(at, after), tangent(at, before)]
+            .iter()
+            .map(|e| e.dot(along).clamp(-1., 1.).acos().to_degrees())
+            .fold(f64::INFINITY, f64::min);
+        if narrowest < MIN_EDGE_ANGLE_DEGREES {
+            return Err(format!(
+                "{}: the line from the {} to the {} meets the {}'s outline at {:.0}°, under \
+                 {MIN_EDGE_ANGLE_DEGREES:.0}°: the panel would end in a sliver. Move its ends \
+                 (a t nearer the corner it runs toward), or bow it with a negative curve_cm",
+                job.at, job.from, job.to, job.side, narrowest
+            ));
+        }
     }
     let mid = if line.len() == 2 {
         (pa + qa) / 2.

@@ -321,7 +321,14 @@ pub fn tools() -> Vec<Tool> {
              straps or sleeves, bodice, skirt, slit, closure, fabric, colour) and leave out the \
              rest. kind bodysuit (also leotard, swimsuit) is a stretch one-piece to the crotch \
              with leg_cut low, classic or high; style_cuts cut colour-blocked panels between two \
-             edges (shoulder to side, neck to side...), mirrored on both halves. FashionCraft \
+             edges (shoulder to side, neck to side...), mirrored on both halves. kind jacket \
+             (bomber, hoodie, coat, blazer fill in their usual fields) has a split front \
+             (front_opening closed, zip or open), set_in or raglan sleeve_style, collar \
+             band_rib, hood or stand, rib cuffs, hem_band rib or waistband and patch or cargo \
+             pockets; trousers (pants, shorts, cargo) are four leg panels; jumpsuit is an \
+             upper body on trousers (sleeves or wide_straps) or bib overalls (sleeveless); cape \
+             (cloak) hangs from the shoulders, open in front. Lapels, shirt collars, welt \
+             pockets, button fronts and two-piece sleeves are not built yet. FashionCraft \
              drafts every piece from the avatar's measurements with real \
              pattern-making (darts, a cowl cut on the bias, straps, ruching, tiers, a slit left \
              open in a seam), sews and places them, simulates until the cloth settles and \

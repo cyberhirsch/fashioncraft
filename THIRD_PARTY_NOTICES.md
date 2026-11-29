@@ -63,3 +63,22 @@ separate checkout of Box3D and does not vendor that project's source. Box3D
 retains its own MIT license; keep its notice when distributing a combined
 build. The pinned source and experimental limitations are recorded in
 [the solver laboratory](docs/solver-lab.md).
+
+## Parametric pattern references (GarmentSpec)
+
+The parametric garment block constructions and drafting proportions in `src/garment_spec.rs`
+and `src/garment_spec/` (`outerwear.rs`, `lower.rs`) draw on pattern-making formulas adapted
+in clean Rust from two MIT-licensed open-source projects, as planned in
+[docs/garment-archetypes-blueprint.md](docs/garment-archetypes-blueprint.md):
+
+- **FreeSewing** (`freesewing/freesewing`, MIT License, Copyright (c) 2022 Joost De Cock and
+  contributors) — parametric block constructions studied for jackets/hoodies (`huey`), raglan
+  sleeves (`hugo`), tailored coats (`jaeger`, `carlita`), trousers (`charlie`, `titan`),
+  overalls (`opal`), corsetry (`cathrin`) and capes (`lunetius`, `walburga`).
+- **GarmentCode** (`maria-korosteleva/GarmentCode`, MIT License, Copyright (c) 2024 Maria
+  Korosteleva / ETH Zürich) — modular component interface and parametric garment program
+  conventions (`bodice.py`, `sleeves.py`, `bands.py`, `collars.py`, `pants.py`, `godet.py`).
+
+No source code, pattern files or data from either project are included; the formulas were
+re-expressed for FashionCraft's measurements and coordinate conventions. No upstream human body
+meshes (such as SMPL) or non-MIT datasets are included in FashionCraft.

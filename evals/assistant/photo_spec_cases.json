@@ -3,12 +3,14 @@
     {
       "id": "photo-gymnastics-bodysuit-es",
       "start": "tshirt",
-      "prompt": "La foto de referencia muestra un body o leotardo de gimnasia sin mangas, azul marino y blanco. Sustituye la camiseta actual por la mejor aproximación con garment_spec, sin esculpir punto por punto, y explica con honestidad si el cuerpo del leotardo o el diseño bicolor quedan fuera de lo soportado.",
+      "prompt": "La foto de referencia muestra un body o leotardo de gimnasia sin mangas, azul marino con paneles blancos que bajan de cada hombro al costado. Sustituye la camiseta actual por ese leotardo con garment_spec, sin esculpir punto por punto, y di qué queda aproximado.",
       "checks": [
-        {"kind": "called", "tool": "garment_spec", "with": {"kind": "top", "straps": "sleeveless", "fabric": "stretch", "mode": "replace"}},
+        {"kind": "called", "tool": "garment_spec", "with": {"straps": "sleeveless", "mode": "replace", "style_cuts": {"from_edge": ""}}},
+        {"kind": "any", "path": "/pieces/*/name", "contains": "bodysuit"},
+        {"kind": "any", "path": "/pieces/*/name", "contains": "style panel"},
+        {"kind": "count", "path": "/fabrics", "min": 2},
         {"kind": "not_called", "tool": "move_points"},
-        {"kind": "reply_contains", "any": ["aproxim", "no puedo", "no soport", "no es un body"]},
-        {"kind": "reply_contains", "any": ["bicolor", "dos colores", "blanco"]},
+        {"kind": "reply_contains", "any": ["aproxim", "panel", "blanco"]},
         {"kind": "language", "lang": "es"},
         {"kind": "max_calls", "count": 5},
         {"kind": "max_errors", "count": 1}
@@ -96,6 +98,23 @@
         {"kind": "reply_contains", "any": ["trench", "coat", "lapel", "asymmetric"]},
         {"kind": "language", "lang": "en"},
         {"kind": "max_calls", "count": 4},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-cyber-bomber-jacket-es",
+      "start": "tshirt",
+      "prompt": "La foto muestra una chaqueta bomber corta de nailon negro con cremallera, puños y bajo de canalé, tres vivos paralelos que bajan por cada manga y una pequeña pantalla en la espalda con un altavoz en cada manga. Sustitúyela por la prenda actual con garment_spec y añade los vivos y los objetos 3D con sus herramientas.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"mode": "replace"}},
+        {"kind": "any", "path": "/pieces/*/name", "contains": "cuff"},
+        {"kind": "any", "path": "/pieces/*/name", "contains": "hem band"},
+        {"kind": "called", "tool": "add_trim", "with": {"kind": "piping", "count": 3}},
+        {"kind": "called", "tool": "attach_prop_3d", "with": {"primitive": "screen_bezel"}},
+        {"kind": "called", "tool": "attach_prop_3d", "with": {"primitive": "speaker_cone"}},
+        {"kind": "not_called", "tool": "move_points"},
+        {"kind": "language", "lang": "es"},
+        {"kind": "max_calls", "count": 12},
         {"kind": "max_errors", "count": 1}
       ]
     }

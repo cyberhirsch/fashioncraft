@@ -387,6 +387,39 @@ mod tests {
         serde_json::from_str(include_str!("../evals/assistant/cases.json")).unwrap()
     }
 
+    /// The photo-to-spec cases are a suite of their own: they parse, their ids are unique, and
+    /// every garment_spec call they expect names only fields a spec has.
+    #[test]
+    fn the_photo_to_spec_cases_parse() {
+        let photo: Suite =
+            serde_json::from_str(include_str!("../evals/assistant/photo_spec_cases.json")).unwrap();
+        assert!(photo.cases.len() >= 9);
+        let mut ids: Vec<&str> = photo.cases.iter().map(|c| c.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), photo.cases.len());
+        let fields = crate::garment_spec::schema_properties();
+        for case in &photo.cases {
+            assert!(!case.checks.is_empty(), "{}", case.id);
+            for check in &case.checks {
+                if let Check::Called {
+                    tool,
+                    with: Some(with),
+                } = check
+                    && tool == "garment_spec"
+                {
+                    for key in with.as_object().unwrap().keys() {
+                        assert!(
+                            key == "mode" || fields.get(key).is_some(),
+                            "{}: {key}",
+                            case.id
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_small_colour_change_that_takes_a_picture_fails_its_case() {
         let s = suite();

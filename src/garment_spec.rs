@@ -50,9 +50,11 @@ use crate::model::Pattern;
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod bodysuit;
+mod lower;
+mod outerwear;
 mod style;
 
 /// What garment it is.
@@ -67,6 +69,20 @@ pub enum Kind {
     /// gymnastics or dance leotard, a one-piece swimsuit.
     #[serde(alias = "leotard", alias = "swimsuit", alias = "one_piece")]
     Bodysuit,
+    /// A jacket opening at the front (or a pullover): a bomber, a hoodie, a coat, a blazer.
+    /// A spec that names one of those styles takes its usual fields where it says nothing
+    /// (see [`resolve_style`]).
+    #[serde(alias = "bomber", alias = "hoodie", alias = "coat", alias = "blazer")]
+    Jacket,
+    /// Trousers in four leg panels; shorts and cargo trousers are trousers too.
+    #[serde(alias = "pants", alias = "cargo", alias = "shorts")]
+    Trousers,
+    /// An upper body joined to trousers at the waist, or bib overalls.
+    #[serde(alias = "overalls")]
+    Jumpsuit,
+    /// A cape hanging from the shoulders, open at the front.
+    #[serde(alias = "cloak")]
+    Cape,
 }
 
 impl Kind {
@@ -77,8 +93,102 @@ impl Kind {
             Kind::Top => "top",
             Kind::Skirt => "skirt",
             Kind::Bodysuit => "bodysuit",
+            Kind::Jacket => "jacket",
+            Kind::Trousers => "trousers",
+            Kind::Jumpsuit => "jumpsuit",
+            Kind::Cape => "cape",
         }
     }
+
+    /// The outerwear and lower-body kinds of GarmentSpec v3, drafted by their own blocks.
+    fn is_v3(self) -> bool {
+        matches!(
+            self,
+            Kind::Jacket | Kind::Trousers | Kind::Jumpsuit | Kind::Cape
+        )
+    }
+}
+
+/// How a sleeve joins the body. `two_piece` and `kimono` are reserved: read, and refused with
+/// an explanation, until they have their own geometry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SleeveStyle {
+    /// A cap eased into an armhole.
+    #[default]
+    SetIn,
+    /// A diagonal seam from the neckline to the underarm, the shoulder cut on the sleeve.
+    Raglan,
+    TwoPiece,
+    Kimono,
+}
+
+/// What finishes the neckline. `shirt_collar` and `lapel` are reserved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Collar {
+    #[default]
+    None,
+    /// A ribbed band eased onto the neckline (a bomber's).
+    BandRib,
+    /// A two-panel hood sewn to the neckline.
+    Hood,
+    /// A straight stand-up collar as long as the neckline.
+    Stand,
+    ShirtCollar,
+    Lapel,
+}
+
+/// What finishes a sleeve's hem. `shirt_cuff` is reserved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cuffs {
+    #[default]
+    None,
+    /// A ribbed cuff eased onto the sleeve's hem.
+    Rib,
+    ShirtCuff,
+}
+
+/// What finishes the hem of a jacket (or the waist of trousers).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HemBand {
+    #[default]
+    None,
+    /// A ribbed band eased onto the hem.
+    Rib,
+    /// A straight, interfaced band as long as the hem (or the trousers' waist).
+    Waistband,
+}
+
+/// How the front of a jacket, jumpsuit or cape closes. `single_breasted` and
+/// `double_breasted` are reserved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrontOpening {
+    /// Sewn shut down the centre front (a pullover).
+    #[default]
+    Closed,
+    /// Closed by a zipper: sewn shut for draping, the zipper drawn along it.
+    Zip,
+    /// Left open.
+    Open,
+    SingleBreasted,
+    DoubleBreasted,
+}
+
+/// Pockets. `welt` is reserved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pockets {
+    #[default]
+    None,
+    /// Patch pockets stitched on three sides: on a jacket's fronts, a trousers' back.
+    Patch,
+    /// Larger patch pockets: on a jacket's fronts, over trousers' thighs.
+    Cargo,
+    Welt,
 }
 
 /// How high a bodysuit's leg openings rise at the side.
@@ -310,9 +420,10 @@ pub enum Closure {
 }
 
 /// A garment as a model reads it off a photo or a request. Every field has a default, so a
-/// spec says only what it knows.
+/// spec says only what it knows. A style named as the kind (`bomber`, `hoodie`, `coat`,
+/// `shorts`…) fills in its usual fields before the spec is read (see [`resolve_style`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default, deny_unknown_fields, remote = "Self")]
 pub struct GarmentSpec {
     pub kind: Kind,
     pub silhouette: Silhouette,
@@ -347,19 +458,113 @@ pub struct GarmentSpec {
     /// Style lines and colour blocks, applied in order once the garment is drafted.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub style_cuts: Vec<StyleCut>,
+    /// A jacket's or jumpsuit's sleeves: set in (default) or raglan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sleeve_style: Option<SleeveStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collar: Option<Collar>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cuffs: Option<Cuffs>,
+    /// A jacket's hem band, or a trousers' waistband.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hem_band: Option<HemBand>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub front_opening: Option<FrontOpening>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pockets: Option<Pockets>,
+}
+
+impl<'de> Deserialize<'de> for GarmentSpec {
+    /// Resolves a style named as the kind into its fields first, then reads the spec strictly.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let mut v = Value::deserialize(deserializer)?;
+        if let Value::Object(map) = &mut v {
+            resolve_style(map);
+        }
+        GarmentSpec::deserialize(v).map_err(D::Error::custom)
+    }
+}
+
+impl Serialize for GarmentSpec {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        GarmentSpec::serialize(self, serializer)
+    }
+}
+
+/// A style named as the kind, as a model writes it off a photo ("bomber", "hoodie"), becomes
+/// its kind plus the fields that style usually has, each only where the spec says nothing:
+///
+/// - `bomber`: a cropped jacket zipped at the front, a ribbed neck band, cuffs and hem, long
+///   sleeves;
+/// - `hoodie`: a pullover with a hood, ribbed cuffs and hem, long sleeves, cut from jersey;
+/// - `coat`, `blazer`: a jacket to the knee, zipped, long sleeves;
+/// - `jacket`: zipped, long sleeves;
+/// - `shorts`: trousers to mid-thigh; `cargo`: trousers with cargo pockets; `pants`:
+///   trousers;
+/// - `overalls`: a jumpsuit, bib overalls unless sleeves or wide straps are asked for;
+/// - `cloak`: a cape.
+///
+/// An explicit `straps: sleeveless` on a jacket omits its sleeves.
+pub fn resolve_style(map: &mut serde_json::Map<String, Value>) {
+    let Some(word) = map
+        .get("kind")
+        .and_then(Value::as_str)
+        .map(|k| k.trim().to_lowercase())
+    else {
+        return;
+    };
+    let jacket: &[(&str, &str)] = &[("front_opening", "zip"), ("straps", "long_sleeves")];
+    let (kind, defaults): (&str, Vec<(&str, &str)>) = match word.as_str() {
+        "bomber" => (
+            "jacket",
+            vec![
+                ("length", "crop"),
+                ("front_opening", "zip"),
+                ("collar", "band_rib"),
+                ("cuffs", "rib"),
+                ("hem_band", "rib"),
+                ("straps", "long_sleeves"),
+            ],
+        ),
+        "hoodie" => (
+            "jacket",
+            vec![
+                ("collar", "hood"),
+                ("cuffs", "rib"),
+                ("hem_band", "rib"),
+                ("fabric", "jersey"),
+                ("front_opening", "closed"),
+                ("straps", "long_sleeves"),
+            ],
+        ),
+        "coat" | "blazer" => ("jacket", [&[("length", "knee")], jacket].concat()),
+        "jacket" => ("jacket", jacket.to_vec()),
+        "shorts" => ("trousers", vec![("length", "mini")]),
+        "cargo" => ("trousers", vec![("pockets", "cargo")]),
+        "pants" => ("trousers", vec![]),
+        "overalls" => ("jumpsuit", vec![]),
+        "cloak" => ("cape", vec![]),
+        _ => return,
+    };
+    map.insert("kind".into(), Value::String(kind.into()));
+    for (field, value) in defaults {
+        map.entry(field)
+            .or_insert_with(|| Value::String(value.into()));
+    }
 }
 
 /// The fields of a spec and their values, as a JSON schema's properties (the garment_spec
 /// tool's).
 pub fn schema_properties() -> Value {
     json!({
-        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit"], "description": "bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given"},
+        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit", "jacket", "bomber", "hoodie", "coat", "blazer", "trousers", "pants", "cargo", "shorts", "jumpsuit", "overalls", "cape", "cloak"], "description": "bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given. jacket: split front, set-in or raglan sleeves; bomber (cropped, zip, ribbed neck band, cuffs and hem), hoodie (hood, ribbed cuffs and hem, jersey), coat and blazer (knee length, zip) fill in their usual fields where the spec says nothing. trousers: four leg panels; shorts (mini length), cargo (cargo pockets). jumpsuit: an upper body sewn to trousers at the waist (with sleeves or wide_straps), bib overalls otherwise. cape: hangs from the shoulders, open at the front"},
         "silhouette": {"type": "string", "enum": ["fitted", "a_line", "fit_and_flare", "shift"], "description": "fitted: close, straight skirt; a_line (default); fit_and_flare: full skirt; shift: loose"},
-        "length": {"type": "string", "enum": ["crop", "waist", "hip", "mini", "knee", "midi", "ankle", "floor"], "description": "crop/waist/hip for tops; knee by default"},
-        "length_cm": {"type": "number", "description": "Instead of length: the skirt from the waist down, or a top from the shoulder"},
+        "length": {"type": "string", "enum": ["crop", "waist", "hip", "mini", "knee", "midi", "ankle", "floor"], "description": "crop/waist/hip for tops and jackets (hip by default); knee by default for dresses and skirts; trousers: mini (shorts), knee, midi or ankle (default)"},
+        "length_cm": {"type": "number", "description": "Instead of length: the skirt or trousers from the waist down, or a top, jacket or cape from the shoulder"},
         "neckline": {"type": "string", "enum": ["round", "scoop", "v", "square", "sweetheart", "cowl", "boat", "straight"]},
         "neckline_depth_cm": {"type": "number", "description": "How far it drops below its ends; a cowl: how far its folds fall"},
-        "straps": {"type": "string", "enum": ["sleeveless", "wide_straps", "spaghetti", "halter", "strapless", "short_sleeves", "long_sleeves"]},
+        "straps": {"type": "string", "enum": ["sleeveless", "wide_straps", "spaghetti", "halter", "strapless", "short_sleeves", "long_sleeves"], "description": "Also a jacket's sleeves (sleeveless: none) and a jumpsuit's upper body (sleeveless: bib overalls)"},
         "bodice": {"type": "string", "enum": ["plain", "darts", "ruched", "crossed", "gathered"], "description": "darts by default; ruched: gathered into the side seams; crossed: two fronts crossing, gathered"},
         "ruching": {"type": "number", "description": "Front length over back: ruched 1.5 by default; crossed is a plain wrap unless given (1.2-2)"},
         "skirt": {"type": "string", "enum": ["plain", "gathered", "high_low", "tiers", "ruffle_hem"]},
@@ -396,7 +601,13 @@ pub fn schema_properties() -> Value {
                 },
                 "required": ["from_edge", "to_edge"]
             }
-        }
+        },
+        "sleeve_style": {"type": "string", "enum": ["set_in", "raglan"], "description": "A jacket's or jumpsuit's sleeves: set_in (default) or raglan"},
+        "collar": {"type": "string", "enum": ["none", "band_rib", "hood", "stand"], "description": "Jackets, jumpsuits, capes: band_rib (a bomber's ribbed neck band), hood, stand (a stand-up collar)"},
+        "cuffs": {"type": "string", "enum": ["none", "rib"], "description": "Ribbed cuffs on a jacket's or jumpsuit's sleeves"},
+        "hem_band": {"type": "string", "enum": ["none", "rib", "waistband"], "description": "A jacket's hem: rib (eased in) or waistband (straight); trousers: waistband"},
+        "front_opening": {"type": "string", "enum": ["closed", "zip", "open"], "description": "Jackets, jumpsuits, capes: closed (a pullover), zip (sewn shut, the zipper drawn), open. Capes are open by default"},
+        "pockets": {"type": "string", "enum": ["none", "patch", "cargo"], "description": "patch: on a jacket's fronts or the trousers' back; cargo: larger, on a jacket's fronts or over the trousers' thighs"}
     })
 }
 
@@ -797,8 +1008,26 @@ struct Draft {
     tacks: Vec<((String, DVec2), (String, DVec2))>,
     notes: Vec<String>,
     built: Vec<String>,
-    /// Sleeves start wrapped round the arms: their placement and wrap.
-    sleeves: Vec<(String, Placement, PanelWrap)>,
+    /// Pieces placed by their own placement, their outline where it expects it: sleeves and
+    /// cuffs wrapped round the arms, raglan sleeves turned beside them.
+    sleeves: Vec<(String, Placement, Option<PanelWrap>)>,
+    /// Segments a sewing chain runs against their outline's direction, as (piece, segment).
+    reversed: BTreeSet<(String, String)>,
+    /// Patch pockets to stitch on once the pattern is a template.
+    pockets: Vec<Pocket>,
+    /// Zippers to draw along segments once the pattern is a template, as (piece, segment).
+    zippers: Vec<(String, String)>,
+}
+
+/// A patch pocket: on piece `host`, centred at `centre` in its frame, `size` across and down,
+/// metres; `outward` is the side of the cloth it lies on (+1 the front of the piece's frame).
+#[derive(Clone, Debug)]
+struct Pocket {
+    host: String,
+    centre: DVec2,
+    size: DVec2,
+    name: String,
+    outward: f64,
 }
 
 impl Draft {
@@ -874,6 +1103,24 @@ pub fn compile(
     body: &Body,
     vertices: Option<&[DVec3]>,
 ) -> Result<Compiled, String> {
+    if spec.kind.is_v3() {
+        return compile_v3(spec, body, vertices);
+    }
+    for (given, field) in [
+        (spec.sleeve_style.is_some(), "sleeve_style"),
+        (spec.collar.is_some(), "collar"),
+        (spec.cuffs.is_some(), "cuffs"),
+        (spec.hem_band.is_some(), "hem_band"),
+        (spec.front_opening.is_some(), "front_opening"),
+        (spec.pockets.is_some(), "pockets"),
+    ] {
+        if given {
+            return Err(format!(
+                "{field} is for jackets, trousers, jumpsuits and capes: leave it out of a {}",
+                spec.kind.word()
+            ));
+        }
+    }
     let mut d = Draft::default();
     let s = body.scale();
     let bodysuit = spec.kind == Kind::Bodysuit;
@@ -1100,7 +1347,7 @@ pub fn compile(
             bodice_pieces(&mut d, spec, body, &block, bodice, ruching, hem_y)?;
         }
         if sleeves {
-            add_sleeves(&mut d, spec, body, &block, sleeve_width, vertices)?;
+            add_sleeves(&mut d, spec, body, &block, sleeve_width, vertices, 0.)?;
         }
     }
     if matches!(spec.kind, Kind::Dress | Kind::Skirt) {
@@ -1142,6 +1389,35 @@ pub fn compile(
         )),
     }
 
+    finish(d, spec, body, preset)
+}
+
+/// Builds a v3 kind (jacket, trousers, jumpsuit, cape): its own blocks, then the same finish.
+fn compile_v3(
+    spec: &GarmentSpec,
+    body: &Body,
+    vertices: Option<&[DVec3]>,
+) -> Result<Compiled, String> {
+    let mut d = Draft::default();
+    let preset = match spec.fabric.as_deref() {
+        Some(name) => preset_named(name)?,
+        None => preset_named(match spec.kind {
+            Kind::Cape => "wool",
+            _ => "cotton",
+        })?,
+    };
+    outerwear::draft(&mut d, spec, body, vertices)?;
+    finish(d, spec, body, preset)
+}
+
+/// Style cuts, fabrics and colours, the template, its pockets and zippers, and what to say
+/// about it.
+fn finish(
+    mut d: Draft,
+    spec: &GarmentSpec,
+    body: &Body,
+    preset: &'static crate::fabrics::FabricPreset,
+) -> Result<Compiled, String> {
     // Style lines and colour blocks, on the drafted pieces, before anything is checked.
     let contrasts = style::apply(&mut d, spec, preset)?;
     // The garment's fabric is named by its preset (`piece_detail` and `scene_summary` report
@@ -1160,7 +1436,8 @@ pub fn compile(
         });
         looks.push((c.id.clone(), c.preset, c.color_rgb.or(spec.color_rgb)));
     }
-    let mut template = into_template(&d, fabrics)?;
+    let (mut template, shifts) = into_template(&d, fabrics)?;
+    details(&mut template, &mut d, &shifts)?;
     for (id, preset, rgb) in looks {
         if let Some(rgb) = rgb {
             template.fabric_appearance.insert(
@@ -1174,8 +1451,10 @@ pub fn compile(
         }
     }
     let kind = spec.kind.word();
-    let what = if bodysuit {
-        "Bodysuit".to_owned()
+    let what = if spec.kind == Kind::Bodysuit || spec.kind.is_v3() {
+        let mut w = kind.to_owned();
+        w[..1].make_ascii_uppercase();
+        w
     } else {
         format!(
             "{} {kind}",
@@ -1194,14 +1473,16 @@ pub fn compile(
         body.hip * 100.
     );
     let summary = format!(
-        "Built a {kind}: {}. Fabric {} (approx., id {}){}. Pieces: {}",
+        "Built {}{kind}: {}. Fabric {} (approx., id {}){}. Pieces: {}",
+        if kind == "trousers" { "" } else { "a " },
         d.built.join("; "),
         preset.name,
         preset.id,
         spec.color_rgb.map_or(String::new(), |[r, g, b]| format!(
             ", coloured rgb({r}, {g}, {b})"
         )),
-        d.pieces
+        template
+            .panels
             .iter()
             .map(|p| p.id.as_str())
             .collect::<Vec<_>>()
@@ -1212,6 +1493,81 @@ pub fn compile(
         summary,
         notes: d.notes,
     })
+}
+
+/// Stitches the draft's patch pockets on and draws its zippers, each through the same engines
+/// as the add_detail and add_trim tools, once the pattern is a template (`shifts` move each
+/// piece's frame to its material coordinates). A pocket that does not fit is left out with a
+/// note.
+fn details(
+    t: &mut GarmentTemplate,
+    d: &mut Draft,
+    shifts: &BTreeMap<String, DVec2>,
+) -> Result<(), String> {
+    for pocket in d.pockets.clone() {
+        let uv = pocket.centre + shifts.get(&pocket.host).copied().unwrap_or_default();
+        let build = crate::agent_build::add_detail(
+            t,
+            &json!({
+                "kind": "patch_pocket",
+                "piece": pocket.host,
+                "width_cm": pocket.size.x * 100.,
+                "height_cm": pocket.size.y * 100.,
+                "centre_cm": [uv.x * 100., uv.y * 100.],
+                "name": pocket.name,
+            }),
+        );
+        let build = match build {
+            Ok(b) => b,
+            Err(e) => {
+                d.notes.push(format!(
+                    "The {} was left out: {e}",
+                    pocket.name.to_lowercase()
+                ));
+                continue;
+            }
+        };
+        let mut next = crate::agent_build::applied(t, &build)?;
+        // Laid flat over its host, a little outside it.
+        if let Some(crate::agent_build::Lay::Over {
+            piece,
+            host,
+            offset,
+            ..
+        }) = &build.lay
+        {
+            let host_panel = next
+                .panels
+                .iter()
+                .find(|p| &p.id == host)
+                .ok_or("the pocket's host is gone")?
+                .clone();
+            let host_layer = next.panel_layers.get(host).copied().unwrap_or(0);
+            if let Some(p) = next.panels.iter_mut().find(|p| &p.id == piece) {
+                let lo = p.polygon.as_ref().map_or(DVec2::ZERO, |poly| {
+                    poly.points
+                        .iter()
+                        .fold(DVec2::splat(f64::INFINITY), |a, b| a.min(*b))
+                });
+                p.placement = Placement {
+                    translation: host_panel.placement.translation
+                        + DVec3::new(offset.x - lo.x, -(offset.y - lo.y), 0.008 * pocket.outward),
+                    ..Default::default()
+                };
+                next.panel_layers.insert(piece.clone(), host_layer + 1);
+            }
+            next.compile()?;
+        }
+        *t = next;
+    }
+    for (piece, edge) in d.zippers.clone() {
+        let build = crate::agent_build::add_trim(
+            t,
+            &json!({"piece": piece, "kind": "zipper", "segment": edge, "width_cm": 0.8}),
+        )?;
+        *t = crate::agent_build::applied(t, &build)?;
+    }
+    Ok(())
 }
 
 /// The fabric preset a spec names: a preset's id, or a cloth cut from one (satin, charmeuse,
@@ -1843,7 +2199,9 @@ fn crossed_fronts(
 }
 
 /// Set-in sleeves, as draft_garment's shirt: a cap eased into each armhole, the underarm
-/// closed, wrapped round the arm to start.
+/// closed, wrapped round the arm to start. With `cuff` (a depth, metres) the sleeve is that
+/// much and a centimetre shorter, and a ribbed cuff fills the rest of its length (see
+/// `outerwear::cuff_on`). Returns the sleeve's length, its hem's width and the cuff's depth.
 fn add_sleeves(
     d: &mut Draft,
     spec: &GarmentSpec,
@@ -1851,7 +2209,8 @@ fn add_sleeves(
     b: &Block,
     width: f64,
     vertices: Option<&[DVec3]>,
-) -> Result<(), String> {
+    cuff: f64,
+) -> Result<(f64, f64, f64), String> {
     let long = spec.straps == Straps::LongSleeves;
     let reach = (b.chest - b.shoulder).abs();
     let armhole = b.underarm - b.drop;
@@ -1872,7 +2231,20 @@ fn add_sleeves(
     } else {
         (0.2 * body.scale()).max(cap + 0.05)
     };
-    let cuff = width * if long { 0.85 } else { 0.9 };
+    // The sleeve's own length, and the whole length it and its cuff take on the arm (checked
+    // clear of the arm all along).
+    // On a short arm the cuff gives up depth (to 2 cm) before the sleeve goes past the arm's
+    // clear length.
+    let (length, full, cuff) = if cuff > 0. {
+        let own = (length - cuff - 0.01).max(cap + 0.02);
+        let cuff = cuff.min(length - own - 0.01).max(0.02);
+        (own, own + 0.01 + cuff, cuff)
+    } else {
+        (length, length, 0.)
+    };
+    let hem = width * if long { 0.85 } else { 0.9 };
+    let cuff_depth = cuff;
+    let cuff = hem;
     let outline = vec![
         seg(width / 2., 0., "cap-right"),
         seg(width, cap, "underarm-right"),
@@ -1882,7 +2254,7 @@ fn add_sleeves(
     ];
     for (k, side) in ["right", "left"].into_iter().enumerate() {
         let (placement, wrap) =
-            presets::sleeve_on_arm(body.arms[k], k == 0, width, length, vertices)?;
+            presets::sleeve_on_arm(body.arms[k], k == 0, width, full, vertices)?;
         let id = format!("sleeve-{side}");
         let world = |u: f64, v: f64| placement.transform(wrap.bend(DVec3::new(u, -v, 0.)));
         let right_in_front = world(width * 0.75, cap / 2.).z > world(width * 0.25, cap / 2.).z;
@@ -1924,9 +2296,9 @@ fn add_sleeves(
             outline.clone(),
             DVec3::ZERO,
         ));
-        d.sleeves.push((id, placement, wrap));
+        d.sleeves.push((id, placement, Some(wrap)));
     }
-    Ok(())
+    Ok((length, hem, cuff_depth))
 }
 
 /// The skirt: a front and a back from the waist (a quarter of its girth `waist`) down to
@@ -2397,7 +2769,10 @@ fn cut_vertical(p: &Piece, x: f64, slit_y: f64) -> Result<(Piece, Piece), String
 
 /// The pattern as a template: pieces with their outlines moved to their own corner, seams,
 /// layers and tacks, cut from `fabrics` (the garment's own first).
-fn into_template(d: &Draft, fabrics: Vec<Fabric>) -> Result<GarmentTemplate, String> {
+fn into_template(
+    d: &Draft,
+    fabrics: Vec<Fabric>,
+) -> Result<(GarmentTemplate, BTreeMap<String, DVec2>), String> {
     let mut t = presets::basic(GarmentKind::Dress, SUBDIVISIONS);
     let base = fabrics
         .first()
@@ -2480,10 +2855,12 @@ fn into_template(d: &Draft, fabrics: Vec<Fabric>) -> Result<GarmentTemplate, Str
         })
         .collect();
     for (id, _, wrap) in &d.sleeves {
-        t.panel_wraps.insert(id.clone(), *wrap);
+        if let Some(wrap) = wrap {
+            t.panel_wraps.insert(id.clone(), *wrap);
+        }
     }
     let reference = |(panel, edge): &(String, String)| BoundaryRef {
-        reversed: false,
+        reversed: d.reversed.contains(&(panel.clone(), edge.clone())),
         panel: panel.clone(),
         side: Side::Top,
         edge: Some(edge.clone()),
@@ -2545,7 +2922,7 @@ fn into_template(d: &Draft, fabrics: Vec<Fabric>) -> Result<GarmentTemplate, Str
         })
         .collect();
     t.compile()?;
-    Ok(t)
+    Ok((t, shifts))
 }
 
 #[cfg(test)]

@@ -1,8 +1,22 @@
 # GarmentSpec v3 archetype drafting blueprint
 
-**Planned design for GarmentSpec v3.** The archetypes, schema fields and arrangement
-rules below are implementation proposals. The VBD initialization and drape
-acceptance runs are still pending.
+**Status (29 November 2026).** Implemented in `src/garment_spec/outerwear.rs` and
+`src/garment_spec/lower.rs` and documented in [garment-spec.md](garment-spec.md#garmentspec-v3-jackets-trousers-jumpsuits-capes):
+`jacket` (with the `bomber`, `hoodie`, `coat` and `blazer` styles), `trousers` (`pants`,
+`cargo`, `shorts`), `jumpsuit` (full, and bib overalls) and `cape` (`cloak`); set-in and raglan
+sleeves; `band_rib`, `hood` and `stand` collars; rib cuffs; rib and waistband hems; `closed`,
+`zip` (sewn shut, zipper drawn) and `open` fronts; patch and cargo pockets. Each passes the
+sewing audit and `check_vbd_initialization` on the 1.75 m mannequin and the 161 cm reshaped
+avatar, and a few CPU VBD steps (`tests/garment_spec_v3.rs`). Reserved, refused with an
+explanation: `corset`, `two_piece` and `kimono` sleeves, `shirt_collar`, `lapel`,
+`shirt_cuff`, `single_breasted` and `double_breasted` fronts, `welt` pockets. Where the code
+departs from the text below it says so in garment-spec.md: a cropped jacket ends at the waist,
+the hood is 30 cm high, the trousers use draft_garment's crotch extensions (H/16 and H/10) with
+straight leg lines, raglan sleeves start flat beside the arm, and a cape's side is sewn from the
+shoulder down to the hem.
+
+The text below is the original plan. All coefficients in the equations are proposed
+FashionCraft defaults.
 
 The equations adapt construction ideas from the pinned MIT sources below. All
 coefficients in the equations are proposed FashionCraft defaults. They approximate

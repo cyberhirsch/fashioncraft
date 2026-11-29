@@ -1,5 +1,5 @@
 {
-  "about": "Garment specs the compiler is measured on (src/bin/spec-bench.rs): common dresses, tops, skirts and a bodysuit, each built on the 1.75 m mannequin and simulated headless.",
+  "about": "Garment specs the compiler is measured on (src/bin/spec-bench.rs): common dresses, tops, skirts, a bodysuit and the v3 outerwear and lower-body kinds, each built on the 1.75 m mannequin and simulated headless.",
   "specs": [
     {"id": "dress-default", "spec": {}},
     {"id": "sheath-square-midi", "spec": {"silhouette": "fitted", "length": "midi", "neckline": "square", "straps": "wide_straps"}},
@@ -24,6 +24,11 @@
     {"id": "skirt-a-line-midi", "spec": {"kind": "skirt", "length": "midi", "fabric": "denim"}},
     {"id": "skirt-tiered-ankle", "spec": {"kind": "skirt", "length": "ankle", "skirt": "tiers", "tiers": 3}},
     {"id": "skirt-gathered-mini", "spec": {"kind": "skirt", "length": "mini", "skirt": "gathered"}},
-    {"id": "leotard-colorblock", "spec": {"kind": "leotard", "neckline": "scoop", "leg_cut": "high", "color_rgb": [20, 32, 72], "style_cuts": [{"on": "both", "from_edge": "shoulder", "from_t": 0.5, "to_edge": "side", "to_t": 0.7, "color_rgb": [245, 245, 245]}]}}
+    {"id": "bomber-cropped-leather", "spec": {"kind": "bomber", "fabric": "leather", "color_rgb": [28, 28, 32]}},
+    {"id": "hoodie-raglan", "spec": {"kind": "hoodie", "sleeve_style": "raglan", "color_rgb": [120, 128, 140]}},
+    {"id": "trousers-cargo", "spec": {"kind": "cargo", "fabric": "cotton", "color_rgb": [92, 96, 64]}},
+    {"id": "jumpsuit-zip", "spec": {"kind": "jumpsuit", "straps": "long_sleeves", "front_opening": "zip", "fabric": "denim", "color_rgb": [52, 70, 110]}},
+    {"id": "cape-stand", "spec": {"kind": "cape", "collar": "stand", "length": "hip", "fabric": "wool", "color_rgb": [110, 24, 36]}},
+    {"id": "leotard-colorblock", "spec": {"kind": "leotard", "neckline": "scoop", "leg_cut": "high", "color_rgb": [20, 32, 72], "style_cuts": [{"on": "both", "from_edge": "shoulder", "from_t": 0.5, "to_edge": "side", "to_t": 0.7, "curve_cm": -5, "color_rgb": [245, 245, 245]}]}}
   ]
 }

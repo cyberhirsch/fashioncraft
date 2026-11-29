@@ -27,6 +27,13 @@ pub(super) fn pieces(
     leg_cut: LegCut,
 ) -> Result<(), String> {
     let s = body.scale();
+    // The armhole 1.5 cm deeper than a bodice's: cut 6 % under the body, a stretch leotard's
+    // armhole edge pulled 40–48 % over the armpit on the CPU (and a colour-blocked panel along
+    // it, small, failed the check on that share of it); this deeper, 28–32 %.
+    let b = &Block {
+        underarm: b.underarm + 0.015 * s,
+        ..*b
+    };
     let stretch = fabric == "stretch";
     let knit = matches!(fabric, "stretch" | "jersey");
     if body.crotch_y > body.hip_y - 0.04 || body.crotch_y < body.leg[1].y {
@@ -41,8 +48,9 @@ pub(super) fn pieces(
     // Below where the legs part, the cloth still has to reach under the body to the seam in
     // the middle. With 3.5 cm and no extra length from the shoulders, a stretch leotard on the
     // mannequin hung 4 cm under the shoulder line and its crotch strained about 50 %; with
-    // 6 cm and the bodice's extra length, 33 %.
-    let under = 0.06 * s;
+    // 6 cm and the bodice's extra length, 33 %; with 7.5 cm (and the deeper armhole) the crotch
+    // is no longer among its most strained spots (under 25 %; the hip's side 28–32 %).
+    let under = 0.075 * s;
     let crotch = DVec2::new(0.0325 * s, frame(body.crotch_y) + under);
     let leg_top = match leg_cut {
         LegCut::Classic => body.hip_y,

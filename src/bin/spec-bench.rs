@@ -219,6 +219,7 @@ fn drape(
         "max_gap_mm": (max_gap * 10000.).round() / 10.,
         "strain_spots": count("strain_over_limit"),
         "small_spots": count("small_spots"),
+        "small_spot_list": report["small_spots"],
         "inside_body": count("inside_body"),
         "ok": report["ok"],
         "problems": report["problems"],

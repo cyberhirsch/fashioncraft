@@ -16,7 +16,7 @@ Every field is optional; a spec says only what it knows.
 
 | Field | Values | Default |
 |---|---|---|
-| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`) | `dress` |
+| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`), `jacket` (`bomber`, `hoodie`, `coat`, `blazer`), `trousers` (`pants`, `cargo`, `shorts`), `jumpsuit` (`overalls`), `cape` (`cloak`) | `dress` |
 | `silhouette` | `fitted` (close, straight skirt), `a_line`, `fit_and_flare` (full skirt), `shift` (loose) | `a_line` |
 | `length` | tops: `crop`, `waist`, `hip`; dresses and skirts: `mini`, `knee`, `midi`, `ankle`, `floor` | `hip` for tops, `knee` otherwise |
 | `length_cm` | instead of `length`: the skirt from the waist down, or a top from the shoulder | |
@@ -33,9 +33,39 @@ Every field is optional; a spec says only what it knows.
 | `fabric` | a preset (`cotton`, `jersey`, `wool`, `denim`, `leather`, `silk`, `linen`, `nylon`, `stretch`); satin, charmeuse, chiffon, crepe, georgette and organza are cut from silk, a knit from jersey, Lycra, spandex and elastane from stretch | light woven cotton; stretch knit for a bodysuit |
 | `color_rgb` | `[r, g, b]` | off-white |
 | `leg_cut` | a bodysuit's leg openings at the side: `low`, `classic`, `high` | `classic` |
-| `style_cuts` | style lines and colour blocks, up to 8, applied in order (see below) | none |
+| `style_cuts` | style lines and colour blocks, up to 8, applied in order (see below); dresses, tops, skirts and bodysuits only | none |
+| `sleeve_style` | jackets and jumpsuits: `set_in`, `raglan` | `set_in` |
+| `collar` | jackets, jumpsuits, capes: `none`, `band_rib`, `hood`, `stand` | `none` |
+| `cuffs` | jackets and jumpsuits: `none`, `rib` | `none` |
+| `hem_band` | jackets: `none`, `rib`, `waistband`; trousers: `waistband` | `none` |
+| `front_opening` | jackets, jumpsuits, capes: `closed`, `zip`, `open` | `closed`; `open` for a cape |
+| `pockets` | `none`, `patch`, `cargo` (see below) | `none` |
 
 The tool also takes `mode` (`add` or `replace`), as `draft_garment` does.
+
+A style named as the kind fills in that style's usual fields where the spec says nothing, before
+the spec is read (`garment_spec::resolve_style`), and the spec is written back under the
+canonical kind with those fields:
+
+| Written | Read as |
+|---|---|
+| `bomber` | `jacket`, `length: crop`, `front_opening: zip`, `collar: band_rib`, `cuffs: rib`, `hem_band: rib`, `straps: long_sleeves` |
+| `hoodie` | `jacket`, `collar: hood`, `cuffs: rib`, `hem_band: rib`, `fabric: jersey`, `front_opening: closed`, `straps: long_sleeves` |
+| `coat`, `blazer` | `jacket`, `length: knee`, `front_opening: zip`, `straps: long_sleeves` |
+| `jacket` | `front_opening: zip`, `straps: long_sleeves` |
+| `shorts` | `trousers`, `length: mini` |
+| `cargo` | `trousers`, `pockets: cargo` |
+| `pants` | `trousers` |
+| `overalls` | `jumpsuit` (bib overalls unless `straps` asks for sleeves or wide straps) |
+| `cloak` | `cape` |
+
+So `{"kind": "bomber", "front_opening": "open"}` is an open cropped bomber, and
+`{"kind": "bomber", "straps": "sleeveless"}` a sleeveless one. Values the schema reserves for
+later (`sleeve_style: two_piece` or `kimono`, `collar: shirt_collar` or `lapel`,
+`cuffs: shirt_cuff`, `front_opening: single_breasted` or `double_breasted`, `pockets: welt`) are
+read and refused with an error that says they are not built yet; the tool's schema does not list
+them. The v3 fields on a dress, top, skirt or bodysuit are an error, as is the legacy `closure` on
+a v3 kind (it takes `front_opening`) and `style_cuts` on one.
 
 The garment's fabric is named by its preset: a spec cut from `stretch` makes a template whose
 fabric id is `stretch`, every piece cut from it and its colour keyed by it, so `piece_detail` and
@@ -63,17 +93,20 @@ colour or fabric other than the garment's, the panels of one cut are cut from a 
 of their own (`contrast-1`, `contrast-2`…, with the preset's properties and its own colour), so
 they render and drape as that fabric; otherwise the cut is a style line in the same cloth.
 
-A navy gymnastics leotard with white panels from each shoulder down to the side seam:
+A navy gymnastics leotard with white panels from each shoulder down to the side seam, the line
+bowed 5 cm toward the middle so it meets the side seam at a wider angle:
 
 ```json
 {"kind": "leotard", "neckline": "scoop", "leg_cut": "high", "color_rgb": [20, 32, 72],
  "style_cuts": [{"on": "both", "from_edge": "shoulder", "from_t": 0.5, "to_edge": "side",
-                 "to_t": 0.7, "color_rgb": [245, 245, 245]}]}
+                 "to_t": 0.7, "curve_cm": -5, "color_rgb": [245, 245, 245]}]}
 ```
 
 An unknown edge, a `t` outside 0 to 1, a line that crosses the outline (a dart, or past a curved
 edge), one that cuts off less than about 15 cm², one that runs within 8 mm of another edge
-along all but a tenth at each end (the panel between would be a sliver), or a cut that cannot be mirrored is an error that
+along all but a tenth at each end (the panel between would be a sliver), one that meets an edge
+at under 15° (its panel would end in sliver triangles; a negative `curve_cm` turns its end away
+from the edge), or a cut that cannot be mirrored is an error that
 says so (and lists the piece's edges); nothing is half built. Cut-off panels are meshed twice as
 fine as the rest, so a panel's narrow point is not one sliver triangle.
 
@@ -133,15 +166,17 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
   as full.
 - **Bodysuit.** The bodice block carried past the hip to the crotch, a front and a back. Cut
   from `stretch` (the default) it is 6 % smaller than the body's bust, waist and hip girths
-  (negative ease; the stretch preset passes 40 % at the reference pull and the check flags strain
-  past 8 %), from `jersey` to the body's girths, and neither has darts: the knit takes the body's
-  shape. A woven one keeps the fitted bodice's ease and a bust dart in the side seam. All are
-  cut with the bodice's extra length from the shoulders. The side seam runs from the underarm to the waist and
+  (negative ease; the stretch preset passes 40 % at the reference pull, and the check's strain
+  limit for it is 25 %, for jersey 16 %, from each preset's extension), from `jersey` to the
+  body's girths, and neither has darts: the knit takes the body's shape. A woven one keeps the
+  fitted bodice's ease and a bust dart in the side seam. All are cut with the bodice's extra
+  length from the shoulders, and the armhole 1.5 cm deeper than a bodice's (scaled with
+  height). The side seam runs from the underarm to the waist and
   on to the outer hip, where the leg opening starts: at the hip (`classic`), 55 % of the way up
   to the waist (`high`) or a third of the way down to the crotch (`low`). Each leg opening is
   one cubic curve down to a crotch 6.5 cm across (scaled with height): scooped in on the front,
   fuller over the seat on the back, both arriving steeply so the crotch is a narrow strip. The
-  crotch lies 6 cm (scaled with height) below where the legs part (the floor plus the
+  crotch lies 7.5 cm (scaled with height) below where the legs part (the floor plus the
   inseam the avatar editor measures), what the cloth needs to reach under the body to the seam
   in the middle. Front and back crotches are sewn to each other as stiffly as the shoulders: the
   crotch holds the garment down against them. The pieces start flat 3 cm in front of and behind
@@ -241,6 +276,130 @@ meshed twice as fine. Earlier, with the stretch bodysuit cut without the bodice'
 from the shoulders and 3.5 cm under the crotch, the top hung 4 cm under the shoulder line and the
 crotch strained 45–52 %. Not yet measured: the GPU bench, longer simulations, and how a
 leotard's strain compares with a real Lycra garment's.
+
+## GarmentSpec v3: jackets, trousers, jumpsuits, capes
+
+The blueprint is [garment-archetypes-blueprint.md](garment-archetypes-blueprint.md); the code is
+`src/garment_spec/outerwear.rs` (jacket, cape, and the bands, hood, cuffs, pockets and zipper they
+share) and `src/garment_spec/lower.rs` (trousers, jumpsuit). Each compiles to named polygon
+pieces in a `GarmentTemplate` v2, as the other kinds do; no document format changed.
+
+- **Jacket shell.** Two front halves (`bodice-front-right`, `bodice-front-left`, the pattern's
+  right being the wearer's left as everywhere here) and a full back (`bodice-back`), drafted at
+  the shoulder line with 14 cm of ease at the bust (a jumpsuit's 10 cm, a cape's 20 cm), no
+  waist shaping, the side seam straight from the underarm to the hem (to the hip's width, flared
+  below it on a coat), and the bodice's extra length from the shoulders. Lengths: `crop` ends at
+  the waist (its band on it), `waist`, `hip` (default), and `mini` to `floor` from the dress
+  lengths; `length_cm` from the shoulder. `closed` and `zip` sew the centre front shut; `zip`
+  also draws a zipper (`TrimKind::Zipper`, through `add_trim`'s engine) down each half's
+  `front-center`; `open` leaves it unsewn. `straps: sleeveless` makes a vest (the armholes left
+  free; cuffs are then left out with a note).
+- **Set-in sleeves** are the dress's: a cap eased into each armhole, wrapped round the arm, long
+  ones stopping above the elbow (said in a note). With rib cuffs the sleeve is shortened by the
+  cuff (on a short arm the cuff gives up depth, down to 2 cm) and the cuff starts in the sleeve's
+  own wrap below its hem, so the sleeve's clearance check covers both.
+- **Raglan sleeves.** The shell's neckline is split at 80 % (front) and 70 % (back) of its
+  length from the centre and a straight `raglan-right`/`raglan-left` runs from there to the
+  underarm, replacing the shoulder and armhole; no shoulder seam. The sleeve's top is the two
+  neck portions cut away (`neck-front`, `neck-back`), and its diagonals reach underarm points
+  placed so each is exactly as long as the shell's (`allow_ease: false`, equal to 1e-8). The
+  sleeve is at least 32 cm across at the underarm (scaled with height), tapering to the hem. It
+  starts flat beside the arm (outside everything the avatar has at that height, turned a
+  quarter about the vertical, its front edge forward): wrapped round the arm's axis, its top
+  would run up through the shoulder. The jacket's back then starts at least 25 cm behind the
+  body's axis, clear of it.
+- **Bands.** Straight strips: rib cuffs 0.85 of the sleeve's hem and 5.5 cm deep, a rib hem
+  band 0.90 of the hem and 5.5 cm, a rib neck band 0.92 of the neckline and 2.8 cm, a stand
+  collar 1.0 and 3.6 cm, a jacket's waistband 1.0 and 4 cm (all depths scaled with height).
+  One band per front half and one for the back; each starts a centimetre from its edge in that
+  piece's plane and is sewn to it with ease (a rib, or any band on a curved edge); the bands'
+  ends are sewn to each other at the sides (or shoulders), and at the centre front unless the
+  front is open. With raglan sleeves the back neck band also runs over both sleeves' tops. The
+  ribs are cut from the garment's own fabric: a rib label does not give them a knit's
+  calibrated elasticity.
+- **Hood.** Two side panels, each its side's neckline long (centre front to centre back,
+  sleeve tops included on a raglan) at the base, 30 cm high (scaled; the blueprint's 20 cm left
+  no room for the head), its crown curved out behind; the crowns are sewn to each other
+  (mirror images, `allow_ease: false`), each base to its neckline with ease, the face edges free.
+  They start flat behind the head, over the back's top.
+- **Pockets.** `patch` (14 × 15 cm) and `cargo` (16 × 19 cm) on a jacket's fronts, low above the
+  hem; on trousers `cargo` over each front thigh halfway between the crotch and the knee (left
+  out with a note on trousers too short for it) and `patch` on the seat. They are stitched on
+  three sides through `add_detail`'s patch-pocket engine (an internal stitching line on the host)
+  and laid flat 8 mm outside it; pieces it makes are named "Patch pocket", "Cargo pocket" and so
+  on, with the engine's ids.
+- **Trousers.** Four leg panels (`front-right`, `front-left`, `back-right`, `back-left`; the
+  `-right` pair covers the wearer's left leg) from the waist down: a quarter of the waist with
+  2.5 cm of ease, of the hip with 4.5 cm, the crotch 1.5 cm under where the legs part, front and
+  back crotch extensions of a sixteenth and a tenth of the hip with ease (draft_garment's
+  trousers' proportions), a cubic J from the hip down to each crotch fork, the back's centre 2.5 cm
+  higher at the waist. The outseam is straight from the waist to the hip and on to the hem, the
+  inseam straight from the fork; both are cut where the length falls (`mini` 9 cm below the
+  crotch, `knee`, `midi`, `ankle` by default; `length_cm` from the waist). The back's outseam is
+  the front's and its inseam the front's moved over by its longer crotch, so inseams and outseams
+  are exactly equal front to back; the fronts (and the backs) are mirror images, so the centre and
+  crotch seams are too (all `allow_ease: false`). `hem_band: waistband` adds an interfaced front
+  and back waistband across both legs' waists (the legs start that much lower); cargo trousers
+  are cut wider at the hem. The panels start flat in front of and behind the legs, 3 cm clear of
+  every vertex of the avatar in their height and width (the dress's planes without vertices),
+  each crotch fork 1.5 cm off the centre line.
+- **Jumpsuit.** With `short_sleeves`, `long_sleeves` or `wide_straps`: a jacket's shell to the
+  waist (a zip or closed front; `open` is zipped instead, with a note) whose hem halves are sewn
+  to the four legs' waists, each exactly as wide (`allow_ease: false`), the legs starting a
+  centimetre under it. Sleeveless (the default, and `overalls`): bib overalls, the trousers with
+  a bib on the fronts' waist from the waist to 4 cm over the bust, two 3.2 cm straps standing up
+  from its corners, sewn there and, at their far ends, to a 3.2 cm stretch of each back's waist
+  10 cm from the centre; a bib pocket with any `pockets`. A jumpsuit has no separate waistband.
+- **Cape.** The shell without sleeves or armholes, its shoulder line raised 2.5 cm over the
+  avatar's and running on 8 cm past the shoulder point, then straight down the side to a hem
+  wide enough to clear the arms; front and back are sewn along the shoulder and down the side to
+  the hem, the front left open (`closed` or `zip` sew it). The pieces start flat in front of and
+  behind everything the avatar has from the hem to 30 cm over the shoulder line. A `stand` or
+  `band_rib` collar or a `hood` go on as on a jacket.
+
+What is not built yet: tailored two-piece sleeves, shirt collars, lapels and their roll, button
+and double-breasted fronts with overlapping plackets, welt pockets, kimono sleeves and the corset
+the blueprint describes; long sleeves still stop above the elbow; trouser darts, a fly, belt loops
+and a separate jumpsuit waistband; style cuts on the v3 kinds. Rib bands are the garment's fabric,
+not a calibrated rib knit. The hood's height and the raglan's width are proportions of the
+body's height, not head or arm measurements, which `Body` does not have.
+
+### v3 on the CPU (29 November 2026)
+
+`tests/garment_spec_v3.rs` builds every v3 bench spec on the 1.75 m mannequin and on the
+mannequin reshaped to 161 cm, checks that it compiles, that its sewing audit is valid with no
+length mismatch on a seam not allowed to ease, that it starts clear of the avatar
+(`check_vbd_initialization`), and that four CPU VBD steps keep it finite while the widest seam
+gap shrinks. The drape on the CPU (`spec-bench` without `--gpu`, release build, two Rayon
+threads, at most 8 simulated seconds, 1.75 m mannequin):
+
+| Spec | Seams closed | Widest gap, mm | At rest, s | Inside body | Wall, s | Check |
+|---|---|---|---|---|---|---|
+| bomber-cropped-leather | 15/27 | 91.9 | 5.75 | 0 | 159.8 | fails: the sleeves' underarm and the side seams stay 8–9 cm open |
+| hoodie-raglan | 10/22 | 94.0 | no (8 s) | 0 | 407.4 | fails: side and raglan seams stay about 9 cm open |
+| trousers-cargo | 12/12 | 3.1 | 4.5 | 0 | 302.2 | fails only on one small spot: 8.8 % strain over 1.0 % of a cargo pocket (limit 8 % for cotton) |
+| jumpsuit-zip | 17/25 | 92.8 | 3.25 | 0 | 271.8 | fails: the sleeves' underarm and the side seams stay 8–9 cm open |
+| cape-stand | 7/9 | 76.7 | 3.0 | 0 | 175.5 | fails: the side seams (shoulder line run down to the hem) stay 7.7 cm open |
+| leotard-colorblock (line bowed −5 cm) | all | 3.1 | 7.0 | 0 | 367.9 | ok (strain 27–32 % in small spots under the 25 % limit's 1 % share: armholes, hips) |
+
+Nothing starts in or ends up inside the body, and every v3 piece starts clear of the avatar, but
+of the new kinds only the trousers close every seam. The jackets', the jumpsuit's and the cape's
+side and underarm seams come to rest 8–9 cm apart, about an arm's thickness: their pieces start
+flat far in front of and behind the body (the dress's planes, clear of the wrapped sleeves), and
+on their way round to meet, the side edges catch on the hanging arms, which OGC's non-
+intersection bounds do not let them pass. Starting the shell wrapped round the torso (as the
+sleeves are round the arms), or between the arms and the body, is the next step; until then the
+check reports those seams open. This explanation is from where the gaps sit, not yet tested by
+draping from another start.
+The leotard row is the bench spec run alone on the same settings with the drafting values now in
+the code (the full bench run that started it was stopped at its 30-minute limit before writing
+it); `tests/garment_spec_v3.rs` drapes it again on the CPU and asserts the check passes.
+
+Before this branch the leotard with a straight line (`to_t` 0.7, no `curve_cm`) failed at 40–83 %
+in its white panels near their point on the side seam: the line met the side seam at about 19°.
+Bowing it 5 cm toward the middle widened that angle; a 1.5 cm deeper armhole and 7.5 cm under the
+crotch (6 cm before) took the remaining armpit strain in the small panels from 40–48 % to 28–32 %
+and the crotch out of the most strained spots (32.6 % before, now under 25 %).
 
 ## End to end: the red gown
 
