@@ -77,6 +77,10 @@ impl Atelier {
             "add_buttons" => {
                 agent_build::buttons(&self.project.template, args).and_then(|b| self.apply_build(b))
             }
+            "add_trim" => agent_build::add_trim(&self.project.template, args)
+                .and_then(|b| self.apply_build(b)),
+            "place_graphic" => self.agent_place_graphic(args),
+            "attach_prop_3d" => self.agent_attach_prop(args),
             "add_detail" => self.ready().and_then(|()| {
                 agent_build::add_detail(&self.project.template, args)
                     .and_then(|b| self.apply_build(b))
@@ -378,6 +382,159 @@ impl Atelier {
         )))
     }
 
+    /// An attached file by the name the model was given.
+    fn sent_file(&self, name: &str) -> Result<&fashioncraft::attachments::Attachment, String> {
+        self.assistant
+            .sent
+            .iter()
+            .find(|a| a.name == name)
+            .ok_or_else(|| {
+                let names: Vec<&str> = self
+                    .assistant
+                    .sent
+                    .iter()
+                    .map(|a| a.name.as_str())
+                    .collect();
+                format!(
+                    "No attached file '{name}'. Attached: {}",
+                    if names.is_empty() {
+                        "nothing".into()
+                    } else {
+                        names.join(", ")
+                    }
+                )
+            })
+    }
+
+    /// `place_graphic`: the picture is an attached image (from its file, or the copy
+    /// FashionCraft kept when it was pasted), a `.png` or `.jpg` in Documents/FashionCraft, or a
+    /// flat colour made for the job; files made here are kept in Documents/FashionCraft so the
+    /// saved project can find them again.
+    fn agent_place_graphic(&mut self, args: &Value) -> Result<ToolResult, String> {
+        use agent_build::ImageSource;
+        use fashioncraft::attachments::Payload;
+        /// A picture on disk, or one to write there first.
+        enum Picture {
+            File(std::path::PathBuf),
+            Staged(String, Vec<u8>),
+        }
+        let dir = fashioncraft::agent::documents_dir();
+        let read_size = |path: &std::path::Path| {
+            image::image_dimensions(path)
+                .map_err(|e| format!("Cannot read the picture {}: {e}", path.display()))
+        };
+        let (picture, size) = match agent_build::image_source(args)? {
+            ImageSource::File(name) => {
+                let path = dir.join(&name);
+                if !path.is_file() {
+                    return Err(format!("No file '{name}' in {}", dir.display()));
+                }
+                let size = read_size(&path)?;
+                (Picture::File(path), size)
+            }
+            ImageSource::Swatch { rgb, circle } => (
+                Picture::Staged(
+                    agent_build::swatch_name(rgb, circle),
+                    agent_build::swatch_png(rgb, circle)?,
+                ),
+                (agent_build::SWATCH_PX, agent_build::SWATCH_PX),
+            ),
+            ImageSource::Attachment(name) => {
+                let attachment = self.sent_file(&name)?;
+                let on_disk = attachment.path.clone().filter(|p| {
+                    p.is_file() && agent_build::has_extension(p, &agent_build::GRAPHIC_EXTENSIONS)
+                });
+                match (&attachment.payload, on_disk) {
+                    (_, Some(path)) => {
+                        let size = read_size(&path)?;
+                        (Picture::File(path), size)
+                    }
+                    (
+                        Payload::Image {
+                            png_base64,
+                            width,
+                            height,
+                        },
+                        None,
+                    ) => {
+                        let png = fashioncraft::agent::unbase64(png_base64)
+                            .ok_or("The attached picture could not be read")?;
+                        (
+                            Picture::Staged(agent_build::staged_png_name(&name, &png), png),
+                            (*width, *height),
+                        )
+                    }
+                    _ => return Err(format!("'{name}' is not a picture")),
+                }
+            }
+        };
+        // Everything is checked before a file is written or an image registered.
+        agent_build::place_graphic(&self.project.template, args, "image_0", size)?;
+        let path = match picture {
+            Picture::File(path) => path,
+            Picture::Staged(name, bytes) => {
+                std::fs::create_dir_all(&dir)
+                    .map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+                let path = dir.join(name);
+                if !path.is_file() {
+                    std::fs::write(&path, &bytes)
+                        .map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+                }
+                path
+            }
+        };
+        let known = self.project.image_assets.iter().any(|a| a.path == path);
+        let asset = self.asset_for(path);
+        let result = agent_build::place_graphic(&self.project.template, args, &asset, size)
+            .and_then(|b| self.apply_build(b));
+        if result.is_err() && !known {
+            self.project.image_assets.retain(|a| a.id != asset);
+        }
+        result
+    }
+
+    /// `attach_prop_3d`: a built-in shape, or a 3D file attached or in Documents/FashionCraft.
+    fn agent_attach_prop(&mut self, args: &Value) -> Result<ToolResult, String> {
+        use agent_build::PropSource;
+        let dir = fashioncraft::agent::documents_dir();
+        let file = match agent_build::prop_source(args)? {
+            PropSource::Primitive => None,
+            PropSource::File(name) => {
+                let path = dir.join(&name);
+                if !path.is_file() {
+                    return Err(format!("No file '{name}' in {}", dir.display()));
+                }
+                Some(path)
+            }
+            PropSource::Attachment(name) => {
+                let path = self.sent_file(&name)?.path.clone().ok_or(
+                    "This file was pasted, not opened from disk: ask the person to attach the \
+                     file itself",
+                )?;
+                if !path.is_file()
+                    || !agent_build::has_extension(&path, &agent_build::PROP_EXTENSIONS)
+                {
+                    return Err(format!(
+                        "'{name}' is not a 3D file ({}) on disk",
+                        agent_build::PROP_EXTENSIONS.join(", ")
+                    ));
+                }
+                Some(path)
+            }
+        };
+        let build = match file {
+            None => agent_build::attach_prop(&self.project.template, args, None)?,
+            Some(path) => {
+                let label = path
+                    .file_stem()
+                    .map_or_else(|| "Prop".into(), |s| s.to_string_lossy().into_owned());
+                let mesh = fashioncraft::mesh_import::load(&path)?;
+                agent_build::attach_prop(&self.project.template, args, Some((&label, &mesh)))?
+            }
+        };
+        self.apply_build(build)
+    }
+
     /// Applies a built change through the history, then lays a new piece on the drape.
     fn apply_build(&mut self, build: Build) -> Result<ToolResult, String> {
         // The drape before the change: a new piece is laid on it, not on whatever the window
@@ -601,6 +758,9 @@ impl Atelier {
             "sew",
             "add_detail",
             "add_buttons",
+            "add_trim",
+            "place_graphic",
+            "attach_prop_3d",
             "add_internal_line",
             "bend_segment",
             "style_line",

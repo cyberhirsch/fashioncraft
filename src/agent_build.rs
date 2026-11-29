@@ -12,9 +12,11 @@ use crate::agent_ops::{cm, find_piece};
 use crate::authoring::{self, Command};
 use crate::garment::{
     CompiledGarment, GarmentTemplate,
+    graphics::{GraphicPlacement, GraphicSide},
+    lines2d,
     seam::{BoundaryRef, Side},
     template::Panel,
-    trims::{Trim, TrimKind},
+    trims::{self, Trim, TrimKind},
 };
 use glam::{DQuat, DVec2, DVec3};
 use serde_json::{Value, json};
@@ -1812,6 +1814,856 @@ pub fn lay(
     }
 }
 
+// ---------------------------------------------------------------------------------------
+// Trims, graphics and props: zippers, stripes, topstitching, prints and rigid 3D objects.
+// ---------------------------------------------------------------------------------------
+
+/// The kinds of trim `add_trim` lays.
+pub const TRIM_KINDS: [&str; 4] = ["zipper", "piping", "topstitch", "fray"];
+
+/// Named places on a piece: shares of its bounding box as the piece is drawn on the board
+/// (x right, y down), so "upper" is the smaller y.
+pub const ANCHORS: [(&str, f64, f64); 7] = [
+    ("centre", 0.5, 0.5),
+    ("upper_left", 0.25, 0.25),
+    ("upper_centre", 0.5, 0.25),
+    ("upper_right", 0.75, 0.25),
+    ("lower_left", 0.25, 0.75),
+    ("lower_centre", 0.5, 0.75),
+    ("lower_right", 0.75, 0.75),
+];
+
+/// The picture files `place_graphic` reads from disk.
+pub const GRAPHIC_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
+
+/// The 3D files `attach_prop_3d` reads from disk: the ones File › Open › Trim offers.
+pub const PROP_EXTENSIONS: [&str; 12] = [
+    "obj", "gltf", "glb", "vrm", "stl", "ply", "dae", "fbx", "abc", "usda", "usd", "usdz",
+];
+
+/// A mesh in metres: vertices and triangles.
+type Solid = (Vec<[f32; 3]>, Vec<[u32; 3]>);
+
+/// A built-in prop: its default label, vertices and triangles.
+pub type PropShape = (&'static str, Vec<[f32; 3]>, Vec<[u32; 3]>);
+
+/// The built-in shapes of `attach_prop_3d`.
+pub const PROP_PRIMITIVES: [&str; 6] = [
+    "box",
+    "screen_bezel",
+    "speaker_cone",
+    "disc",
+    "stud",
+    "dome",
+];
+
+/// Side of the square picture a swatch is drawn in, pixels.
+pub const SWATCH_PX: u32 = 256;
+
+/// An argument that is there and not null.
+fn given<'a>(args: &'a Value, key: &str) -> Option<&'a Value> {
+    args.get(key).filter(|v| !v.is_null())
+}
+
+/// A number argument within `lo..=hi`, or `default` when it is left out.
+fn bounded(args: &Value, key: &str, default: f64, lo: f64, hi: f64) -> Result<f64, String> {
+    match given(args, key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && (lo..=hi).contains(x))
+            .ok_or_else(|| format!("'{key}' is a number from {lo} to {hi}")),
+    }
+}
+
+/// A whole-number argument within `lo..=hi`, or `default` when it is left out.
+fn integer(args: &Value, key: &str, default: u64, lo: u64, hi: u64) -> Result<u64, String> {
+    match given(args, key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_u64()
+            .filter(|n| (lo..=hi).contains(n))
+            .ok_or_else(|| format!("'{key}' is a whole number from {lo} to {hi}")),
+    }
+}
+
+/// A text argument, trimmed, when it is there.
+fn word<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
+    given(args, key)
+        .map(|v| {
+            v.as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| format!("'{key}' is text"))
+        })
+        .transpose()
+}
+
+/// The outline of a piece in material metres.
+fn outline(panel: &Panel) -> Result<&[DVec2], String> {
+    panel
+        .polygon
+        .as_ref()
+        .map(|p| p.points.as_slice())
+        .filter(|p| p.len() >= 3)
+        .ok_or_else(|| format!("Piece '{}' has no editable outline", panel.id))
+}
+
+fn bounding_box(points: &[DVec2]) -> (DVec2, DVec2) {
+    points.iter().fold(
+        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+    )
+}
+
+fn path_length(path: &[DVec2]) -> f64 {
+    path.windows(2).map(|w| w[0].distance(w[1])).sum()
+}
+
+/// The first `prefix_N` not in use.
+fn unused_id(prefix: &str, used: impl Fn(&str) -> bool) -> String {
+    (1..)
+        .map(|n| format!("{prefix}_{n}"))
+        .find(|id| !used(id))
+        .unwrap_or_default()
+}
+
+/// A named place ([`ANCHORS`]) on a piece, in material metres: the share of the bounding box,
+/// drawn in towards the middle when that falls outside a piece that is not a rectangle.
+pub fn anchor_point(points: &[DVec2], name: &str) -> Result<DVec2, String> {
+    let key = name.trim().to_ascii_lowercase().replace("center", "centre");
+    let &(_, fx, fy) = ANCHORS.iter().find(|(n, ..)| *n == key).ok_or_else(|| {
+        let names: Vec<&str> = ANCHORS.iter().map(|(n, ..)| *n).collect();
+        format!("anchor '{name}': {}", names.join(", "))
+    })?;
+    let (lo, hi) = bounding_box(points);
+    let size = hi - lo;
+    let wanted = lo + DVec2::new(fx, fy) * size;
+    if inside(points, wanted) {
+        return Ok(wanted);
+    }
+    let middle = lo + size / 2.;
+    let mut reach = 0.;
+    if inside(points, middle) {
+        // The farthest point towards `wanted` that is still on the piece, with some margin.
+        let (mut good, mut bad) = (0., 1.);
+        for _ in 0..30 {
+            let t = 0.5 * (good + bad);
+            if inside(points, middle.lerp(wanted, t)) {
+                good = t;
+            } else {
+                bad = t;
+            }
+        }
+        reach = good * 0.8;
+    }
+    let found = middle.lerp(wanted, reach);
+    if inside(points, found) {
+        Ok(found)
+    } else {
+        Err(format!(
+            "The {key} of this piece is not on the cloth: give at_cm instead"
+        ))
+    }
+}
+
+/// Where something goes on a piece, as `at_cm` or `anchor` (the middle by default), checked to
+/// be on the piece: the point in material metres and how to say it.
+fn spot(panel: &Panel, args: &Value) -> Result<(DVec2, String), String> {
+    let points = outline(panel)?;
+    let say = |p: DVec2| format!("[{:.1}, {:.1}] cm", p.x * 100., p.y * 100.);
+    match (given(args, "at_cm"), given(args, "anchor")) {
+        (Some(_), Some(_)) => Err("Give at_cm or anchor, not both".into()),
+        (Some(v), None) => {
+            let p =
+                pair(v).ok_or("at_cm: [x, y] in cm on the piece (piece_detail's coordinates)")?;
+            if !inside(points, p) {
+                return Err(format!(
+                    "at_cm {} is outside {}: piece_detail has its outline",
+                    say(p),
+                    panel.id
+                ));
+            }
+            Ok((p, format!("at {}", say(p))))
+        }
+        (None, anchor) => {
+            let name = anchor
+                .map(|v| v.as_str().ok_or("anchor is a name such as upper_left"))
+                .transpose()?
+                .unwrap_or("centre");
+            let p = anchor_point(points, name)?;
+            Ok((p, format!("at its {name} ({})", say(p))))
+        }
+    }
+}
+
+/// How an `add_trim` looks, with the sizes in metres.
+enum Look {
+    Zipper { width: f64 },
+    Piping { diameter: f64 },
+    Topstitch { rows: u8, spacing: f64 },
+    Fray { length: f64, density: f64 },
+}
+
+impl Look {
+    /// How far inside an edge a trim of this look runs by default, metres: the cloth edge
+    /// stays clear of it (a zipper tape's edge on the seam line, a cord and stitched rows
+    /// wholly inside), and not closer than the meshed edge reliably reaches.
+    fn default_inset(&self) -> f64 {
+        match self {
+            Look::Zipper { width } => (0.5 * width).max(0.006),
+            Look::Piping { diameter } => (0.5 * diameter + 0.002).max(0.004),
+            Look::Topstitch { rows, spacing } => {
+                (0.5 * (f64::from(*rows) - 1.) * spacing + 0.002).max(0.004)
+            }
+            Look::Fray { .. } => trims::FRAY_INSET_M,
+        }
+    }
+
+    fn kind(&self, path_m: Vec<DVec2>) -> TrimKind {
+        match *self {
+            Look::Zipper { width } => TrimKind::Zipper {
+                path_m,
+                width_m: width,
+            },
+            Look::Piping { diameter } => TrimKind::Piping {
+                path_m,
+                diameter_m: diameter,
+            },
+            Look::Topstitch { rows, spacing } => TrimKind::Topstitch {
+                path_m,
+                rows,
+                spacing_m: spacing,
+            },
+            Look::Fray { length, density } => TrimKind::Fray {
+                path_m,
+                length_m: length,
+                density_per_m: density,
+            },
+        }
+    }
+}
+
+/// A zipper, piping, topstitching or a frayed edge along a segment of a piece (set slightly
+/// inside its edge, `count` parallel runs `spacing_cm` apart: sport stripes) or along an
+/// explicit `path_cm` inside the piece. Every run is one trim; all are one undo step.
+pub fn add_trim(template: &GarmentTemplate, args: &Value) -> Result<Build, String> {
+    let panel = find_piece(template, text(args, "piece")?)?;
+    let name = text(args, "kind")?.to_ascii_lowercase();
+    let look = match name.as_str() {
+        "zipper" => Look::Zipper {
+            width: bounded(args, "width_cm", 1.2, 0.3, 5.)? / 100.,
+        },
+        "piping" => Look::Piping {
+            diameter: bounded(args, "diameter_cm", 0.4, 0.1, 3.)? / 100.,
+        },
+        "topstitch" => Look::Topstitch {
+            rows: integer(args, "rows", 1, 1, 8)? as u8,
+            spacing: bounded(args, "row_spacing_cm", 0.3, 0.05, 2.)? / 100.,
+        },
+        "fray" => Look::Fray {
+            length: bounded(args, "length_cm", 1.2, 0.2, 5.)? / 100.,
+            density: bounded(args, "density_per_m", 400., 20., 2000.)?,
+        },
+        other => return Err(format!("kind '{other}': {}", TRIM_KINDS.join(", "))),
+    };
+    let points = outline(panel)?;
+    let (paths, place) = match (word(args, "segment")?, given(args, "path_cm")) {
+        (Some(_), Some(_)) => return Err("Give a segment or path_cm, not both".into()),
+        (None, None) => {
+            return Err("Say where: a segment of the piece, or path_cm [[x, y], …] in cm".into());
+        }
+        (Some(edge), None) => {
+            segment(panel, edge)?;
+            let polygon = panel
+                .polygon
+                .as_ref()
+                .ok_or_else(|| format!("Piece '{}' has no editable outline", panel.id))?;
+            let count = integer(args, "count", 1, 1, 8)? as usize;
+            let offset = bounded(args, "offset_cm", look.default_inset() * 100., 0.2, 50.)? / 100.;
+            let spacing = bounded(args, "spacing_cm", 1., 0.2, 50.)? / 100.;
+            let mut paths = Vec::new();
+            for k in 0..count {
+                let d = offset + k as f64 * spacing;
+                let path = lines2d::offset_lines(polygon, edge, 1, d, false, false)
+                    .map_err(|e| e.to_string())
+                    .and_then(|mut lines| lines.pop().ok_or_else(|| "no line".to_owned()))
+                    .map_err(|e| {
+                        format!(
+                            "{} cm inside {}.{edge} there is no room for the {} ({e}): use a \
+                             smaller offset_cm or spacing_cm",
+                            cm(d),
+                            panel.id,
+                            name
+                        )
+                    })?;
+                paths.push(path);
+            }
+            let plural = if count == 1 { "" } else { "s" };
+            (
+                paths,
+                format!(
+                    "along {}.{edge}, {:.1} cm inside it ({count} run{plural})",
+                    panel.id,
+                    offset * 100.
+                ),
+            )
+        }
+        (None, Some(v)) => {
+            for key in ["offset_cm", "count", "spacing_cm"] {
+                if given(args, key).is_some() {
+                    return Err(format!("{key} goes with a segment, not with path_cm"));
+                }
+            }
+            let path: Vec<DVec2> = v
+                .as_array()
+                .ok_or("path_cm: [[x, y], …] in cm")?
+                .iter()
+                .map(|p| pair(p).ok_or("Each point of path_cm is [x, y] in cm"))
+                .collect::<Result<_, _>>()?;
+            if !(2..=64).contains(&path.len()) {
+                return Err("path_cm has 2 to 64 points".into());
+            }
+            let on_piece = |p: DVec2| inside(points, p);
+            for (k, p) in path.iter().enumerate() {
+                if !on_piece(*p) {
+                    return Err(format!(
+                        "Point {} of path_cm ([{:.1}, {:.1}] cm) is outside {}: piece_detail has \
+                         its outline",
+                        k + 1,
+                        p.x * 100.,
+                        p.y * 100.,
+                        panel.id
+                    ));
+                }
+            }
+            if path.windows(2).any(|w| !on_piece(0.5 * (w[0] + w[1]))) {
+                return Err(format!(
+                    "path_cm leaves {} between its points: add points that follow the piece",
+                    panel.id
+                ));
+            }
+            let at = format!("along a path of {} points", path.len());
+            (vec![path], at)
+        }
+    };
+    if let Look::Fray { density, .. } = look {
+        let threads = paths.iter().map(|p| path_length(p)).sum::<f64>() * density;
+        if threads > trims::MAX_FRAY_THREADS as f64 {
+            return Err(format!(
+                "That fray would draw about {threads:.0} threads (at most {}): lower \
+                 density_per_m or fray a shorter edge",
+                trims::MAX_FRAY_THREADS
+            ));
+        }
+    }
+    let mut steps = Steps::new(template);
+    let mut ids = Vec::new();
+    for path_m in paths {
+        let id = unused_id("trim", |id| steps.template.trims.iter().any(|t| t.id == id));
+        let trim = Trim {
+            id: id.clone(),
+            panel_id: panel.id.clone(),
+            kind: look.kind(path_m),
+        };
+        trim.validate()
+            .map_err(|e| format!("The {name} cannot be made: {e}. Check its sizes and path"))?;
+        steps.push(Command::SetTrim { trim })?;
+        ids.push(id);
+    }
+    let (history_name, note) = match look {
+        Look::Zipper { .. } => (
+            "Zipper",
+            "drawn tape and teeth on the cloth's front face: the look, not the drape (a zipper \
+             that closes a seam is edit SetSeamZipper)",
+        ),
+        Look::Piping { .. } => (
+            "Piping",
+            "a cord drawn on the cloth's front face: the look, not the drape",
+        ),
+        Look::Topstitch { .. } => (
+            "Topstitching",
+            "stitching drawn on the cloth's front face: the look, not the drape",
+        ),
+        Look::Fray { .. } => (
+            "Fray edge",
+            "loose threads drawn in the 3D view only: not simulated, not exported",
+        ),
+    };
+    Ok(Build {
+        done: format!(
+            "{} {name} trim(s) {place} on {} ({}): {note}. Undo takes them all back at once",
+            ids.len(),
+            panel.id,
+            ids.join(", ")
+        ),
+        commands: steps.commands,
+        names: vec![],
+        history_name,
+        lay: None,
+    })
+}
+
+/// Where a picture for `place_graphic` comes from; exactly one is named.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ImageSource {
+    /// The name of an attached image.
+    Attachment(String),
+    /// A plain file name in Documents/FashionCraft.
+    File(String),
+    /// A flat colour shape made for the job.
+    Swatch { rgb: [u8; 3], circle: bool },
+}
+
+/// A file name an agent gave for a file in Documents/FashionCraft: a plain name (no folders,
+/// no `..`) with one of `extensions`.
+pub fn staged_file_name(name: &str, extensions: &[&str]) -> Result<String, String> {
+    let name = crate::agent::plain_name(name)?;
+    if name.contains("..") {
+        return Err(format!("'{name}' is not a plain file name"));
+    }
+    if !has_extension(std::path::Path::new(&name), extensions) {
+        return Err(format!("'{name}' must be a {} file", extensions.join(", ")));
+    }
+    Ok(name)
+}
+
+/// Whether `path` ends in one of `extensions` (any case).
+pub fn has_extension(path: &std::path::Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| extensions.contains(&e.as_str()))
+}
+
+/// `swatch_rgb` and `shape`, when a flat colour was asked for.
+fn swatch_request(args: &Value) -> Result<Option<([u8; 3], bool)>, String> {
+    let Some(v) = given(args, "swatch_rgb") else {
+        if given(args, "shape").is_some() {
+            return Err("shape goes with swatch_rgb".into());
+        }
+        return Ok(None);
+    };
+    let channels = v
+        .as_array()
+        .filter(|a| a.len() == 3)
+        .and_then(|a| {
+            a.iter()
+                .map(|c| {
+                    c.as_f64()
+                        .filter(|f| f.fract() == 0. && (0. ..=255.).contains(f))
+                        .map(|f| f as u8)
+                })
+                .collect::<Option<Vec<u8>>>()
+        })
+        .ok_or("swatch_rgb is [r, g, b], each a whole number from 0 to 255")?;
+    let circle = match word(args, "shape")?.unwrap_or("rect") {
+        "rect" => false,
+        "circle" => true,
+        other => return Err(format!("shape '{other}': rect or circle")),
+    };
+    Ok(Some(([channels[0], channels[1], channels[2]], circle)))
+}
+
+/// The picture `place_graphic` was asked for: an attachment, a file or a swatch, one of them.
+pub fn image_source(args: &Value) -> Result<ImageSource, String> {
+    let attachment = word(args, "attachment")?;
+    let file = word(args, "file")?;
+    match (attachment, file, swatch_request(args)?) {
+        (Some(a), None, None) => Ok(ImageSource::Attachment(a.to_owned())),
+        (None, Some(f), None) => Ok(ImageSource::File(staged_file_name(f, &GRAPHIC_EXTENSIONS)?)),
+        (None, None, Some((rgb, circle))) => Ok(ImageSource::Swatch { rgb, circle }),
+        (None, None, None) => Err(
+            "Give the picture: an attachment (an attached image), a file \
+             (in Documents/FashionCraft) or swatch_rgb [r, g, b]"
+                .into(),
+        ),
+        _ => Err("Give only one of attachment, file and swatch_rgb".into()),
+    }
+}
+
+/// The file a swatch is staged in, in Documents/FashionCraft: the same colour and shape
+/// always give the same file.
+pub fn swatch_name(rgb: [u8; 3], circle: bool) -> String {
+    format!(
+        "swatch-{:02x}{:02x}{:02x}-{}.png",
+        rgb[0],
+        rgb[1],
+        rgb[2],
+        if circle { "circle" } else { "rect" }
+    )
+}
+
+/// A flat colour as a [`SWATCH_PX`] square PNG: all of it, or a circle with a soft edge on
+/// transparent ground.
+pub fn swatch_png(rgb: [u8; 3], circle: bool) -> Result<Vec<u8>, String> {
+    let mut image = image::RgbaImage::new(SWATCH_PX, SWATCH_PX);
+    let middle = f64::from(SWATCH_PX) / 2.;
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let alpha = if circle {
+            let d = (f64::from(x) + 0.5 - middle).hypot(f64::from(y) + 0.5 - middle);
+            ((middle - 1. - d + 0.5).clamp(0., 1.) * 255.).round() as u8
+        } else {
+            255
+        };
+        *pixel = image::Rgba([rgb[0], rgb[1], rgb[2], alpha]);
+    }
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .map_err(|e| format!("Could not make the swatch: {e}"))?;
+    Ok(out)
+}
+
+/// The file a pasted picture is staged in: its name and a hash of its pixels, so two pictures
+/// pasted under one name stay two files.
+pub fn staged_png_name(label: &str, png: &[u8]) -> String {
+    let stem = label.rsplit_once('.').map_or(label, |(s, _)| s);
+    let stem: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(40)
+        .collect();
+    // FNV-1a: a name, not a security measure.
+    let hash = png.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!(
+        "{}-{:08x}.png",
+        if stem.is_empty() { "image" } else { &stem },
+        hash as u32
+    )
+}
+
+/// A print, patch or badge on a piece: `width_cm` wide (12 by default), as tall as the picture
+/// (`size_px`) says unless `height_cm` is given, centred at `at_cm` or an `anchor`, turned
+/// `rotation_degrees`, on the `side` of the cloth, `opacity` 0 to 1. The picture itself is
+/// `asset_id` in the project; this checks and places it, and loads nothing.
+pub fn place_graphic(
+    template: &GarmentTemplate,
+    args: &Value,
+    asset_id: &str,
+    size_px: (u32, u32),
+) -> Result<Build, String> {
+    let panel = find_piece(template, text(args, "piece")?)?;
+    let (centre, place) = spot(panel, args)?;
+    if size_px.0 == 0 || size_px.1 == 0 {
+        return Err("The picture has no size".into());
+    }
+    let width = bounded(args, "width_cm", 12., 0.5, 200.)? / 100.;
+    let height = match given(args, "height_cm") {
+        Some(_) => bounded(args, "height_cm", 0., 0.5, 200.)? / 100.,
+        None => width * f64::from(size_px.1) / f64::from(size_px.0),
+    };
+    let rotation = bounded(args, "rotation_degrees", 0., -3600., 3600.)?;
+    let opacity = bounded(args, "opacity", 1., 0., 1.)?;
+    let side = match word(args, "side")?.unwrap_or("front") {
+        "front" => GraphicSide::Front,
+        "back" => GraphicSide::Back,
+        other => return Err(format!("side '{other}': front or back")),
+    };
+    let placement = GraphicPlacement {
+        id: unused_id("graphic", |id| template.graphics.iter().any(|g| g.id == id)),
+        panel_id: panel.id.clone(),
+        asset_id: asset_id.to_owned(),
+        center_m: centre,
+        size_m: DVec2::new(width, height),
+        rotation_degrees: rotation,
+        side,
+        opacity,
+    };
+    placement.validate_panel(template)?;
+    let points = outline(panel)?;
+    let outside = placement
+        .corners()
+        .map_or(0, |c| c.iter().filter(|p| !inside(points, **p)).count());
+    let overhang = if outside > 0 {
+        format!(
+            " {outside} of its 4 corners lie outside the piece: that part is cut off at the edge \
+             (a smaller width_cm or another place keeps it whole)."
+        )
+    } else {
+        String::new()
+    };
+    Ok(Build {
+        done: format!(
+            "Graphic {} on the {} of {}: {:.1} × {:.1} cm, centred {place}{}{}.{overhang} It is a \
+             flat print that follows the drape; move or remove it with edit SetGraphic and \
+             RemoveGraphic. Undoable",
+            placement.id,
+            match side {
+                GraphicSide::Front => "front",
+                GraphicSide::Back => "back",
+            },
+            panel.id,
+            width * 100.,
+            height * 100.,
+            if rotation == 0. {
+                String::new()
+            } else {
+                format!(", turned {rotation:.0}°")
+            },
+            if opacity < 1. {
+                format!(", {:.0}% opaque", opacity * 100.)
+            } else {
+                String::new()
+            },
+        ),
+        commands: vec![Command::SetGraphic { placement }],
+        names: vec![],
+        history_name: "Graphic",
+        lay: None,
+    })
+}
+
+/// Where the shape of an `attach_prop_3d` comes from; exactly one is named.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PropSource {
+    /// One of [`PROP_PRIMITIVES`], made here.
+    Primitive,
+    /// The name of an attached 3D file.
+    Attachment(String),
+    /// A plain 3D file name in Documents/FashionCraft.
+    File(String),
+}
+
+/// The shape `attach_prop_3d` was asked for: a primitive, an attachment or a file, one of them.
+pub fn prop_source(args: &Value) -> Result<PropSource, String> {
+    let attachment = word(args, "attachment")?;
+    let file = word(args, "file")?;
+    match (word(args, "primitive")?, attachment, file) {
+        (Some(_), None, None) => Ok(PropSource::Primitive),
+        (None, Some(a), None) => Ok(PropSource::Attachment(a.to_owned())),
+        (None, None, Some(f)) => Ok(PropSource::File(staged_file_name(f, &PROP_EXTENSIONS)?)),
+        (None, None, None) => Err(format!(
+            "Give the shape: a primitive ({}), an attachment (an attached 3D file) or a file (in \
+             Documents/FashionCraft)",
+            PROP_PRIMITIVES.join(", ")
+        )),
+        _ => Err("Give only one of primitive, attachment and file".into()),
+    }
+}
+
+/// A box casing `w` × `h` × `d` metres, its back at Z = 0 and centred across, with a screen
+/// sunk into the front face: a flat rim `bezel` wide, then a bevel down to the screen. Closed
+/// and consistently wound, normals out.
+fn casing(w: f64, h: f64, d: f64, bezel: f64) -> Result<Solid, String> {
+    let recess = 0.35 * d;
+    let slope = 0.5 * recess;
+    let (hw, hh) = (0.5 * w, 0.5 * h);
+    if hw - bezel - slope < 0.001 || hh - bezel - slope < 0.001 {
+        return Err("The bezel leaves no room for a screen: use a smaller bezel_cm".into());
+    }
+    // Four rings of four corners, counterclockwise seen from the front: back, outer rim of
+    // the front, inner rim of the front, screen.
+    let mut vertices = Vec::new();
+    for (hx, hy, z) in [
+        (hw, hh, 0.),
+        (hw, hh, d),
+        (hw - bezel, hh - bezel, d),
+        (hw - bezel - slope, hh - bezel - slope, d - recess),
+    ] {
+        for (sx, sy) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+            vertices.push([(sx * hx) as f32, (sy * hy) as f32, z as f32]);
+        }
+    }
+    let mut triangles = vec![[0, 2, 1], [0, 3, 2], [12, 13, 14], [12, 14, 15]];
+    let mut quad = |a: u32, b: u32, c: u32, d: u32| {
+        triangles.push([a, b, c]);
+        triangles.push([a, c, d]);
+    };
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        quad(i, j, 4 + j, 4 + i);
+        quad(4 + i, 4 + j, 8 + j, 8 + i);
+        quad(8 + i, 8 + j, 12 + j, 12 + i);
+    }
+    Ok((vertices, triangles))
+}
+
+/// The solid made by turning `profile` (radius, height) about the Z axis in `sides` steps. The
+/// profile runs from the back axis (radius 0) out along the back, over the outside and in
+/// along the front to the front axis, so the normals point out. Radius 0 is a single point.
+fn revolve(profile: &[(f64, f64)], sides: u32) -> Solid {
+    let mut vertices = Vec::new();
+    let mut first = Vec::new();
+    for &(r, z) in profile {
+        first.push(vertices.len() as u32);
+        if r <= 0. {
+            vertices.push([0., 0., z as f32]);
+        } else {
+            for i in 0..sides {
+                let a = std::f64::consts::TAU * f64::from(i) / f64::from(sides);
+                vertices.push([(r * a.cos()) as f32, (r * a.sin()) as f32, z as f32]);
+            }
+        }
+    }
+    let mut triangles = Vec::new();
+    for k in 0..profile.len() - 1 {
+        let (a, b) = (first[k], first[k + 1]);
+        for i in 0..sides {
+            let j = (i + 1) % sides;
+            match (profile[k].0 <= 0., profile[k + 1].0 <= 0.) {
+                (true, false) => triangles.push([a, b + j, b + i]),
+                (false, true) => triangles.push([a + i, a + j, b]),
+                (false, false) => {
+                    triangles.push([a + i, a + j, b + j]);
+                    triangles.push([a + i, b + j, b + i]);
+                }
+                (true, true) => {}
+            }
+        }
+    }
+    (vertices, triangles)
+}
+
+/// A built-in prop (see [`PROP_PRIMITIVES`]) sized by the arguments, in metres in the object's
+/// own frame (back at Z = 0, front toward +Z, centred across): its label, vertices and
+/// triangles.
+pub fn prop_primitive(args: &Value) -> Result<PropShape, String> {
+    let name = text(args, "primitive")?.to_ascii_lowercase();
+    match name.as_str() {
+        "box" | "screen_bezel" => {
+            let w = bounded(args, "width_cm", 10., 0.5, 100.)? / 100.;
+            let h = bounded(args, "height_cm", 7., 0.5, 100.)? / 100.;
+            let d = bounded(args, "depth_cm", 1.5, 0.2, 50.)? / 100.;
+            let bezel = bounded(args, "bezel_cm", 12. * w.min(h), 0.1, 20.)? / 100.;
+            let (vertices, triangles) = casing(w, h, d, bezel)?;
+            Ok(("Screen", vertices, triangles))
+        }
+        "speaker_cone" | "disc" => {
+            let r = bounded(args, "diameter_cm", 5., 0.5, 100.)? / 200.;
+            let d = bounded(args, "depth_cm", 1.5, 0.2, 50.)? / 100.;
+            // Housing, a flat rim, then the cone sinking to a flat dust cap.
+            let profile = [
+                (0., 0.),
+                (r, 0.),
+                (r, d),
+                (0.85 * r, d),
+                (0.3 * r, 0.4 * d),
+                (0., 0.4 * d),
+            ];
+            let (vertices, triangles) = revolve(&profile, 24);
+            Ok(("Speaker", vertices, triangles))
+        }
+        "stud" | "dome" => {
+            let r = bounded(args, "diameter_cm", 1.2, 0.5, 100.)? / 200.;
+            let d = bounded(args, "depth_cm", 0.5, 0.2, 50.)? / 100.;
+            let rings = 4;
+            let mut profile = vec![(0., 0.), (r, 0.)];
+            for k in 1..rings {
+                let a = std::f64::consts::FRAC_PI_2 * f64::from(k) / f64::from(rings);
+                profile.push((r * a.cos(), d * a.sin()));
+            }
+            profile.push((0., d));
+            let (vertices, triangles) = revolve(&profile, 16);
+            Ok(("Stud", vertices, triangles))
+        }
+        other => Err(format!(
+            "primitive '{other}': {}",
+            PROP_PRIMITIVES.join(", ")
+        )),
+    }
+}
+
+/// A rigid 3D object fixed on a piece (`TrimKind::Object`) at `at_cm` or an `anchor`, turned
+/// `turn_degrees` and sized by `scale`. Its shape is a built-in `primitive`, or `mesh` (a file
+/// the caller loaded, with the name to use when `name` is left out).
+pub fn attach_prop(
+    template: &GarmentTemplate,
+    args: &Value,
+    mesh: Option<(&str, &crate::avatar::SurfaceMesh)>,
+) -> Result<Build, String> {
+    let panel = find_piece(template, text(args, "piece")?)?;
+    let (centre, place) = spot(panel, args)?;
+    let turn = bounded(args, "turn_degrees", 0., -3600., 3600.)?;
+    let scale = bounded(args, "scale", 1., 0.01, 100.)?;
+    let label = word(args, "name")?;
+    let mut kind = match (word(args, "primitive")?, mesh) {
+        (Some(_), Some(_)) => return Err("Give a primitive or a 3D file, not both".into()),
+        (None, None) => {
+            return Err(format!(
+                "Give the shape: a primitive ({}) or a 3D file",
+                PROP_PRIMITIVES.join(", ")
+            ));
+        }
+        (Some(_), None) => {
+            let (default_name, vertices, triangles) = prop_primitive(args)?;
+            TrimKind::Object {
+                name: label.unwrap_or(default_name).chars().take(120).collect(),
+                center_m: centre,
+                turn_degrees: 0.,
+                scale: 1.,
+                vertices,
+                triangles,
+            }
+        }
+        (None, Some((default_name, mesh))) => {
+            trims::object_from_mesh(label.unwrap_or(default_name), mesh, centre)?
+        }
+    };
+    let TrimKind::Object {
+        name,
+        turn_degrees,
+        scale: kind_scale,
+        vertices,
+        ..
+    } = &mut kind
+    else {
+        return Err("The prop could not be made".into());
+    };
+    (*turn_degrees, *kind_scale) = (turn, scale);
+    let (lo, hi) = vertices.iter().fold(
+        (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
+        |(lo, hi), v| {
+            let v = glam::Vec3::from_array(*v).as_dvec3();
+            (lo.min(v), hi.max(v))
+        },
+    );
+    let size = (hi - lo) * scale;
+    let (name, shown_size) = (name.clone(), size);
+    let trim = Trim {
+        id: unused_id("trim", |id| template.trims.iter().any(|t| t.id == id)),
+        panel_id: panel.id.clone(),
+        kind,
+    };
+    trim.validate().map_err(|e| {
+        format!(
+            "The prop would be {:.1} × {:.1} × {:.1} cm ({e}; props are at most {:.0} cm across): \
+             lower scale",
+            shown_size.x * 100.,
+            shown_size.y * 100.,
+            shown_size.z * 100.,
+            trims::MAX_OBJECT_SIZE_M * 100.
+        )
+    })?;
+    Ok(Build {
+        done: format!(
+            "Prop '{name}' ({}) fixed on {} {place}: {:.1} × {:.1} × {:.1} cm (width, length, \
+             height off the cloth){}. A rigid object that follows the cloth's drape; undoable",
+            trim.id,
+            panel.id,
+            size.x * 100.,
+            size.y * 100.,
+            size.z * 100.,
+            if turn == 0. {
+                String::new()
+            } else {
+                format!(", turned {turn:.0}°")
+            },
+        ),
+        commands: vec![Command::SetTrim { trim }],
+        names: vec![],
+        history_name: "Prop",
+        lay: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1852,6 +2704,748 @@ mod tests {
                 );
             }
         }
+    }
+
+    // ---- trims, graphics and props ----
+
+    fn trims_of(t: &GarmentTemplate) -> Vec<&Trim> {
+        t.trims.iter().collect()
+    }
+
+    /// Mean distance of a path's points from the straight line through `a` and `b`.
+    fn mean_distance_from_line(path: &[DVec2], a: DVec2, b: DVec2) -> f64 {
+        let d = (b - a).normalize();
+        path.iter()
+            .map(|p| ((*p - a).x * d.y - (*p - a).y * d.x).abs())
+            .sum::<f64>()
+            / path.len() as f64
+    }
+
+    fn edge_ends(t: &GarmentTemplate, name: &str) -> (DVec2, DVec2) {
+        segment(&t.panels[0], name).map(|(_, a, b)| (a, b)).unwrap()
+    }
+
+    fn front_points(t: &GarmentTemplate) -> Vec<DVec2> {
+        t.panels[0].polygon.as_ref().unwrap().points.clone()
+    }
+
+    fn trim_path(trim: &Trim) -> &[DVec2] {
+        match &trim.kind {
+            TrimKind::Zipper { path_m, .. }
+            | TrimKind::Piping { path_m, .. }
+            | TrimKind::Topstitch { path_m, .. }
+            | TrimKind::Fray { path_m, .. } => path_m,
+            other => panic!("not a path trim: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn three_sport_stripes_lie_parallel_inside_a_shoulder_in_one_undo_step() {
+        let t = shirt();
+        let front = t.panels[0].id.clone();
+        let build = add_trim(
+            &t,
+            &json!({"piece": front, "kind": "piping", "segment": "shoulder-right",
+                    "count": 3, "spacing_cm": 1.5}),
+        )
+        .unwrap();
+        assert_eq!(build.commands.len(), 3, "one command per stripe");
+        assert_eq!(build.history_name, "Piping");
+        let after = applied(&t, build);
+        let new: Vec<&Trim> = after.trims[t.trims.len()..].iter().collect();
+        assert_eq!(new.len(), 3);
+        let ids: Vec<&str> = new.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["trim_1", "trim_2", "trim_3"]);
+        let (a, b) = edge_ends(&t, "shoulder-right");
+        let depth: Vec<f64> = new
+            .iter()
+            .map(|trim| {
+                let TrimKind::Piping { diameter_m, .. } = trim.kind else {
+                    panic!("piping expected");
+                };
+                assert_eq!(diameter_m, 0.004, "piping is 0.4 cm by default");
+                assert_eq!(trim.panel_id, front);
+                trim.validate().unwrap();
+                mean_distance_from_line(trim_path(trim), a, b)
+            })
+            .collect();
+        // 0.4 cm inside the edge, then 1.5 cm further for each next stripe.
+        for (k, d) in depth.iter().enumerate() {
+            let want = 0.004 + 0.015 * k as f64;
+            assert!(
+                (d - want).abs() < 0.0015,
+                "stripe {k}: {d} m, wanted {want}"
+            );
+        }
+        // Every run lies on the cloth, and the new trims draw on the compiled cloth.
+        let outline = &front_points(&t);
+        assert!(
+            new.iter()
+                .all(|trim| trim_path(trim).iter().all(|p| inside(outline, *p)))
+        );
+        assert!(after.compile().is_ok());
+    }
+
+    #[test]
+    fn a_zipper_topstitch_and_fray_get_the_sizes_the_tool_promises() {
+        let t = shirt();
+        let front = t.panels[0].id.clone();
+        let one = |args: Value| {
+            let after = applied(&t, add_trim(&t, &args).unwrap());
+            after.trims.last().cloned().unwrap()
+        };
+        let zip = one(json!({"piece": front, "kind": "zipper", "segment": "hem"}));
+        let TrimKind::Zipper {
+            width_m,
+            ref path_m,
+        } = zip.kind
+        else {
+            panic!("zipper expected");
+        };
+        assert_eq!(width_m, 0.012);
+        let (a, b) = edge_ends(&t, "hem");
+        // The tape's edge lies on the cut edge: its middle is half the width inside.
+        assert!((mean_distance_from_line(path_m, a, b) - 0.006).abs() < 0.0015);
+        let wide = one(json!({"piece": front, "kind": "zipper", "segment": "hem",
+                              "width_cm": 2.4, "offset_cm": 2}));
+        let TrimKind::Zipper {
+            width_m,
+            ref path_m,
+        } = wide.kind
+        else {
+            panic!("zipper expected");
+        };
+        assert_eq!(width_m, 0.024);
+        assert!((mean_distance_from_line(path_m, a, b) - 0.02).abs() < 0.0015);
+
+        let stitch = one(json!({"piece": front, "kind": "topstitch", "segment": "hem"}));
+        assert!(matches!(
+            stitch.kind,
+            TrimKind::Topstitch { rows: 1, spacing_m, .. } if spacing_m == 0.003
+        ));
+        let rows = one(
+            json!({"piece": front, "kind": "topstitch", "segment": "hem",
+                              "rows": 3, "row_spacing_cm": 0.5}),
+        );
+        let TrimKind::Topstitch {
+            rows, ref path_m, ..
+        } = rows.kind
+        else {
+            panic!("topstitch expected");
+        };
+        assert_eq!(rows, 3);
+        // The outer rows stay on the cloth: 0.5 cm either side of the middle row.
+        assert!(mean_distance_from_line(path_m, a, b) >= 0.007 - 0.0015);
+
+        let fray = one(json!({"piece": front, "kind": "fray", "segment": "hem"}));
+        assert!(matches!(
+            fray.kind,
+            TrimKind::Fray { length_m, density_per_m, .. } if length_m == 0.012 && density_per_m == 400.
+        ));
+        let frayed = one(json!({"piece": front, "kind": "fray", "segment": "hem",
+                                "length_cm": 3, "density_per_m": 800}));
+        assert!(matches!(
+            frayed.kind,
+            TrimKind::Fray { length_m, density_per_m, .. } if length_m == 0.03 && density_per_m == 800.
+        ));
+    }
+
+    #[test]
+    fn a_trim_follows_an_explicit_path_and_refuses_what_does_not_fit() {
+        let t = shirt();
+        let front = &t.panels[0];
+        let (lo, hi) = bounding_box(&front.polygon.as_ref().unwrap().points);
+        let mid = (lo + hi) * 50.;
+        let path: Vec<Value> = [(-5., 0.), (5., 0.), (5., 8.)]
+            .iter()
+            .map(|(dx, dy)| json!([mid.x + dx, mid.y + dy]))
+            .collect();
+        let build = add_trim(
+            &t,
+            &json!({"piece": front.id, "kind": "topstitch", "path_cm": path}),
+        )
+        .unwrap();
+        let after = applied(&t, build);
+        assert_eq!(trim_path(after.trims.last().unwrap()).len(), 3);
+        let err = |args: Value| add_trim(&t, &args).err().unwrap_or_default();
+        let p = front.id.as_str();
+        assert!(
+            err(json!({"piece": p, "kind": "zipper", "path_cm": [[-500, 0], [0, 0]]}))
+                .contains("outside")
+        );
+        assert!(
+            err(json!({"piece": p, "kind": "zipper", "segment": "hem", "path_cm": path}))
+                .contains("not both")
+        );
+        assert!(err(json!({"piece": p, "kind": "zipper"})).contains("Say where"));
+        assert!(err(json!({"piece": p, "kind": "zip", "segment": "hem"})).contains("kind 'zip'"));
+        assert!(
+            err(json!({"piece": p, "kind": "zipper", "segment": "nope"})).contains("segments are")
+        );
+        assert!(
+            err(json!({"piece": p, "kind": "zipper", "path_cm": path, "count": 2}))
+                .contains("goes with a segment")
+        );
+        assert!(
+            err(json!({"piece": p, "kind": "zipper", "segment": "hem", "width_cm": 99}))
+                .contains("width_cm")
+        );
+        assert!(
+            err(json!({"piece": p, "kind": "piping", "segment": "hem", "count": 0}))
+                .contains("count")
+        );
+        assert!(
+            err(json!({"piece": p, "kind": "fray", "segment": "hem", "density_per_m": 5}))
+                .contains("density_per_m")
+        );
+        assert!(
+            err(json!({"piece": "nothing", "kind": "zipper", "segment": "hem"}))
+                .contains("No piece")
+        );
+        // A run that cannot fit inside the piece is refused, not drawn on the air.
+        let fit = add_trim(
+            &t,
+            &json!({"piece": p, "kind": "piping", "segment": "sleeve-under-right", "offset_cm": 30}),
+        );
+        assert!(fit.err().unwrap().contains("no room"));
+    }
+
+    #[test]
+    fn new_trims_never_reuse_an_id() {
+        let mut t = shirt();
+        let front = t.panels[0].id.clone();
+        t = applied(
+            &t,
+            buttons(&t, &json!({"piece": front, "at_cm": [10, 10], "count": 2})).unwrap(),
+        );
+        let ids: Vec<String> = trims_of(&t).iter().map(|x| x.id.clone()).collect();
+        assert_eq!(ids, ["trim_1", "trim_2"]);
+        let more = applied(
+            &t,
+            add_trim(
+                &t,
+                &json!({"piece": front, "kind": "piping", "segment": "hem", "count": 2}),
+            )
+            .unwrap(),
+        );
+        let ids: Vec<&str> = more.trims.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(ids, ["trim_1", "trim_2", "trim_3", "trim_4"]);
+    }
+
+    #[test]
+    fn anchors_name_places_on_the_piece() {
+        let t = shirt();
+        let points = &t.panels[0].polygon.as_ref().unwrap().points;
+        let at = |name: &str| anchor_point(points, name).unwrap();
+        for (name, _, _) in ANCHORS {
+            assert!(inside(points, at(name)), "{name} is on the cloth");
+        }
+        let (lo, hi) = bounding_box(points);
+        let centre = at("centre");
+        assert!((centre - (lo + hi) / 2.).length() < 1e-9);
+        assert_eq!(at("center"), centre, "either spelling");
+        assert!(at("upper_centre").y < centre.y && at("lower_centre").y > centre.y);
+        assert!(at("upper_left").x < centre.x && at("upper_right").x > centre.x);
+        assert!(at("upper_left").y < centre.y && at("lower_right").y > centre.y);
+        assert!(anchor_point(points, "under_the_arm").is_err());
+        // A piece that is not a rectangle never gets a place off the cloth: an L shape's
+        // lower right corner is empty.
+        let l = [
+            DVec2::new(0., 0.),
+            DVec2::new(0.1, 0.),
+            DVec2::new(0.1, 0.1),
+            DVec2::new(0.4, 0.1),
+            DVec2::new(0.4, 0.4),
+            DVec2::new(0., 0.4),
+        ];
+        for (name, _, _) in ANCHORS {
+            let p = anchor_point(&l, name).unwrap();
+            assert!(inside(&l, p), "{name} {p}");
+        }
+    }
+
+    #[test]
+    fn a_graphic_is_centred_sized_and_kept_in_the_pictures_proportions() {
+        let t = shirt();
+        let front = t.panels[0].clone();
+        let (lo, hi) = bounding_box(&front.polygon.as_ref().unwrap().points);
+        // A 2:1 picture, 12 cm wide by default, in the middle of the piece.
+        let build = place_graphic(&t, &json!({"piece": front.id}), "image_7", (400, 200)).unwrap();
+        assert_eq!(build.commands.len(), 1);
+        let Command::SetGraphic { placement } = &build.commands[0] else {
+            panic!("a graphic placement expected");
+        };
+        assert_eq!(placement.id, "graphic_1");
+        assert_eq!(placement.asset_id, "image_7");
+        assert_eq!(placement.panel_id, front.id);
+        assert!((placement.center_m - (lo + hi) / 2.).length() < 1e-9);
+        assert!((placement.size_m - DVec2::new(0.12, 0.06)).length() < 1e-12);
+        assert_eq!(
+            (
+                placement.rotation_degrees,
+                placement.side,
+                placement.opacity
+            ),
+            (0., GraphicSide::Front, 1.)
+        );
+        placement.validate_panel(&t).unwrap();
+        let after = applied(&t, build);
+        assert_eq!(after.graphics.len(), 1);
+        // Options, and the next id is a new one.
+        let build = place_graphic(
+            &after,
+            &json!({"piece": front.id, "anchor": "upper_left", "width_cm": 8, "rotation_degrees": 30,
+                    "side": "back", "opacity": 0.5}),
+            "image_7",
+            (100, 100),
+        )
+        .unwrap();
+        let Command::SetGraphic { placement } = &build.commands[0] else {
+            panic!("a graphic placement expected");
+        };
+        assert_eq!(placement.id, "graphic_2");
+        assert_eq!(
+            placement.center_m,
+            anchor_point(&front.polygon.as_ref().unwrap().points, "upper_left").unwrap()
+        );
+        assert!((placement.size_m - DVec2::new(0.08, 0.08)).length() < 1e-12);
+        assert_eq!(
+            (
+                placement.rotation_degrees,
+                placement.side,
+                placement.opacity
+            ),
+            (30., GraphicSide::Back, 0.5)
+        );
+        // An explicit height stretches the picture.
+        let build = place_graphic(
+            &t,
+            &json!({"piece": front.id, "at_cm": [(lo.x + hi.x) * 50., (lo.y + hi.y) * 50.],
+                    "width_cm": 20, "height_cm": 3}),
+            "image_1",
+            (100, 100),
+        )
+        .unwrap();
+        let Command::SetGraphic { placement } = &build.commands[0] else {
+            panic!("a graphic placement expected");
+        };
+        assert!((placement.size_m - DVec2::new(0.2, 0.03)).length() < 1e-12);
+    }
+
+    #[test]
+    fn a_graphic_is_refused_off_the_piece_and_says_when_it_overhangs() {
+        let t = shirt();
+        let p = t.panels[0].id.as_str();
+        let place = |args: Value| place_graphic(&t, &args, "image_1", (100, 100));
+        let err = |args: Value| place(args).err().unwrap_or_default();
+        assert!(err(json!({"piece": p, "at_cm": [-300, -300]})).contains("outside"));
+        assert!(
+            err(json!({"piece": p, "at_cm": [10, 10], "anchor": "centre"})).contains("not both")
+        );
+        assert!(err(json!({"piece": p, "opacity": 1.5})).contains("opacity"));
+        assert!(err(json!({"piece": p, "side": "inside"})).contains("front or back"));
+        assert!(err(json!({"piece": p, "width_cm": 0})).contains("width_cm"));
+        assert!(err(json!({"piece": p, "rotation_degrees": "tilt"})).contains("rotation_degrees"));
+        assert!(err(json!({"piece": p, "anchor": "nowhere"})).contains("anchor"));
+        assert!(place_graphic(&t, &json!({"piece": p}), "image_1", (0, 10)).is_err());
+        assert!(place_graphic(&t, &json!({"piece": p}), "bad id", (10, 10)).is_err());
+        let small = place(json!({"piece": p, "width_cm": 5})).unwrap();
+        assert!(!small.done.contains("corners"), "{}", small.done);
+        let big = place(json!({"piece": p, "width_cm": 150})).unwrap();
+        assert!(big.done.contains("corners lie outside"), "{}", big.done);
+    }
+
+    #[test]
+    fn a_picture_comes_from_one_place_and_only_plain_names_in_the_documents_folder() {
+        use ImageSource::*;
+        let source = |args: Value| image_source(&args);
+        assert_eq!(
+            source(json!({"attachment": "logo.png"})).unwrap(),
+            Attachment("logo.png".into())
+        );
+        assert_eq!(
+            source(json!({"file": "Badge.PNG"})).unwrap(),
+            File("Badge.PNG".into())
+        );
+        assert_eq!(
+            source(json!({"swatch_rgb": [255, 0, 16], "shape": "circle"})).unwrap(),
+            Swatch {
+                rgb: [255, 0, 16],
+                circle: true
+            }
+        );
+        assert_eq!(
+            source(json!({"swatch_rgb": [1.0, 2, 3]})).unwrap(),
+            Swatch {
+                rgb: [1, 2, 3],
+                circle: false
+            }
+        );
+        for bad in [
+            "../secret.png",
+            "..\\secret.png",
+            "a/b.png",
+            "a\\b.png",
+            "..png",
+            "a..b.png",
+            ".hidden.png",
+            "C:logo.png",
+            "/etc/logo.png",
+            "",
+            "logo.gif",
+            "logo",
+        ] {
+            assert!(
+                source(json!({ "file": bad })).is_err(),
+                "'{bad}' must be refused"
+            );
+        }
+        assert!(source(json!({})).is_err());
+        assert!(source(json!({"file": "a.png", "attachment": "b.png"})).is_err());
+        assert!(source(json!({"file": "a.png", "swatch_rgb": [0, 0, 0]})).is_err());
+        assert!(source(json!({"swatch_rgb": [0, 0, 256]})).is_err());
+        assert!(source(json!({"swatch_rgb": [0, 0]})).is_err());
+        assert!(source(json!({"swatch_rgb": [0, 0, 1.5]})).is_err());
+        assert!(source(json!({"swatch_rgb": [0, 0, 0], "shape": "star"})).is_err());
+        assert!(source(json!({"file": "a.png", "shape": "circle"})).is_err());
+    }
+
+    #[test]
+    fn a_swatch_is_a_clean_png_and_staged_names_follow_the_pixels() {
+        let decode = |png: &[u8]| image::load_from_memory(png).unwrap().to_rgba8();
+        let rect = decode(&swatch_png([200, 30, 60], false).unwrap());
+        assert_eq!(rect.dimensions(), (SWATCH_PX, SWATCH_PX));
+        assert!(rect.pixels().all(|p| p.0 == [200, 30, 60, 255]));
+        let circle = decode(&swatch_png([200, 30, 60], true).unwrap());
+        let n = SWATCH_PX - 1;
+        assert_eq!(circle.get_pixel(0, 0)[3], 0, "the corner is clear");
+        assert_eq!(circle.get_pixel(n, n)[3], 0);
+        assert_eq!(
+            circle.get_pixel(SWATCH_PX / 2, SWATCH_PX / 2).0,
+            [200, 30, 60, 255]
+        );
+        assert!(circle.pixels().all(|p| p.0[..3] == [200, 30, 60]));
+        assert_eq!(swatch_name([200, 30, 60], true), "swatch-c81e3c-circle.png");
+        assert_eq!(swatch_name([0, 0, 0], false), "swatch-000000-rect.png");
+        let a = staged_png_name("my logo (2).png", b"one");
+        assert_eq!(a, staged_png_name("my logo (2).png", b"one"));
+        assert_ne!(
+            a,
+            staged_png_name("my logo (2).png", b"two"),
+            "same name, other pixels"
+        );
+        assert!(a.starts_with("my-logo--2--") && a.ends_with(".png"), "{a}");
+        assert!(staged_file_name(&a, &GRAPHIC_EXTENSIONS).is_ok(), "{a}");
+        assert!(staged_png_name("", b"x").starts_with("image-"));
+        assert!(staged_png_name(&"é".repeat(300), b"x").len() < 60);
+    }
+
+    /// Every edge of the surface is used once each way (closed, consistently wound), with
+    /// positive volume (normals out), and no triangle is flat.
+    fn assert_solid(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) {
+        use std::collections::HashMap;
+        let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut volume = 0.;
+        for t in triangles {
+            for k in 0..3 {
+                *edges.entry((t[k], t[(k + 1) % 3])).or_default() += 1;
+            }
+            let [a, b, c] = t.map(|i| glam::Vec3::from_array(vertices[i as usize]).as_dvec3());
+            assert!((b - a).cross(c - a).length() > 1e-12, "flat triangle {t:?}");
+            volume += a.dot(b.cross(c)) / 6.;
+        }
+        for ((a, b), n) in &edges {
+            assert_eq!(*n, 1, "edge {a}->{b} used {n} times the same way");
+            assert!(
+                edges.contains_key(&(*b, *a)),
+                "edge {a}->{b} has no partner: not closed"
+            );
+        }
+        assert!(volume > 0., "normals point in (volume {volume})");
+    }
+
+    fn extent_cm(vertices: &[[f32; 3]]) -> [f64; 3] {
+        let mut out = [0.; 3];
+        for (axis, e) in out.iter_mut().enumerate() {
+            let values = vertices.iter().map(|v| f64::from(v[axis]));
+            let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| {
+                (l.min(v), h.max(v))
+            });
+            *e = (hi - lo) * 100.;
+        }
+        out
+    }
+
+    #[test]
+    fn the_built_in_props_are_closed_solids_resting_on_the_cloth() {
+        for (primitive, args, size_cm) in [
+            ("box", json!({}), [10., 7., 1.5]),
+            (
+                "screen_bezel",
+                json!({"width_cm": 20, "height_cm": 15, "depth_cm": 6, "bezel_cm": 2}),
+                [20., 15., 6.],
+            ),
+            ("speaker_cone", json!({}), [5., 5., 1.5]),
+            (
+                "disc",
+                json!({"diameter_cm": 12, "depth_cm": 2}),
+                [12., 12., 2.],
+            ),
+            ("stud", json!({}), [1.2, 1.2, 0.5]),
+            (
+                "dome",
+                json!({"diameter_cm": 3, "depth_cm": 1}),
+                [3., 3., 1.],
+            ),
+        ] {
+            let mut args = args;
+            args["primitive"] = json!(primitive);
+            let (name, vertices, triangles) = prop_primitive(&args).unwrap();
+            assert!(!name.is_empty());
+            assert!(triangles.len() <= trims::MAX_OBJECT_TRIANGLES);
+            assert_solid(&vertices, &triangles);
+            // Back at Z = 0, nothing below it, the size asked for.
+            let lowest = vertices.iter().map(|v| v[2]).fold(f32::INFINITY, f32::min);
+            assert_eq!(lowest, 0., "{primitive}: the back lies on the cloth");
+            let got = extent_cm(&vertices);
+            for k in 0..3 {
+                // Each of the three round props has the same width and length.
+                assert!(
+                    (got[k] - size_cm[k]).abs() < 0.05 * size_cm[k].max(1.),
+                    "{primitive} axis {k}: {got:?} vs {size_cm:?}"
+                );
+            }
+            // Centred across.
+            let middle: f64 =
+                vertices.iter().map(|v| f64::from(v[0])).sum::<f64>() / vertices.len() as f64;
+            assert!(
+                middle.abs() < 1e-3,
+                "{primitive} is off-centre by {middle} m"
+            );
+        }
+    }
+
+    #[test]
+    fn a_screen_casing_has_a_recessed_screen_below_its_rim() {
+        let (_, vertices, _) = prop_primitive(
+            &json!({"primitive": "screen_bezel", "width_cm": 10, "height_cm": 8, "depth_cm": 2}),
+        )
+        .unwrap();
+        let mut heights: Vec<f32> = vertices.iter().map(|v| v[2]).collect();
+        heights.sort_by(f32::total_cmp);
+        heights.dedup_by(|a, b| (*a - *b).abs() < 1e-7);
+        // Back, screen (sunk 35% of the depth), rim and outer front.
+        assert_eq!(heights.len(), 3, "{heights:?}");
+        assert!((f64::from(heights[1]) - 0.02 * 0.65).abs() < 1e-6);
+        assert!((f64::from(heights[2]) - 0.02).abs() < 1e-6);
+        // The screen is smaller than the casing by the bezel and the bevel.
+        let screen_x = vertices
+            .iter()
+            .filter(|v| (f64::from(v[2]) - 0.013).abs() < 1e-6)
+            .map(|v| v[0].abs())
+            .fold(0., f32::max);
+        assert!(f64::from(screen_x) < 0.05 - 0.009);
+        assert!(
+            prop_primitive(
+                &json!({"primitive": "box", "width_cm": 4, "height_cm": 4, "bezel_cm": 2})
+            )
+            .err()
+            .unwrap()
+            .contains("bezel")
+        );
+    }
+
+    #[test]
+    fn a_prop_is_fixed_where_asked_with_its_turn_scale_and_label() {
+        let t = shirt();
+        let front = &t.panels[0];
+        let points = &front.polygon.as_ref().unwrap().points;
+        let build = attach_prop(
+            &t,
+            &json!({"piece": front.id, "primitive": "screen_bezel", "anchor": "upper_right",
+                    "turn_degrees": 15, "scale": 1.5, "name": "CRT screen"}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(build.commands.len(), 1);
+        let Command::SetTrim { trim } = &build.commands[0] else {
+            panic!("a trim expected");
+        };
+        assert_eq!(
+            (trim.id.as_str(), trim.panel_id.as_str()),
+            ("trim_1", front.id.as_str())
+        );
+        let TrimKind::Object {
+            name,
+            center_m,
+            turn_degrees,
+            scale,
+            ..
+        } = &trim.kind
+        else {
+            panic!("an object expected");
+        };
+        assert_eq!(name, "CRT screen");
+        assert_eq!(*center_m, anchor_point(points, "upper_right").unwrap());
+        assert_eq!((*turn_degrees, *scale), (15., 1.5));
+        trim.validate().unwrap();
+        assert!(
+            build.done.contains("CRT screen") && build.done.contains("turned 15"),
+            "{}",
+            build.done
+        );
+        let after = applied(&t, build);
+        assert!(after.compile().is_ok());
+        // Default labels, an explicit place, and the next id.
+        let (lo, hi) = bounding_box(points);
+        let build = attach_prop(
+            &after,
+            &json!({"piece": front.id, "primitive": "speaker_cone",
+                    "at_cm": [(lo.x + hi.x) * 50., (lo.y + hi.y) * 50.]}),
+            None,
+        )
+        .unwrap();
+        let Command::SetTrim { trim } = &build.commands[0] else {
+            panic!("a trim expected");
+        };
+        assert_eq!(trim.id, "trim_2");
+        assert!(
+            matches!(&trim.kind, TrimKind::Object { name, scale, .. } if name == "Speaker" && *scale == 1.)
+        );
+    }
+
+    #[test]
+    fn a_prop_from_a_3d_file_goes_through_the_trim_importer() {
+        let t = shirt();
+        let front = &t.panels[0];
+        // A 4 × 2 × 1 cube-ish slab in centimetres whose thin axis is Y.
+        let corners: Vec<DVec3> = (0..8)
+            .map(|i| {
+                DVec3::new(
+                    (i & 1) as f64 * 4.,
+                    ((i >> 1) & 1) as f64 * 1.,
+                    ((i >> 2) & 1) as f64 * 2.,
+                )
+            })
+            .collect();
+        let quads = [
+            [0, 1, 3, 2],
+            [4, 6, 7, 5],
+            [0, 4, 5, 1],
+            [2, 3, 7, 6],
+            [0, 2, 6, 4],
+            [1, 5, 7, 3],
+        ];
+        let mesh = crate::avatar::SurfaceMesh {
+            vertices: corners,
+            triangles: quads
+                .iter()
+                .flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]])
+                .collect(),
+        };
+        let build = attach_prop(
+            &t,
+            &json!({"piece": front.id, "anchor": "centre", "scale": 2}),
+            Some(("buckle", &mesh)),
+        )
+        .unwrap();
+        let Command::SetTrim { trim } = &build.commands[0] else {
+            panic!("a trim expected");
+        };
+        let TrimKind::Object {
+            name,
+            vertices,
+            scale,
+            ..
+        } = &trim.kind
+        else {
+            panic!("an object expected");
+        };
+        assert_eq!((name.as_str(), *scale), ("buckle", 2.));
+        // Centimetres became metres and the thinnest axis points out of the cloth.
+        let size = extent_cm(vertices);
+        assert!((size[2] - 1.).abs() < 1e-3, "{size:?}");
+        assert!((size[0].max(size[1]) - 4.).abs() < 1e-3, "{size:?}");
+        let lowest = vertices.iter().map(|v| v[2]).fold(f32::INFINITY, f32::min);
+        assert_eq!(lowest, 0.);
+        // A name given wins over the file's.
+        let named = attach_prop(
+            &t,
+            &json!({"piece": front.id, "name": "Sleeve speaker"}),
+            Some(("buckle", &mesh)),
+        )
+        .unwrap();
+        assert!(named.done.contains("Sleeve speaker"));
+    }
+
+    #[test]
+    fn a_prop_names_one_shape_and_stays_on_the_piece_and_within_two_metres() {
+        let t = shirt();
+        let p = t.panels[0].id.as_str();
+        let attach = |args: Value| attach_prop(&t, &args, None).err().unwrap_or_default();
+        assert!(attach(json!({"piece": p})).contains("Give the shape"));
+        assert!(attach(json!({"piece": p, "primitive": "cube"})).contains("primitive 'cube'"));
+        assert!(
+            attach(json!({"piece": p, "primitive": "box", "at_cm": [-400, 0]})).contains("outside")
+        );
+        assert!(
+            attach(json!({"piece": p, "primitive": "box", "at_cm": [1, 1], "anchor": "centre"}))
+                .contains("not both")
+        );
+        assert!(attach(json!({"piece": p, "primitive": "box", "scale": 500})).contains("scale"));
+        assert!(attach(json!({"piece": p, "primitive": "box", "width_cm": 100, "height_cm": 100, "scale": 5}))
+            .contains("at most 200 cm"));
+        assert!(
+            attach(json!({"piece": p, "primitive": "box", "turn_degrees": "left"}))
+                .contains("turn_degrees")
+        );
+        assert!(attach(json!({"piece": p, "primitive": "stud", "name": 5})).contains("name"));
+        let mesh = crate::avatar::SurfaceMesh {
+            vertices: vec![DVec3::ZERO, DVec3::X, DVec3::Y],
+            triangles: vec![[0, 1, 2]],
+        };
+        assert!(
+            attach_prop(
+                &t,
+                &json!({"piece": p, "primitive": "box"}),
+                Some(("x", &mesh))
+            )
+            .err()
+            .unwrap()
+            .contains("not both")
+        );
+    }
+
+    #[test]
+    fn a_prop_names_its_source_once_and_never_a_path() {
+        use PropSource::*;
+        let source = |args: Value| prop_source(&args);
+        assert_eq!(source(json!({"primitive": "stud"})).unwrap(), Primitive);
+        assert_eq!(
+            source(json!({"attachment": "speaker.glb"})).unwrap(),
+            Attachment("speaker.glb".into())
+        );
+        assert_eq!(
+            source(json!({"file": "Speaker.OBJ"})).unwrap(),
+            File("Speaker.OBJ".into())
+        );
+        for bad in [
+            "../x.obj", "a/x.obj", "a\\x.obj", "x..obj", "x.exe", "x", ".x.obj", "~/x.obj",
+        ] {
+            assert!(
+                source(json!({ "file": bad })).is_err(),
+                "'{bad}' must be refused"
+            );
+        }
+        for ext in PROP_EXTENSIONS {
+            assert!(
+                source(json!({"file": format!("part.{ext}")})).is_ok(),
+                "{ext}"
+            );
+        }
+        assert!(source(json!({})).is_err());
+        assert!(source(json!({"primitive": "box", "file": "a.obj"})).is_err());
+        assert!(source(json!({"file": "a.obj", "attachment": "b.obj"})).is_err());
     }
 
     #[test]

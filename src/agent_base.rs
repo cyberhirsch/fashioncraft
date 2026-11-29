@@ -156,6 +156,103 @@ pub fn tools() -> Vec<Tool> {
             true,
         ),
         tool(
+            "add_trim",
+            "Lay a zipper, piping (cord), topstitching or a frayed edge on a piece, in one undo \
+             step: along a segment, set slightly inside its edge (offset_cm moves it; count \
+             and spacing_cm lay parallel runs, such as three sport stripes of piping along a \
+             shoulder or sleeve edge), or along path_cm ([[x, y], …] inside the piece, \
+             piece_detail's cm). Sizes in cm: width_cm (zipper tape, default 1.2), diameter_cm \
+             (piping, 0.4), rows and row_spacing_cm (topstitch, 1 and 0.3), length_cm and \
+             density_per_m (fray, 1.2 and 400). Trims are drawn on the cloth's front face: \
+             they change the look, not the drape.",
+            object(
+                json!({
+                    "piece": piece,
+                    "kind": {"type": "string", "enum": ["zipper", "piping", "topstitch", "fray"]},
+                    "segment": segment,
+                    "path_cm": {"type": "array", "items": xy("[x, y] on the piece"), "minItems": 2, "maxItems": 64,
+                        "description": "An explicit path inside the piece instead of a segment."},
+                    "offset_cm": {"type": "number", "minimum": 0.2, "maximum": 50,
+                        "description": "How far inside the segment's edge the first run lies; the default fits the kind."},
+                    "count": {"type": "integer", "minimum": 1, "maximum": 8,
+                        "description": "Parallel runs along the segment, each spacing_cm further in (default 1)."},
+                    "spacing_cm": {"type": "number", "minimum": 0.2, "maximum": 50,
+                        "description": "Distance between parallel runs (default 1)."},
+                    "width_cm": {"type": "number", "minimum": 0.3, "maximum": 5},
+                    "diameter_cm": {"type": "number", "minimum": 0.1, "maximum": 3},
+                    "rows": {"type": "integer", "minimum": 1, "maximum": 8},
+                    "row_spacing_cm": {"type": "number", "minimum": 0.05, "maximum": 2},
+                    "length_cm": {"type": "number", "minimum": 0.2, "maximum": 5},
+                    "density_per_m": {"type": "number", "minimum": 20, "maximum": 2000}
+                }),
+                &["piece", "kind"],
+            ),
+            true,
+        ),
+        tool(
+            "place_graphic",
+            "Place a flat 2D print, patch or badge on a piece, in one undo step: at_cm [x, y] \
+             on the piece or an anchor (centre, upper_left, upper_centre, upper_right, \
+             lower_left, lower_centre, lower_right: as the piece is drawn on the board), \
+             width_cm (default 12; the height keeps the picture's proportions unless height_cm \
+             is given), rotation_degrees, side (front or back of the cloth), opacity 0 to 1. \
+             The picture is exactly one of: attachment (the name of an attached image), file \
+             (a .png or .jpg in Documents/FashionCraft: a plain file name), or swatch_rgb \
+             [r, g, b] 0 to 255 for a flat colour rect or circle (shape), made for you. The \
+             print follows the drape and is cut off at the piece's edge.",
+            object(
+                json!({
+                    "piece": piece,
+                    "at_cm": xy("[x, y] of the graphic's centre on the piece"),
+                    "anchor": {"type": "string", "enum": ["centre", "upper_left", "upper_centre", "upper_right", "lower_left", "lower_centre", "lower_right"]},
+                    "width_cm": {"type": "number", "minimum": 0.5, "maximum": 200},
+                    "height_cm": {"type": "number", "minimum": 0.5, "maximum": 200},
+                    "rotation_degrees": {"type": "number"},
+                    "side": {"type": "string", "enum": ["front", "back"]},
+                    "opacity": {"type": "number", "minimum": 0, "maximum": 1},
+                    "attachment": {"type": "string", "description": "The name of an attached image."},
+                    "file": {"type": "string", "description": "A .png or .jpg file name in Documents/FashionCraft (no folders)."},
+                    "swatch_rgb": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 3},
+                    "shape": {"type": "string", "enum": ["rect", "circle"], "description": "With swatch_rgb (default rect)."}
+                }),
+                &["piece"],
+            ),
+            true,
+        ),
+        tool(
+            "attach_prop_3d",
+            "Fix a rigid 3D object on a piece (a speaker, badge, screen, buckle or stud) so it \
+             follows the cloth as it drapes, in one undo step. Place it at_cm [x, y] on the \
+             piece or by anchor (centre, upper_left, upper_centre, upper_right, lower_left, \
+             lower_centre, lower_right), with turn_degrees about the cloth's normal, scale and \
+             a name. The shape is exactly one of: primitive box or screen_bezel (width_cm, \
+             height_cm, depth_cm, bezel_cm: a casing with a recessed screen), speaker_cone or \
+             disc (diameter_cm, depth_cm: a round housing with a recessed cone), stud or dome \
+             (diameter_cm, depth_cm: a low button); or a 3D file: attachment (the name of an \
+             attached .obj, .glb, .gltf, .stl, .ply, .fbx or .usd) or file (such a file's name \
+             in Documents/FashionCraft). Props are at most 2 m across.",
+            object(
+                json!({
+                    "piece": piece,
+                    "at_cm": xy("[x, y] of the object's centre on the piece"),
+                    "anchor": {"type": "string", "enum": ["centre", "upper_left", "upper_centre", "upper_right", "lower_left", "lower_centre", "lower_right"]},
+                    "turn_degrees": {"type": "number"},
+                    "scale": {"type": "number", "minimum": 0.01, "maximum": 100},
+                    "name": {"type": "string", "description": "A label such as \"CRT screen\" or \"Sleeve speaker\"."},
+                    "primitive": {"type": "string", "enum": ["box", "screen_bezel", "speaker_cone", "disc", "stud", "dome"]},
+                    "width_cm": {"type": "number", "minimum": 0.5, "maximum": 100},
+                    "height_cm": {"type": "number", "minimum": 0.5, "maximum": 100},
+                    "depth_cm": {"type": "number", "minimum": 0.2, "maximum": 50},
+                    "diameter_cm": {"type": "number", "minimum": 0.5, "maximum": 100},
+                    "bezel_cm": {"type": "number", "minimum": 0.1, "maximum": 20},
+                    "attachment": {"type": "string", "description": "The name of an attached 3D file."},
+                    "file": {"type": "string", "description": "A 3D file name in Documents/FashionCraft (no folders)."}
+                }),
+                &["piece"],
+            ),
+            true,
+        ),
+        tool(
             "add_detail",
             "Make a garment detail exactly from a few numbers, cut, sewn and laid on the drape \
              in one undo step (add them before simulating: a piece with a new stitching line \
@@ -717,7 +814,7 @@ pub fn gateway_tools() -> Vec<Tool> {
              their full descriptions and input schemas. Run one with use_tool. They include: \
              move_points, set_segment_length, add_point, add_dart, add_pleats, seam_edit, \
              place_piece, transform_piece, bend_segment, style_line, add_internal_line, \
-             add_buttons, pin, grab, trace_on_body, set_fabric_parameters, measure_fabric, \
+             add_buttons, add_trim, place_graphic, attach_prop_3d, pin, grab, trace_on_body, set_fabric_parameters, measure_fabric, \
              set_avatar, set_pose, pose_joints, avatar_maker, grading, size_chart, \
              points_of_measure, measure, simulation_settings, render_settings, render, \
              command_list, select, edit_ops, save_project, export_garment.",
@@ -1009,6 +1106,132 @@ mod tests {
             if word.contains('_') && word != "use_tool" {
                 assert!(all.contains(&word), "{word}");
             }
+        }
+    }
+
+    #[test]
+    fn trims_graphics_and_props_are_tools_an_agent_reaches_through_more_tools() {
+        let all = crate::agent::tools();
+        let by_name = |n: &str| all.iter().find(|t| t.name == n).unwrap();
+        let (trim, graphic, prop) = (
+            by_name("add_trim"),
+            by_name("place_graphic"),
+            by_name("attach_prop_3d"),
+        );
+        for t in [trim, graphic, prop] {
+            assert!(t.changes_document, "{} is one undo step", t.name);
+            assert!(
+                !CORE.contains(&t.name),
+                "{} waits behind more_tools",
+                t.name
+            );
+            assert_eq!(t.input_schema["required"][0], "piece", "{}", t.name);
+            assert!(
+                gateway_tools()[0].description.contains(t.name),
+                "{}",
+                t.name
+            );
+            let listed = more_tools(&[]);
+            assert!(
+                listed["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|l| l["name"] == t.name),
+                "{}",
+                t.name
+            );
+        }
+        // The schemas offer exactly what the engines accept.
+        let names = |v: &Value| -> Vec<String> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            names(&trim.input_schema["properties"]["kind"]["enum"]),
+            crate::agent_build::TRIM_KINDS
+        );
+        let anchors: Vec<&str> = crate::agent_build::ANCHORS.iter().map(|a| a.0).collect();
+        for t in [graphic, prop] {
+            assert_eq!(
+                names(&t.input_schema["properties"]["anchor"]["enum"]),
+                anchors
+            );
+        }
+        assert_eq!(
+            names(&prop.input_schema["properties"]["primitive"]["enum"]),
+            crate::agent_build::PROP_PRIMITIVES
+        );
+        // Every property the engines read is in the schema, and the other way round.
+        for (tool, keys) in [
+            (
+                trim,
+                &[
+                    "piece",
+                    "kind",
+                    "segment",
+                    "path_cm",
+                    "offset_cm",
+                    "count",
+                    "spacing_cm",
+                    "width_cm",
+                    "diameter_cm",
+                    "rows",
+                    "row_spacing_cm",
+                    "length_cm",
+                    "density_per_m",
+                ][..],
+            ),
+            (
+                graphic,
+                &[
+                    "piece",
+                    "at_cm",
+                    "anchor",
+                    "width_cm",
+                    "height_cm",
+                    "rotation_degrees",
+                    "side",
+                    "opacity",
+                    "attachment",
+                    "file",
+                    "swatch_rgb",
+                    "shape",
+                ][..],
+            ),
+            (
+                prop,
+                &[
+                    "piece",
+                    "at_cm",
+                    "anchor",
+                    "turn_degrees",
+                    "scale",
+                    "name",
+                    "primitive",
+                    "width_cm",
+                    "height_cm",
+                    "depth_cm",
+                    "diameter_cm",
+                    "bezel_cm",
+                    "attachment",
+                    "file",
+                ][..],
+            ),
+        ] {
+            let mut offered: Vec<&str> = tool.input_schema["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            let mut wanted = keys.to_vec();
+            offered.sort_unstable();
+            wanted.sort_unstable();
+            assert_eq!(offered, wanted, "{}", tool.name);
         }
     }
 

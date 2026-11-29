@@ -2689,6 +2689,10 @@ pub fn agent_instead(id: CommandId) -> Option<&'static str> {
         PinBox | PinLasso => "pin",
         TracePen3d => "trace_on_body",
         AddButton | AddButtonhole => "add_buttons",
+        // command_run still adds the default zipper; add_trim sizes and places it.
+        AddZipper => "add_trim",
+        ToolGraphic | AddGraphic | GraphicOn3dGarment => "place_graphic",
+        OpenTrim => "attach_prop_3d",
         ToolMeasure | MeasureBodyTape | MeasureBodyHeight | MeasureBodyGirth
         | MeasureGarmentLine | MeasureGarmentGirth => "measure",
         ToolInspect | ToggleObjectBrowser => "scene_summary or piece_detail",
@@ -2727,15 +2731,12 @@ pub fn agent_reason(id: CommandId) -> Option<&'static str> {
         UvEditor => {
             "UV islands are arranged by hand in the UV editor; materials.pack_uv and materials.automatic_uv_layout run"
         }
-        ToolGraphic | AddGraphic | GraphicOn3dGarment => {
-            "a graphic is an image file the person picks in a file dialog"
-        }
         NewProject | OpenProject | RecoverSnapshot => {
             "replacing the open project asks the person about unsaved work; draft_garment \
              starts a new garment"
         }
         ImportAvatar | ImportDxf | ImportDxfAama | ImportSvg | ImportBvh | ImportPointCache
-        | LoadPoseFile | OpenTrim | AddGarment | RunPythonScript => {
+        | LoadPoseFile | AddGarment | RunPythonScript => {
             "it reads a file the person picks in a file dialog; agents read no files from disk"
         }
         ExportSession | ExportPointCache | ExportObjSequence | ExportDxfAama
