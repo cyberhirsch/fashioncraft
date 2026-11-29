@@ -9,17 +9,18 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         "workflow",
         "The order that works: look, draft, edit, sew, simulate, check, fix",
         "1. scene_summary (and piece_detail before editing a piece).\n\
-         2. A garment from a photo or a description: garment_spec builds, sews and simulates \
-         it in one call. Otherwise start from draft_garment when the garment is one of its \
-         bases, or create_piece, place_piece and sew.\n\
-         3. Change shapes with the exact tools (set_segment_length, bend_segment, add_dart, \
-         add_pleats, add_detail…) rather than moving raw points; use edit for anything else.\n\
-         4. simulate (it runs until the cloth rests and its answer carries the check). Fix \
-         what the check reports (open seams, strain, cloth inside the body) and simulate \
-         again until it says ok.\n\
-         5. At the end, one picture to verify the result (camera with a view and screenshot \
-         true); not after every step: the numbers say most of it.\n\
-         Every change is on Edit › Undo; tell the person what you changed.",
+         2. For a new garment from a photo, sketch or description, describe the visible or \
+         requested features and start drafting with garment_spec. Use its schema for bodysuits, \
+         leotards and declarative style_cuts where supported. It builds, sews and simulates in \
+         one call. Otherwise use draft_garment for a named base, or create_piece, place_piece \
+         and sew.\n\
+         3. Use one screenshot to inspect the spec result. Make at most one spec rebuild or \
+         two or three small seam or length adjustments. Use tools such as set_segment_length \
+         and bend_segment for precise adjustments. Leave unsupported custom cuts and details \
+         for the person to finish on the 2D board.\n\
+         4. After adjustments, simulate. Its answer carries the check for open seams, strain \
+         and other fit problems. Report what changed and what still needs work. Every change \
+         is on Edit › Undo.",
     ),
     (
         "grain",
@@ -137,8 +138,9 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         "fit_checks",
         "Reading check_garment: gaps, strain, pressure, cloth inside the body, settling",
         "Open seam: a gap over 6 mm after simulating. Strain: how far the cloth is stretched \
-         beyond its rest length; woven cloth over ~8 % is pulled hard (too tight, or a seam \
-         pulling); knits tolerate more. Pressure: what the garment presses on the body; \
+         beyond its rest length. Each piece has a limit based on its fabric, typically 8 % \
+         for wovens, 16 % for the jersey preset and 25 % for the stretch preset. Pressure: \
+         what the garment presses on the body; \
          everyday clothes stay under ~1 kPa, compression wear 2–4 kPa; over 2 kPa feels \
          tight. Inside the body: cloth deeper than 3 mm inside the avatar, usually from a bad \
          start position. Settling: the drape still moves; simulate longer. Each problem says \
@@ -161,40 +163,16 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
     ),
     (
         "dress_recipes",
-        "A dress from a photo: adapt the drafted base (halter, high-low hem, ruffle)",
-        "A dress garment_spec describes (necklines, straps, sleeves, ruching, crossed fronts, \
-         gathered, high-low, tiered or ruffled skirts, slits) is one garment_spec call. For \
-         anything else, start from draft_garment dress (a sleeveless A-line front and back: points 0-3 the \
-         neckline, 4 and 9 the shoulder ends, 5 and 8 the underarms, 6 and 7 the hem's ends; \
-         segments neck-left, neck-bottom, neck-right, shoulder-right/left, armhole-right/left, \
-         side-right/left, hem). Simulate and show it early, then adapt it; never delete the \
-         front or back to draw them again by coordinates.\n\
-         Halter or cut-in shoulders: narrow the shoulders toward the neck on both pieces at \
-         once (move_points pieces [front, back], points [4], dx_cm -5; then points [9], dx_cm \
-         5), and scoop the armholes (bend_segment front armhole-right and armhole-left, \
-         bulge_cm -2). At most 5 cm a side: narrower straps hang the dress from two \
-         points, peak and open; scoop the armholes more instead. A lower back: move_points \
-         back points [1, 2] dy_cm 8.\n\
-         Sweetheart neckline (front): widen the neck first if wanted (move_points pieces \
-         [front, back] points [0] dx_cm -3, then points [3] dx_cm 3), lower its centre \
-         (move_points front [1, 2] dy_cm 8), add_point on front neck-bottom (the new point is \
-         2) and move it down for the V (move_points front [2] dy_cm 3), then round the two \
-         sides up (bend_segment front neck-left and neck-right, bulge_cm 1-2: more makes \
-         points), then look at a picture.\n\
-         High-low hem: add_point on front hem and on back hem (the middle; the new point is \
-         7 and the halves are hem and hem_2), then move_points front [7] dy_cm -20 (shorter \
-         in front) and back [7] dy_cm 8 (longer behind), and round the front with bend_segment \
-         hem and hem_2, bulge_cm -3. The side seams keep their length.\n\
-         Length: set_segment_length on side-right and side-left of both pieces, or \
-         move_points pieces [front, back] points [6, 7] dy_cm.\n\
-         Ruffle or flounce: add_detail kind ruffle, segments the hem's segments of front and \
-         back (any order), height_cm 12-25, fullness 1.5-2: it is gathered onto the hem and \
-         hangs below it, no place_piece. A second tier hangs from the first: segments \
-         [{piece: the first ruffle, segment: edge_3}]. Ruffles come last: settle the body's \
-         fit, neckline, straps and length first, simulated and checked, then add them (on a \
-         draped dress, command_run simulation.reset first). They follow the dress when it \
-         changes or is reset, laid again from its hem; never delete and add them again.\n\
-         Then simulate 15 s, check_garment and one picture to compare with the photo.",
+        "A garment from a photo or sketch",
+        "Describe the silhouette, neckline, seams, length, fit and fabric you can see. Use \
+         garment_spec as the first drafting tool. Choose the kind from its schema, including \
+         bodysuits or leotards when offered. Use the spec's neckline, straps, skirt and slit \
+         options for shapes like a sweetheart neckline, halter or high-low hem. Describe \
+         custom cuts with style_cuts where the schema supports it. Inspect the simulated \
+         result with one screenshot from the reference angle. Make at most one spec rebuild \
+         or two or three small seam or length adjustments, and simulate after the adjustments. \
+         Leave unsupported topology for manual editing on the 2D board and say which cuts or \
+         details remain. docs/garment-spec.md.",
     ),
     (
         "grading",
@@ -286,7 +264,7 @@ mod tests {
                             "dx_cm",
                             "dy_cm",
                             "bulge_cm",
-                            "hem_2",
+                            "style_cuts",
                             "until_settled",
                         ]
                         .contains(&word);

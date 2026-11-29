@@ -34,6 +34,12 @@ pub const PICTURE_NOTE: &str = "(Note from FashionCraft: another picture so soon
      numbers. Take one only to verify the finished result, compare with the person's picture, \
      place a problem the numbers cannot, or when the person asks; one view per check.)";
 
+/// Successful point edits between reminders in a turn with an image or a garment spec.
+pub const PHOTO_SCULPT_ROUNDS: usize = 6;
+pub const PHOTO_SCULPT_NOTE: &str = "(Note from FashionCraft: stop sculpting the pattern topology \
+     point by point. Call simulate now, then take one screenshot. Report what you verified and \
+     which custom cuts or details the person can finish on the 2D board.)";
+
 /// A safety stop against a runaway loop: this many rounds of tools in one turn. A turn has no
 /// other limit; [`Settings::pause_every`] pauses it for a review when the person wants that.
 pub const SAFETY_ROUNDS: usize = 400;
@@ -89,15 +95,15 @@ you already know the scene: do not call it again.
 2. Plan the steps; for a job of several steps show them with plan, and call it again as they \
 finish. Ask only when something essential is missing; otherwise choose sensibly and say what \
 you chose.
-3. A garment from a photo or a description: describe it, FashionCraft builds it. Call \
-garment_spec once with everything you can read off it (a dress, top or skirt: silhouette, \
-length, neckline, straps or sleeves, bodice, skirt, slit, fabric, colour); it drafts, sews, \
-simulates and checks in that one call. Then look (screenshot) and make two or three corrections \
-at most, simulating after them. What garment_spec cannot describe: draft the closest base with \
-draft_garment and adapt it, details last, ruffles after everything else; \
-guide('dress_recipes') has a halter, a high-low hem and a ruffle. \
-Never delete a drafted front or back to draw it again by coordinates: create_piece is for small \
-extra pieces. When a detail fights you after two tries, leave it out and say so.
+3. For a garment from a photo, sketch or description, describe the visible or requested \
+silhouette, length, neckline, straps or sleeves, seams, fit, fabric and colour. Call \
+garment_spec as the first drafting tool, using its schema for the kind (including bodysuits \
+and leotards) and declarative style_cuts where supported. It drafts, sews, simulates and checks \
+in one call. Inspect the result with one screenshot, then make at most one spec rebuild or \
+two or three small seam or length adjustments. Simulate after the adjustments. Leave custom \
+cuts or details the tool cannot build for the person to finish on the 2D board, and say which \
+ones remain. Do not construct unsupported topology by repeatedly splitting or dragging raw \
+2D points.
 Act with the most specific tool: draft_garment for a new base, then create_piece, move_points, \
 set_segment_length, add_point, add_dart, add_pleats, piece_edit, sew, seam_edit, place_piece, \
 set_fabric, set_fabric_parameters, set_color, set_avatar, set_pose, grading. command_list shows \
@@ -111,10 +117,11 @@ and gives their inputs, and use_tool runs one. guide(topic) gives pattern-making
 each thing.
 4. Simulate after changing the pattern, fabric, avatar or placement: simulate runs until the \
 cloth comes to rest (30 s at most; give no seconds) and its answer carries check_garment's \
-check: open seams, strained cloth, tight spots, cloth inside the body and a drape still moving, \
-each with where it is. Call check_garment itself only for every number (details) or a picture \
-(view). Fix what the check reports and simulate again until it says ok or you can explain what \
-is left. If simulate or check_garment says the simulation is \
+check: open seams, cloth strained beyond its fabric's limit, tight spots, cloth inside the body \
+and a drape still moving, each with where it is. Call check_garment itself only for every \
+number (details) or a picture (view). Fix what the check reports and simulate again. For photo \
+or spec work, keep to step 3's adjustment limit. Report any remaining issues. If simulate or \
+check_garment says the simulation is \
 paused because cloth starts inside other cloth or the body, deal with that first: undo the \
 change that caused it, move that piece clear or reset the arrangement, then simulate again. \
 Another garment the person asks for (a shirt to go with \
@@ -141,8 +148,11 @@ message says so: tell the person plainly. A pattern or 3D model comes with Fashi
 summary (pieces and sizes) and a picture of its pieces; open_attachment opens it in the \
 importer for the person to confirm.
 - To make a garment from a photo or sketch: describe what you see (silhouette, pieces, seams, \
-closures, length, fit, fabric), draft the nearest base with draft_garment, adjust it, simulate, \
-take one screenshot from the picture's angle, compare it with the picture and adjust again. Say what you could not match.
+closures, length, fit, fabric) and call garment_spec as the first drafting tool. Use bodysuit \
+or leotard options and declarative style_cuts when its schema supports them. Inspect with one \
+screenshot from the reference angle, then make at most one spec rebuild or two or three small \
+seam or length adjustments and simulate after the adjustments. Leave unsupported topology for \
+manual editing on the 2D board and say what remains.
 
 Limits and honesty
 - Every mouse tool and form window has a tool equivalent (command_list says which). You cannot \
@@ -405,10 +415,9 @@ pub const PLAN_NOTE: &str = "(Note from FashionCraft: the plan the person sees s
 
 /// What the model is told when it has worked a while without simulating.
 pub const LONG_JOB_NOTE: &str = "(Note from FashionCraft: {n} steps without simulating. Put what \
-     there is on the body now: simulate, check_garment and show the person; go on from what you \
-     see. Adapt the drafted base (move_points, add_point, bend_segment, set_segment_length, \
-     add_detail) rather than deleting it to draw pieces by coordinates, and when a detail fights \
-     you, leave it out and say so.)";
+     there is on the body now. Call simulate, read its check, then show the person the result. \
+     For photo or spec work, stay within the adjustment limit and say what needs manual work \
+     on the 2D board.)";
 
 /// How many times a request that failed for a moment is sent again, and how long to wait
 /// before each.
@@ -736,6 +745,9 @@ impl Conversation {
             return Err(missing);
         }
         self.push_user(text, attachments);
+        let has_image_attachment = attachments
+            .iter()
+            .any(|a| a.kind == crate::attachments::Kind::Image);
         let own_words = text.split(NOTE_START).next().unwrap_or(text);
         let light =
             own_words.trim().chars().count() <= LIGHT_REQUEST_CHARS && attachments.is_empty();
@@ -754,6 +766,8 @@ impl Conversation {
         // How long the job is: rounds since the last simulation, the model's time, and when
         // the person was last told.
         let mut unsimulated = 0usize;
+        let mut garment_spec_called = false;
+        let mut point_edits = 0usize;
         // The plan the person sees: its steps, how many are done, and the round it was shown.
         let mut plan: Option<(usize, usize, usize)> = None;
         let mut model_seconds = 0f64;
@@ -826,6 +840,8 @@ impl Conversation {
                 return Ok(());
             }
             let mut results = Vec::new();
+            let mut simulated = false;
+            let mut remind_about_sculpting = false;
             for call in calls {
                 let result = if stop() {
                     ToolResult::error("Stopped by the person before it ran")
@@ -852,6 +868,20 @@ impl Conversation {
                                     arguments: arguments.clone(),
                                 });
                                 let mut result = run_tool(&name, &arguments);
+                                garment_spec_called |= name == "garment_spec";
+                                if !result.is_error {
+                                    simulated |= matches!(
+                                        name.as_str(),
+                                        "simulate" | "check_garment" | "garment_spec"
+                                    );
+                                    if (has_image_attachment || garment_spec_called)
+                                        && is_point_edit(&name, &arguments)
+                                    {
+                                        point_edits += 1;
+                                        remind_about_sculpting |=
+                                            point_edits.is_multiple_of(PHOTO_SCULPT_ROUNDS);
+                                    }
+                                }
                                 let pictures = images(&result);
                                 events(Event::ToolFinished {
                                     name,
@@ -896,14 +926,6 @@ impl Conversation {
             }
             // A job that goes on without putting anything on the body is told so, every
             // UNSIMULATED_ROUNDS rounds, in its last result.
-            let simulated = results.iter().any(|(call, result)| {
-                !result.is_error && matches!(call.name.as_str(), "simulate" | "check_garment")
-                    || call.name == "use_tool"
-                        && call
-                            .arguments
-                            .as_ref()
-                            .is_ok_and(|a| a["name"] == "simulate")
-            });
             unsimulated = if simulated { 0 } else { unsimulated + 1 };
             // A plan card that stands still while the work goes on: a reminder to tick it.
             for (call, result) in &results {
@@ -934,6 +956,11 @@ impl Conversation {
             {
                 last.content.push(Content::Text {
                     text: LONG_JOB_NOTE.replace("{n}", &unsimulated.to_string()),
+                });
+            }
+            if remind_about_sculpting && let Some((_, last)) = results.last_mut() {
+                last.content.push(Content::Text {
+                    text: PHOTO_SCULPT_NOTE.into(),
                 });
             }
             match self.provider {
@@ -1194,6 +1221,24 @@ impl Conversation {
                 .push(json!({"role": "user", "content": content}));
         }
     }
+}
+
+fn is_point_edit(name: &str, arguments: &Value) -> bool {
+    matches!(name, "move_points" | "add_point")
+        || name == "edit"
+            && matches!(
+                arguments["op"].as_str(),
+                Some(
+                    "Anchor"
+                        | "MoveAnchor"
+                        | "MoveAnchors"
+                        | "MovePoints"
+                        | "MovePointGroups"
+                        | "Nudge"
+                        | "SplitBoundary"
+                        | "RemovePoint"
+                )
+            )
 }
 
 /// The pictures a result carries, base64.
@@ -1740,6 +1785,145 @@ mod tests {
                 }))
             })
             .collect()
+    }
+
+    fn tool_round(round: usize, calls: &[(&str, Value)]) -> Value {
+        let content: Vec<_> = calls
+            .iter()
+            .enumerate()
+            .map(|(i, (name, input))| {
+                json!({"type": "tool_use", "id": format!("r{round}-{i}"), "name": name, "input": input})
+            })
+            .collect();
+        json!({"content": content, "stop_reason": "tool_use"})
+    }
+
+    #[test]
+    fn successful_garment_spec_resets_rounds_since_simulating() {
+        for wrapped in [false, true] {
+            for success in [false, true] {
+                let before_spec = LONG_JOB_ROUNDS - 1;
+                let mut answers = calls(before_spec, "scene_summary");
+                let spec = if wrapped {
+                    ("use_tool", json!({"name": "garment_spec", "arguments": {}}))
+                } else {
+                    ("garment_spec", json!({}))
+                };
+                answers.push(Ok(tool_round(before_spec, &[spec])));
+                answers.push(Ok(json!({"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"})));
+                let provider = Provider::Anthropic;
+                let mut events = Vec::new();
+                Conversation::new(provider)
+                    .turn(
+                        &settings(provider),
+                        "Make a dress",
+                        &mut Canned::new(answers),
+                        &mut |name, _| {
+                            if name == "garment_spec" && !success {
+                                ToolResult::error("Could not build the garment")
+                            } else {
+                                ToolResult::text("Done")
+                            }
+                        },
+                        &mut |event| events.push(event),
+                        &|| false,
+                    )
+                    .unwrap();
+                let unsimulated = events.iter().find_map(|event| match event {
+                    Event::LongJob { unsimulated, .. } => Some(*unsimulated),
+                    _ => None,
+                });
+                assert_eq!(unsimulated, Some(if success { 0 } else { LONG_JOB_ROUNDS }));
+            }
+        }
+    }
+
+    #[test]
+    fn sculpting_reminder_counts_successful_point_edits_in_photo_or_spec_turns() {
+        let image = crate::attachments::from_rgba("sketch.png", 1, 1, vec![255; 4]).unwrap();
+        let provider = Provider::Anthropic;
+        for (attachments, use_spec, cross_threshold) in [
+            (std::slice::from_ref(&image), false, true),
+            (&[][..], true, true),
+            (&[][..], false, true),
+            (&[][..], false, false),
+        ] {
+            let mut script = vec![vec![("move_points", json!({}))]];
+            if use_spec {
+                script.push(vec![("use_tool", json!({"name": "garment_spec"}))]);
+            }
+            script.extend([
+                vec![("move_points", json!({"fail": true}))],
+                vec![("edit", json!({"op": "SeamAllowance"}))],
+                vec![("add_point", json!({}))],
+                vec![("use_tool", json!({"name": "move_points"}))],
+                vec![("use_tool", json!({"name": "add_point"}))],
+                vec![("edit", json!({"op": "Anchor"}))],
+            ]);
+            if use_spec {
+                // The move before garment_spec did not count.
+                script.push(vec![("edit", json!({"op": "SplitBoundary"}))]);
+            }
+            let sixth = script.len();
+            if cross_threshold {
+                script.push(vec![
+                    (
+                        "use_tool",
+                        json!({"name": "edit", "arguments": {"op": "RemovePoint"}}),
+                    ),
+                    ("move_points", json!({})),
+                    ("scene_summary", json!({})),
+                ]);
+            }
+            script.push(vec![("scene_summary", json!({}))]);
+            let mut answers: Vec<_> = script
+                .iter()
+                .enumerate()
+                .map(|(round, calls)| Ok(tool_round(round, calls)))
+                .collect();
+            answers.push(Ok(
+                json!({"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"}),
+            ));
+            let mut conversation = Conversation::new(provider);
+            conversation
+                .turn_with(
+                    &settings(provider),
+                    "Adjust the garment",
+                    attachments,
+                    &mut Canned::new(answers),
+                    &mut |_, arguments| {
+                        if arguments["fail"] == true {
+                            ToolResult::error("Point edit was rejected")
+                        } else {
+                            ToolResult::text("Done")
+                        }
+                    },
+                    &mut |_| {},
+                    &|| false,
+                )
+                .unwrap();
+            let noted: Vec<_> = conversation
+                .messages()
+                .iter()
+                .filter(|m| m["role"] == "user")
+                .filter_map(|m| m["content"].as_array())
+                .flatten()
+                .filter(|b| b["type"] == "tool_result")
+                .filter(|b| {
+                    b["content"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|c| c["text"] == PHOTO_SCULPT_NOTE)
+                })
+                .map(|b| b["tool_use_id"].as_str().unwrap())
+                .collect();
+            if use_spec || !attachments.is_empty() {
+                assert_eq!(noted, [format!("r{sixth}-2")]);
+            } else {
+                assert!(noted.is_empty(), "{noted:?}");
+            }
+        }
     }
 
     #[test]

@@ -6,13 +6,28 @@
 //! window.
 use crate::agent_ops::{self, Live, cm};
 use crate::avatar::MeshCollider;
+use crate::garment::template::Fabric;
 use crate::garment::{CompiledGarment, GarmentTemplate};
 use glam::{DVec2, DVec3};
 use serde_json::{Value, json};
 
-/// Stretch beyond which cloth counts as strained, as a fraction of its rest length: woven
-/// cloth hardly gives 3 %, so 8 % means a seam or the body is pulling it hard.
+/// Default strain threshold as a fraction of rest length, used for wovens and legacy fabrics.
 pub const STRAIN_LIMIT: f64 = 0.08;
+
+/// Diagnostic strain threshold from the fabric's extension under 5 N on a 5 cm strip.
+pub fn strain_limit_for_fabric(fabric: &Fabric) -> f64 {
+    if fabric.id == "woven-reference" {
+        return STRAIN_LIMIT;
+    }
+    let p = &fabric.properties;
+    let ext_warp = crate::fabrics::extension_percent(p.warp, p);
+    let ext_weft = crate::fabrics::extension_percent(p.weft, p);
+    if ext_warp.min(ext_weft) < 12.0 {
+        return STRAIN_LIMIT;
+    }
+    ((0.45 * ext_warp.max(ext_weft)).round() / 100.0).clamp(STRAIN_LIMIT, 0.25)
+}
+
 /// Pressure on the body beyond which a garment feels tight, Pa (compression wear sits at 2–4
 /// kPa; everyday clothes under 1 kPa).
 pub const PRESSURE_LIMIT_PA: f64 = 2000.;
@@ -212,17 +227,19 @@ fn where_text(place: &Value) -> String {
     format!("{piece} {area}{near}{height}")
 }
 
-/// The worst triangle of each piece by `value`, where it passes `limit`.
+/// The worst triangle of each piece by `value`, where it passes the piece's `limit`.
+/// Each spot carries its threshold in the same reporting units as its worst value.
 fn hot_spots(
     input: &Input,
     values: &[f64],
-    limit: f64,
+    limit: impl Fn(&str) -> f64,
     floor: f64,
-    unit: impl Fn(f64) -> Value,
-) -> Vec<Value> {
+    unit: impl Fn(f64) -> f64,
+) -> Vec<(Value, f64)> {
     let garment = input.live.garment;
     let mut spots = Vec::new();
     for range in &garment.panels {
+        let limit = limit(&range.id);
         let triangles = range.triangles.clone();
         let (mut worst, mut over_area, mut area) = (None::<(usize, f64)>, 0., 0.);
         for t in triangles {
@@ -243,15 +260,18 @@ fn hot_spots(
         {
             let tri = &garment.mesh.triangles[t];
             let at = place(input, tri.vertices[0], floor);
-            spots.push(json!({
-                "piece": range.id,
-                "worst": unit(value),
-                "share_of_piece_over_limit_percent": (over_area / area.max(1e-12) * 1000.).round() / 10.,
-                "where": at,
-            }));
+            spots.push((
+                json!({
+                    "piece": range.id,
+                    "worst": unit(value),
+                    "share_of_piece_over_limit_percent": (over_area / area.max(1e-12) * 1000.).round() / 10.,
+                    "where": at,
+                }),
+                unit(limit),
+            ));
         }
     }
-    spots.sort_by(|a, b| {
+    spots.sort_by(|(a, _), (b, _)| {
         b["worst"]
             .as_f64()
             .unwrap_or(0.)
@@ -579,12 +599,14 @@ pub fn check(input: &Input) -> Value {
                 .fold(0., f64::max)
         })
         .collect();
-    let strained = if input.live.simulated {
-        hot_spots(input, &strain, STRAIN_LIMIT, floor, |v| {
-            json!((v * 1000.).round() / 10.)
-        })
-    } else {
-        Vec::new()
+    let strain_limit = |id: &str| {
+        input
+            .template
+            .panels
+            .iter()
+            .find(|p| p.id == id)
+            .and_then(|p| input.template.fabrics.iter().find(|f| f.id == p.fabric))
+            .map_or(STRAIN_LIMIT, strain_limit_for_fabric)
     };
     // A single strained triangle at a seam's corner is how a seam pulls on cloth; a strained
     // area, or a very strained spot, is a fit problem.
@@ -596,41 +618,56 @@ pub fn check(input: &Input) -> Value {
             || s["worst"].as_f64().unwrap_or(0.) >= 2. * limit
     };
     let mut small_spots = Vec::new();
-    for s in &strained {
-        if !significant(s, STRAIN_LIMIT * 100.) {
+    let strain_spots = if input.live.simulated {
+        hot_spots(input, &strain, strain_limit, floor, |v| {
+            (v * 1000.).round() / 10.
+        })
+    } else {
+        Vec::new()
+    };
+    let mut strained = Vec::new();
+    for (mut s, limit_percent) in strain_spots {
+        s["limit_percent"] = json!(limit_percent);
+        if significant(&s, limit_percent) {
+            problems.push(format!(
+                "Strained {} %: {} ({} % of the piece over {limit_percent:.0} %)",
+                s["worst"],
+                where_text(&s["where"]),
+                s["share_of_piece_over_limit_percent"],
+            ));
+        } else {
             small_spots.push(format!(
                 "strain {} % at {}",
                 s["worst"],
                 where_text(&s["where"])
             ));
-            continue;
         }
-        problems.push(format!(
-            "Strained {} %: {} ({} % of the piece over {} %)",
-            s["worst"],
-            where_text(&s["where"]),
-            s["share_of_piece_over_limit_percent"],
-            STRAIN_LIMIT * 100.
-        ));
+        strained.push(s);
     }
 
     // Pressure on the body.
-    let pressed = match (&input.pressure, input.live.simulated) {
-        (Some(p), true) => hot_spots(input, p, PRESSURE_LIMIT_PA, floor, |v| {
-            json!((v / 10.).round() / 100.)
-        }),
+    let pressure_spots = match (&input.pressure, input.live.simulated) {
+        (Some(p), true) => hot_spots(
+            input,
+            p,
+            |_| PRESSURE_LIMIT_PA,
+            floor,
+            |v| (v / 10.).round() / 100.,
+        ),
         _ => Vec::new(),
     };
-    for s in &pressed {
-        if !significant(s, PRESSURE_LIMIT_PA / 1000.) {
+    let mut pressed = Vec::new();
+    for (s, limit_kpa) in pressure_spots {
+        if significant(&s, limit_kpa) {
+            problems.push(format!(
+                "Tight: {} kPa on the body at {}",
+                s["worst"],
+                where_text(&s["where"])
+            ));
+        } else {
             small_spots.push(format!("{} kPa at {}", s["worst"], where_text(&s["where"])));
-            continue;
         }
-        problems.push(format!(
-            "Tight: {} kPa on the body at {}",
-            s["worst"],
-            where_text(&s["where"])
-        ));
+        pressed.push(s);
     }
 
     // Cloth inside the body.
@@ -839,6 +876,81 @@ mod tests {
     }
 
     use super::*;
+
+    fn preset_fabric(id: &str) -> Fabric {
+        let preset = crate::fabrics::PRESETS.iter().find(|p| p.id == id).unwrap();
+        Fabric {
+            id: preset.id.into(),
+            name: preset.name.into(),
+            properties: preset.properties(),
+        }
+    }
+
+    #[test]
+    fn strain_limits_follow_fabric_extension_in_both_directions() {
+        for id in [
+            "cotton", "silk", "wool", "denim", "linen", "nylon", "leather",
+        ] {
+            assert_eq!(strain_limit_for_fabric(&preset_fabric(id)), 0.08, "{id}");
+        }
+        assert_eq!(strain_limit_for_fabric(&preset_fabric("jersey")), 0.16);
+        let mut stretch = preset_fabric("stretch");
+        assert_eq!(strain_limit_for_fabric(&stretch), 0.25);
+        stretch.id = "woven-reference".into();
+        assert_eq!(strain_limit_for_fabric(&stretch), 0.08);
+    }
+
+    #[test]
+    fn a_stretch_piece_tolerates_eighteen_percent_but_flags_excessive_strain() {
+        let mut template = GarmentTemplate::two_panel_demo();
+        template.panels.truncate(1);
+        template.seams.clear();
+        for (fabric, strain, limit) in [
+            ("stretch", 0.18, None),
+            ("stretch", 0.35, Some(25)),
+            ("stretch", 0.55, Some(25)),
+            ("cotton", 0.18, Some(8)),
+        ] {
+            template.fabrics = vec![preset_fabric(fabric)];
+            template.panels[0].fabric = fabric.into();
+            let garment = template.compile().unwrap();
+            let x: Vec<_> = garment
+                .initial_state
+                .x
+                .iter()
+                .map(|p| p * (1. + strain))
+                .collect();
+            let v = vec![DVec3::ZERO; x.len()];
+            let report = check(&Input {
+                template: &template,
+                live: Live {
+                    garment: &garment,
+                    x: &x,
+                    simulated: true,
+                },
+                v: &v,
+                body: None,
+                pressure: None,
+                body_cm: None,
+            });
+            assert_eq!(report["ok"], json!(limit.is_none()), "{report}");
+            let problems = report["problems"].as_array().unwrap();
+            let spots = report["strain_over_limit"].as_array().unwrap();
+            if let Some(limit) = limit {
+                assert_eq!(spots.len(), 1, "{report}");
+                assert_eq!(spots[0]["limit_percent"].as_f64(), Some(f64::from(limit)));
+                assert_eq!(problems.len(), 1, "{report}");
+                let problem = problems[0].as_str().unwrap();
+                assert!(problem.starts_with("Strained"), "{problem}");
+                assert!(
+                    problem.ends_with(&format!("of the piece over {limit} %)")),
+                    "{problem}"
+                );
+            } else {
+                assert!(problems.is_empty() && spots.is_empty(), "{report}");
+            }
+        }
+    }
 
     #[test]
     fn a_garment_girth_closes_around_pieces_cut_apart() {
