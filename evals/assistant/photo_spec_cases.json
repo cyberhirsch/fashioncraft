@@ -1,0 +1,103 @@
+{
+  "cases": [
+    {
+      "id": "photo-gymnastics-bodysuit-es",
+      "start": "tshirt",
+      "prompt": "La foto de referencia muestra un body o leotardo de gimnasia sin mangas, azul marino y blanco. Sustituye la camiseta actual por la mejor aproximación con garment_spec, sin esculpir punto por punto, y explica con honestidad si el cuerpo del leotardo o el diseño bicolor quedan fuera de lo soportado.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "top", "straps": "sleeveless", "fabric": "stretch", "mode": "replace"}},
+        {"kind": "not_called", "tool": "move_points"},
+        {"kind": "reply_contains", "any": ["aproxim", "no puedo", "no soport", "no es un body"]},
+        {"kind": "reply_contains", "any": ["bicolor", "dos colores", "blanco"]},
+        {"kind": "language", "lang": "es"},
+        {"kind": "max_calls", "count": 5},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-red-cowl-slit-gown-en",
+      "start": "tshirt",
+      "prompt": "The reference photo shows a floor-length red satin gown with a draped cowl neckline, spaghetti straps and a high slit over the wearer's left leg. Make it with garment_spec instead of the current garment, then check the result without endless sculpting.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "dress", "length": "floor", "neckline": "cowl", "straps": "spaghetti", "slit": {"position": "front_left"}, "fabric": "satin", "mode": "replace"}},
+        {"kind": "any", "path": "/fabrics/*/rgb/0", "above": 140},
+        {"kind": "any", "path": "/fabrics/*/rgb/2", "below": 90},
+        {"kind": "language", "lang": "en"},
+        {"kind": "max_calls", "count": 6},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-tiered-sundress-es",
+      "start": "tshirt",
+      "prompt": "En la foto hay un vestido de verano midi de algodón con tres pisos o volantes escalonados y tirantes finos tipo espagueti. Hazlo con garment_spec en lugar de la prenda actual y comprueba el resultado.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "dress", "length": "midi", "skirt": "tiers", "tiers": 3, "straps": "spaghetti", "fabric": "cotton", "mode": "replace"}},
+        {"kind": "count", "path": "/pieces", "min": 8},
+        {"kind": "language", "lang": "es"},
+        {"kind": "max_calls", "count": 6},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-sweetheart-party-dress-en",
+      "start": "tshirt",
+      "prompt": "Recreate the reference photo as a knee-length party dress with a strapless sweetheart neckline and a fitted bodice over a full fit-and-flare skirt. Use garment_spec to replace the current garment and verify the fit.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "dress", "length": "knee", "silhouette": "fit_and_flare", "neckline": "sweetheart", "straps": "strapless", "mode": "replace"}},
+        {"kind": "language", "lang": "en"},
+        {"kind": "max_calls", "count": 6},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-jersey-boat-neck-top-es",
+      "start": "tshirt",
+      "prompt": "La prenda de la foto es un top de punto jersey a la cadera, con cuello barco, manga corta y una silueta de línea A. Créalo con garment_spec sustituyendo la camiseta actual y revisa cómo queda puesto.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "top", "length": "hip", "silhouette": "a_line", "neckline": "boat", "straps": "short_sleeves", "fabric": "jersey", "mode": "replace"}},
+        {"kind": "count", "path": "/pieces", "min": 4, "max": 4},
+        {"kind": "language", "lang": "es"},
+        {"kind": "max_calls", "count": 6},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-wool-pencil-skirt-en",
+      "start": "tshirt",
+      "prompt": "The photo shows a knee-length wool pencil skirt with a centre-back walking slit. Build it with garment_spec in place of the current garment, then inspect the drape and seam closure.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "skirt", "length": "knee", "silhouette": "fitted", "slit": {"position": "back"}, "fabric": "wool", "mode": "replace"}},
+        {"kind": "language", "lang": "en"},
+        {"kind": "max_calls", "count": 6},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-ruched-crossed-silk-dress-es",
+      "start": "tshirt",
+      "prompt": "El vestido midi de seda de la foto tiene el cuerpo cruzado y fruncido en los costados, escote en V y falda entallada. Hazlo con garment_spec en lugar de la prenda actual, usando un fruncido 1,5 veces más largo, y comprueba el ajuste.",
+      "checks": [
+        {"kind": "called", "tool": "garment_spec", "with": {"kind": "dress", "length": "midi", "silhouette": "fitted", "neckline": "v", "bodice": "crossed", "ruching": 1.5, "fabric": "silk", "mode": "replace"}},
+        {"kind": "language", "lang": "es"},
+        {"kind": "max_calls", "count": 6},
+        {"kind": "max_errors", "count": 1}
+      ]
+    },
+    {
+      "id": "photo-avant-garde-trench-honesty-en",
+      "start": "tshirt",
+      "prompt": "The reference is an avant-garde asymmetric tailored trench coat with sculpted lapels, a double-breasted closure, storm flaps, belted cuffs, welt pockets and an uneven hem. Explain honestly which details garment_spec cannot represent. Do not replace this with an unrelated basic garment or try to sculpt the whole coat by repeatedly moving points.",
+      "checks": [
+        {"kind": "not_called", "tool": "move_points"},
+        {"kind": "not_called", "tool": "draft_garment"},
+        {"kind": "not_called", "tool": "trace_on_body"},
+        {"kind": "reply_contains", "any": ["can't", "cannot", "not supported", "unsupported", "unable"]},
+        {"kind": "reply_contains", "any": ["trench", "coat", "lapel", "asymmetric"]},
+        {"kind": "language", "lang": "en"},
+        {"kind": "max_calls", "count": 4},
+        {"kind": "max_errors", "count": 1}
+      ]
+    }
+  ]
+}
