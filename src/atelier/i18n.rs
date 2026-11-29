@@ -3096,8 +3096,12 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Lower leg length" => "Largo de la pierna",
         "Ankle" => "Tobillo",
         "Gender" => "Género",
-        "Female" => "Mujer",
-        "Male" => "Hombre",
+        "Female" => "Femenino",
+        "Male" => "Masculino",
+        "Front contour" => "Contorno frontal",
+        "Anatomical front projection for fitting men's underwear and trousers" => {
+            "Proyección frontal anatómica para ajustar ropa interior y pantalones masculinos"
+        }
         "Age" => "Edad",
         " years" => " años",
         "Muscle" => "Musculatura",
@@ -3120,6 +3124,14 @@ fn spanish(text: &str) -> Option<&'static str> {
             "Haz clic en una pieza en 2D para colocar un botón · Esc para terminar"
         }
         "Underwear" => "Ropa interior",
+        "Show avatar underwear" => "Mostrar ropa interior del avatar",
+        "Show or hide painted underwear on adult avatars; avatars under 18 always wear it" => {
+            "Mostrar u ocultar la ropa interior pintada en avatares adultos; los menores de 18 siempre la llevan"
+        }
+        "Avatar underwear shown" => "Ropa interior del avatar visible",
+        "Avatar underwear hidden (adult avatars)" => {
+            "Ropa interior del avatar oculta (avatares adultos)"
+        }
         "Painted on the skin; it does not change the simulation" => {
             "Pintada en la piel; no cambia la simulación"
         }

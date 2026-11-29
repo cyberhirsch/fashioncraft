@@ -764,6 +764,32 @@ impl Atelier {
         }
     }
 
+    fn avatar_underwear_menu_item(&mut self, ui: &mut egui::Ui) {
+        let shown = !self.authoring.avatar_look.hide_underwear;
+        let label = i18n::tr(self.prefs.language, "Show avatar underwear");
+        if ui
+            .add(egui::Button::new(label).selected(shown))
+            .on_hover_text(i18n::tr(
+                self.prefs.language,
+                "Show or hide painted underwear on adult avatars; avatars under 18 always wear it",
+            ))
+            .clicked()
+        {
+            let next = !shown;
+            self.authoring.avatar_look.set_show_underwear(next);
+            self.status = i18n::tr(
+                self.prefs.language,
+                if next {
+                    "Avatar underwear shown"
+                } else {
+                    "Avatar underwear hidden (adult avatars)"
+                },
+            )
+            .into();
+            ui.close();
+        }
+    }
+
     /// The menus of the top bar.
     pub(super) fn menu_bar(
         &mut self,
@@ -774,7 +800,13 @@ impl Atelier {
         for (english, items) in MENUS {
             let title = i18n::tr(self.prefs.language, english);
             let response = ui.menu_button(title, |ui| {
-                scrolled(ui, |ui| self.menu_items(ui, items, ctx, can_open_palette))
+                scrolled(ui, |ui| {
+                    self.menu_items(ui, items, ctx, can_open_palette);
+                    if *english == "Avatar" {
+                        ui.separator();
+                        self.avatar_underwear_menu_item(ui);
+                    }
+                })
             });
             super::demo::mark(ctx, format_args!("menu:{english}"), response.response.rect);
         }

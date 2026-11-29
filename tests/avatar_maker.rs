@@ -258,3 +258,180 @@ fn a_height_in_centimetres_sets_the_height_slider() {
     let error = t.height_for(&woman, 260.).unwrap_err();
     assert!(error.contains("out of reach"), "{error}");
 }
+
+#[test]
+fn male_front_contour_bulge_is_smooth_symmetric_localized_and_validated() {
+    assert_eq!(MacroBody::default().bulge_cm, 0.0);
+    assert_eq!(MacroBody::default_bulge_cm(0.0, 25.0), 0.0);
+    assert_eq!(MacroBody::default_bulge_cm(0.5, 25.0), 0.0);
+    assert_eq!(MacroBody::default_bulge_cm(1.0, 13.0), 0.0);
+    assert!((MacroBody::default_bulge_cm(0.625, 25.0) - 1.2).abs() < 1e-12);
+    assert!((MacroBody::default_bulge_cm(0.75, 25.0) - 2.4).abs() < 1e-12);
+    assert!((MacroBody::default_bulge_cm(1.0, 25.0) - 2.4).abs() < 1e-12);
+    assert_eq!(MacroBody::default_bulge_cm(f64::NAN, 25.0), 0.0);
+
+    let man = MacroBody::typical(1.0, 25.0);
+    assert!((man.bulge_cm - 2.4).abs() < 1e-12);
+    assert!(
+        MacroBody {
+            bulge_cm: -0.1,
+            ..man
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        MacroBody {
+            bulge_cm: 5.1,
+            ..man
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        MacroBody {
+            bulge_cm: f64::NAN,
+            ..man
+        }
+        .validate()
+        .is_err()
+    );
+
+    let t = targets();
+    let flat = t
+        .make(&MacroBody {
+            bulge_cm: 0.0,
+            ..man
+        })
+        .unwrap();
+    let mid = t
+        .make(&MacroBody {
+            bulge_cm: 2.4,
+            ..man
+        })
+        .unwrap();
+    let high = t
+        .make(&MacroBody {
+            bulge_cm: 3.5,
+            ..man
+        })
+        .unwrap();
+
+    // Peak +z displacement tracks bulge_cm monotonically and never moves vertices backward.
+    let max_dz = |other: &fashioncraft::avatar_maker::MadeBody| {
+        flat.surface
+            .vertices
+            .iter()
+            .zip(&other.surface.vertices)
+            .map(|(a, b)| b.z - a.z)
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    let min_dz = |other: &fashioncraft::avatar_maker::MadeBody| {
+        flat.surface
+            .vertices
+            .iter()
+            .zip(&other.surface.vertices)
+            .map(|(a, b)| b.z - a.z)
+            .fold(f64::INFINITY, f64::min)
+    };
+    let dz_mid = max_dz(&mid);
+    let dz_high = max_dz(&high);
+    assert!(min_dz(&mid) >= -1e-12);
+    assert!(
+        dz_mid > 0.015 && dz_mid <= 0.024 + 1e-9,
+        "2.4 cm bulge peak dz = {dz_mid:.4} m"
+    );
+    assert!(
+        dz_high > dz_mid + 0.005 && dz_high <= 0.035 + 1e-9,
+        "3.5 cm bulge peak dz = {dz_high:.4} m vs mid {dz_mid:.4} m"
+    );
+
+    // Left-right symmetry: mirrored anterior vertices receive matching +z projection.
+    let mut moved: Vec<(DVec3, f64)> = flat
+        .surface
+        .vertices
+        .iter()
+        .zip(&mid.surface.vertices)
+        .filter_map(|(a, b)| {
+            let dz = b.z - a.z;
+            (dz > 1e-4).then_some((*a, dz))
+        })
+        .collect();
+    assert!(
+        moved.len() >= 8,
+        "expected smooth multi-vertex dome, got {} vertices",
+        moved.len()
+    );
+    moved.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+    let left_max = moved
+        .iter()
+        .filter(|(p, _)| p.x > 0.005)
+        .map(|(_, dz)| *dz)
+        .fold(0.0_f64, f64::max);
+    let right_max = moved
+        .iter()
+        .filter(|(p, _)| p.x < -0.005)
+        .map(|(_, dz)| *dz)
+        .fold(0.0_f64, f64::max);
+    assert!(
+        (left_max - right_max).abs() < 1e-3,
+        "bulge should be left-right symmetric: left {left_max:.4} vs right {right_max:.4}"
+    );
+
+    // Distant anatomy (chest/head, feet, back behind crotch) is completely untouched.
+    let height = flat
+        .surface
+        .vertices
+        .iter()
+        .map(|p| p.y)
+        .fold(0.0, f64::max);
+    let crotch = (0..BODY_VERTICES)
+        .filter(|&i| {
+            let p = flat.surface.vertices[i];
+            p.x.abs() < 0.004 && p.y > 0.25 * height
+        })
+        .min_by(|&a, &b| {
+            flat.surface.vertices[a]
+                .y
+                .total_cmp(&flat.surface.vertices[b].y)
+        })
+        .unwrap();
+    let cy = flat.surface.vertices[crotch].y;
+    let cz = flat.surface.vertices[crotch].z;
+    let s = height / 1.75;
+    for (a, b) in flat.surface.vertices.iter().zip(&mid.surface.vertices) {
+        if a.z <= cz - 0.011 * s
+            || a.y > cy + 0.12 * s
+            || a.y < cy - 0.02 * s
+            || a.x.abs() > 0.06 * s
+        {
+            assert!(
+                a.distance(*b) < 1e-12,
+                "unexpected bulge movement at {a:?}: delta {:?}",
+                *b - *a
+            );
+        }
+    }
+
+    // Children under 14 never receive bulge deformation even if bulge_cm > 0 is passed.
+    let boy_zero = t
+        .make(&MacroBody {
+            bulge_cm: 0.0,
+            ..MacroBody::typical(1.0, 10.0)
+        })
+        .unwrap();
+    let boy_nonzero = t
+        .make(&MacroBody {
+            bulge_cm: 2.5,
+            ..MacroBody::typical(1.0, 10.0)
+        })
+        .unwrap();
+    for (a, b) in boy_zero
+        .surface
+        .vertices
+        .iter()
+        .zip(&boy_nonzero.surface.vertices)
+    {
+        assert!(a.distance(*b) < 1e-12);
+    }
+}

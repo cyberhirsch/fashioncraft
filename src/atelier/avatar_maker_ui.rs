@@ -52,7 +52,7 @@ impl Default for AvatarMakerUi {
     fn default() -> Self {
         Self {
             open: false,
-            body: MacroBody::default(),
+            body: MacroBody::typical(0.0, 25.),
             look: LookChoice::of(
                 "young_caucasian_female",
                 "brown",
@@ -66,6 +66,46 @@ impl Default for AvatarMakerUi {
             measured: None,
             error: None,
         }
+    }
+}
+
+/// Swap a matching female/male bundled skin when switching sex; plain colour stays.
+pub(super) fn swap_skin_for_sex(skin: Option<&'static str>, male: bool) -> Option<&'static str> {
+    const PAIRS: [(&str, &str); 4] = [
+        ("young_caucasian_female", "young_caucasian_male"),
+        ("young_african_female", "young_african_male"),
+        ("young_asian_female", "young_asian_male"),
+        ("middleage_caucasian_female", "middleage_caucasian_male"),
+    ];
+    let current = skin?;
+    for (female_skin, male_skin) in PAIRS {
+        if male && current == female_skin {
+            return Some(male_skin);
+        }
+        if !male && current == male_skin {
+            return Some(female_skin);
+        }
+    }
+    match (current, male) {
+        ("middleage_african_male", false) => Some("young_african_female"),
+        ("middleage_asian_female", true) => Some("young_asian_male"),
+        _ => Some(current),
+    }
+}
+
+fn apply_sex_change(body: &mut MacroBody, look: &mut LookChoice, male: bool) {
+    body.gender = if male { 1.0 } else { 0.0 };
+    body.bulge_cm = MacroBody::default_bulge_cm(body.gender, body.age_years);
+    body.cupsize = 0.5;
+    body.firmness = 0.5;
+    look.skin = swap_skin_for_sex(look.skin, male);
+}
+
+fn apply_age_change(body: &mut MacroBody, prev_age: f64) {
+    if body.age_years < 14.0 {
+        body.bulge_cm = 0.0;
+    } else if prev_age < 14.0 && body.gender >= 0.5 && body.bulge_cm <= 1e-4 {
+        body.bulge_cm = MacroBody::default_bulge_cm(body.gender, body.age_years);
     }
 }
 
@@ -120,7 +160,8 @@ impl AvatarMakerUi {
 
     /// Apply Anny's typical build for the current age and gender, preserving ancestry.
     fn apply_typical(&mut self) {
-        let typical = MacroBody::typical(self.body.gender, self.body.age_years);
+        let gender = if self.body.gender >= 0.5 { 1.0 } else { 0.0 };
+        let typical = MacroBody::typical(gender, self.body.age_years);
         self.body = MacroBody {
             african: self.body.african,
             asian: self.body.asian,
@@ -135,7 +176,11 @@ impl AvatarMakerUi {
     /// Draw a realistic body for the current age and gender from Anny's distributions.
     fn apply_realistic(&mut self, seed: u64) {
         match self.body.realistic(seed) {
-            Ok(drawn) => {
+            Ok(mut drawn) => {
+                if drawn.gender >= 0.5 {
+                    drawn.cupsize = 0.5;
+                    drawn.firmness = 0.5;
+                }
                 self.body = drawn;
                 self.custom_cm = false;
                 self.target_cm = None;
@@ -147,7 +192,8 @@ impl AvatarMakerUi {
 
     /// Reset body settings and custom cm overrides to defaults.
     fn reset(&mut self) {
-        self.body = MacroBody::default();
+        self.body = MacroBody::typical(0.0, 25.);
+        self.look.skin = swap_skin_for_sex(self.look.skin, false);
         self.custom_cm = false;
         self.target_cm = None;
         self.error = None;
@@ -229,18 +275,50 @@ fn percent_formatter(v: f64, _: std::ops::RangeInclusive<usize>) -> String {
     format!("{:.0} %", v * 100.)
 }
 
-fn show_gender_age_rows(ui: &mut egui::Ui, body: &mut MacroBody, ui_lang: i18n::Language) {
+fn show_gender_age_rows(
+    ui: &mut egui::Ui,
+    body: &mut MacroBody,
+    look: &mut LookChoice,
+    ui_lang: i18n::Language,
+) {
     let tr = |text: &'static str| i18n::tr(ui_lang, text);
+    let was_male = body.gender >= 0.5;
+    let mut is_male = was_male;
     ui.label(tr("Gender"));
-    between(ui, &mut body.gender, tr("Female"), tr("Male"));
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut is_male, false, tr("Female"));
+        ui.selectable_value(&mut is_male, true, tr("Male"));
+    });
+    if is_male != was_male {
+        apply_sex_change(body, look, is_male);
+    }
     ui.end_row();
+    let prev_age = body.age_years;
     ui.label(tr("Age"));
-    super::workspace::slim(
+    let age_response = super::workspace::slim(
         ui,
         egui::Slider::new(&mut body.age_years, 1.0..=90.0)
             .step_by(1.)
             .suffix(tr(" years")),
     );
+    if age_response.changed() {
+        apply_age_change(body, prev_age);
+    }
+    ui.end_row();
+}
+
+fn show_front_contour_row(ui: &mut egui::Ui, body: &mut MacroBody, ui_lang: i18n::Language) {
+    let tr = |text: &'static str| i18n::tr(ui_lang, text);
+    ui.label(tr("Front contour"));
+    super::workspace::slim(
+        ui,
+        egui::Slider::new(&mut body.bulge_cm, 0.0..=3.5)
+            .step_by(0.1)
+            .suffix(" cm"),
+    )
+    .on_hover_text(tr(
+        "Anatomical front projection for fitting men's underwear and trousers",
+    ));
     ui.end_row();
 }
 
@@ -411,13 +489,14 @@ impl Atelier {
                     .show(ui, |ui| match state.tab {
                         MakerTab::Quick => {
                             let body = &mut state.body;
+                            let look = &mut state.look;
                             ui.small(tr(
                                 "A body from MakeHuman's CC0 shapes, with Anny's settings. The measurements follow the sliders.",
                             ));
                             egui::Grid::new("avatar.maker")
                                 .num_columns(2)
                                 .show(ui, |ui| {
-                                    show_gender_age_rows(ui, body, ui_lang);
+                                    show_gender_age_rows(ui, body, look, ui_lang);
                                     for (name, value) in [
                                         ("Muscle", &mut body.muscle),
                                         ("Weight", &mut body.weight),
@@ -439,20 +518,24 @@ impl Atelier {
                                         tr("Uncommon"),
                                     );
                                     ui.end_row();
-                                    ui.label(tr("Bust size"));
-                                    super::workspace::slim(
-                                        ui,
-                                        egui::Slider::new(&mut body.cupsize, 0.0..=1.0)
-                                            .custom_formatter(percent_formatter),
-                                    );
-                                    ui.end_row();
-                                    ui.label(tr("Bust firmness"));
-                                    super::workspace::slim(
-                                        ui,
-                                        egui::Slider::new(&mut body.firmness, 0.0..=1.0)
-                                            .custom_formatter(percent_formatter),
-                                    );
-                                    ui.end_row();
+                                    if body.gender < 0.5 {
+                                        ui.label(tr("Bust size"));
+                                        super::workspace::slim(
+                                            ui,
+                                            egui::Slider::new(&mut body.cupsize, 0.0..=1.0)
+                                                .custom_formatter(percent_formatter),
+                                        );
+                                        ui.end_row();
+                                        ui.label(tr("Bust firmness"));
+                                        super::workspace::slim(
+                                            ui,
+                                            egui::Slider::new(&mut body.firmness, 0.0..=1.0)
+                                                .custom_formatter(percent_formatter),
+                                        );
+                                        ui.end_row();
+                                    } else if body.age_years >= 14.0 {
+                                        show_front_contour_row(ui, body, ui_lang);
+                                    }
                                 });
                             ui.add_space(4.);
                             ui.label(tr("Ancestry"));
@@ -463,7 +546,7 @@ impl Atelier {
                                 ui,
                                 "avatar.maker.look",
                                 body,
-                                &mut state.look,
+                                look,
                                 ui_lang,
                             );
                             egui::CollapsingHeader::new(tr("Body proportions"))
@@ -484,13 +567,17 @@ impl Atelier {
                                 .and_then(|(_, r)| r.as_ref().ok())
                                 .map(centimetres);
                             let body = &mut state.body;
+                            let look = &mut state.look;
                             ui.small(tr(
                                 "Set exact measurements in cm; the generated body is reshaped to match them.",
                             ));
                             egui::Grid::new("avatar.maker.measurements.base")
                                 .num_columns(2)
                                 .show(ui, |ui| {
-                                    show_gender_age_rows(ui, body, ui_lang);
+                                    show_gender_age_rows(ui, body, look, ui_lang);
+                                    if body.gender >= 0.5 && body.age_years >= 14.0 {
+                                        show_front_contour_row(ui, body, ui_lang);
+                                    }
                                 });
                             egui::CollapsingHeader::new(tr("Look"))
                                 .id_salt("avatar.maker.measurements.look")
@@ -499,7 +586,7 @@ impl Atelier {
                                         ui,
                                         "avatar.maker.measurements.look",
                                         body,
-                                        &mut state.look,
+                                        look,
                                         ui_lang,
                                     );
                                 });
@@ -768,7 +855,8 @@ mod tests {
         ui.reset();
         assert!(!ui.custom_cm);
         assert!(ui.target_cm.is_none());
-        assert_eq!(ui.body, MacroBody::default());
+        assert_eq!(ui.body, MacroBody::typical(0.0, 25.));
+        assert_eq!(ui.look.skin, Some("young_caucasian_female"));
 
         ui.custom_cm = true;
         let custom_body = MacroBody::typical(0.0, 28.0);
@@ -908,12 +996,20 @@ mod tests {
             "Match base",
             "Set exact measurements in cm; the generated body is reshaped to match them.",
             "Reset target measurements to match the base body",
+            "Front contour",
+            "Anatomical front projection for fitting men's underwear and trousers",
+            "Show avatar underwear",
+            "Show or hide painted underwear on adult avatars; avatars under 18 always wear it",
+            "Avatar underwear shown",
+            "Avatar underwear hidden (adult avatars)",
         ] {
             let es = i18n::tr(i18n::Language::Spanish, key);
             if key != "Base" {
                 assert_ne!(es, key, "missing Spanish translation for {key:?}");
             }
         }
+        assert_eq!(i18n::tr(i18n::Language::Spanish, "Female"), "Femenino");
+        assert_eq!(i18n::tr(i18n::Language::Spanish, "Male"), "Masculino");
         let status = i18n::status(
             i18n::Language::Spanish,
             "Avatar made to 168.0 / 92.0 / 72.0 / 98.0 / 56.0 / 76.0 cm · confirm to replace the current one",
@@ -922,5 +1018,54 @@ mod tests {
             status,
             "Avatar hecho a 168.0 / 92.0 / 72.0 / 98.0 / 56.0 / 76.0 cm · confirma para sustituir el actual"
         );
+    }
+
+    #[test]
+    fn avatar_maker_boolean_sex_bulge_and_skin_swap() {
+        let mut ui = AvatarMakerUi::default();
+        assert_eq!(ui.body, MacroBody::typical(0.0, 25.));
+        assert_eq!(ui.body.gender, 0.0);
+        assert_eq!(ui.body.bulge_cm, 0.0);
+        assert_eq!(ui.look.skin, Some("young_caucasian_female"));
+
+        // Switch Female -> Male: gender = 1, bulge = 2.4 cm, skin swaps to male counterpart.
+        apply_sex_change(&mut ui.body, &mut ui.look, true);
+        assert_eq!(ui.body.gender, 1.0);
+        assert!((ui.body.bulge_cm - 2.4).abs() < 1e-12);
+        assert_eq!(ui.look.skin, Some("young_caucasian_male"));
+
+        // Age under 14 zeros bulge; raising age back to >= 14 restores default male bulge.
+        let prev = ui.body.age_years;
+        ui.body.age_years = 10.0;
+        apply_age_change(&mut ui.body, prev);
+        assert_eq!(ui.body.bulge_cm, 0.0);
+        ui.body.age_years = 16.0;
+        apply_age_change(&mut ui.body, 10.0);
+        assert!((ui.body.bulge_cm - 2.4).abs() < 1e-12);
+
+        // Typical & realistic preserve male bulge and neutral bust values.
+        ui.apply_typical();
+        assert_eq!(ui.body.gender, 1.0);
+        assert!((ui.body.bulge_cm - 2.4).abs() < 1e-12);
+        ui.apply_realistic(7);
+        assert_eq!(ui.body.gender, 1.0);
+        assert!((ui.body.bulge_cm - 2.4).abs() < 1e-12);
+        assert_eq!((ui.body.cupsize, ui.body.firmness), (0.5, 0.5));
+
+        // Reset returns to female default and female skin.
+        ui.reset();
+        assert_eq!(ui.body, MacroBody::typical(0.0, 25.));
+        assert_eq!(ui.look.skin, Some("young_caucasian_female"));
+
+        // All bundled skins swap cleanly; plain colour stays None.
+        assert_eq!(
+            swap_skin_for_sex(Some("middleage_african_male"), false),
+            Some("young_african_female")
+        );
+        assert_eq!(
+            swap_skin_for_sex(Some("middleage_asian_female"), true),
+            Some("young_asian_male")
+        );
+        assert_eq!(swap_skin_for_sex(None, true), None);
     }
 }

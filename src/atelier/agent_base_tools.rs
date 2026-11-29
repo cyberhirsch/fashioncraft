@@ -1322,6 +1322,14 @@ impl Atelier {
         }
         let height_cm = (targets.height_cm(&body)? * 10.).round() / 10.;
         let mut look: LookChoice = current_look;
+        let explicit_skin = args
+            .get("look")
+            .and_then(Value::as_object)
+            .and_then(|l| l.get("skin"))
+            .is_some();
+        if !explicit_skin && (args.get("sex").is_some() || args.get("gender").is_some()) {
+            look.skin = super::avatar_maker_ui::swap_skin_for_sex(look.skin, body.gender >= 0.5);
+        }
         if let Some(l) = args.get("look").and_then(Value::as_object) {
             let choose = |key: &str,
                           options: &[&'static str]|
@@ -1361,16 +1369,21 @@ impl Atelier {
             if let Some(v) = choose("hair_colour", &colours)? {
                 look.hair_colour = v;
             }
+            if let Some(bare) = l.get("without_underwear").and_then(Value::as_bool) {
+                look.without_underwear = bare;
+            }
         }
         let settings = json!({
             "height_cm": height_cm,
+            "sex": if body.gender >= 0.5 { "male" } else { "female" },
             "gender": body.gender, "age_years": body.age_years, "muscle": body.muscle,
             "weight": body.weight, "height": body.height, "proportions": body.proportions,
-            "cupsize": body.cupsize, "firmness": body.firmness,
+            "cupsize": body.cupsize, "firmness": body.firmness, "bulge_cm": body.bulge_cm,
             "african": body.african, "asian": body.asian, "european": body.european,
             "measures": MEASURES.iter().zip(body.measures).map(|((n, _), v)| ((*n).to_owned(), json!(v))).collect::<serde_json::Map<_, _>>(),
             "look": {"skin": look.skin, "eyes": look.eyes, "eyebrows": look.eyebrows,
-                     "eyelashes": look.eyelashes, "hair": look.hair, "hair_colour": look.hair_colour},
+                     "eyelashes": look.eyelashes, "hair": look.hair, "hair_colour": look.hair_colour,
+                     "without_underwear": look.without_underwear},
         });
         self.authoring.avatar_maker.set(body, look);
         if args.get("make").and_then(Value::as_bool) != Some(true) {

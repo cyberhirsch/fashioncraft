@@ -70,6 +70,8 @@ pub struct MacroBody {
     pub cupsize: f64,
     /// Bust firmness, 0 least … 0.5 average … 1 most (women's bodies).
     pub firmness: f64,
+    /// Male anatomical front contour projection in cm (0 … 5; 0 for female or under 14).
+    pub bulge_cm: f64,
     /// Ancestry shares, African, Asian and European; only their ratios count.
     pub african: f64,
     pub asian: f64,
@@ -86,6 +88,16 @@ impl Default for MacroBody {
 }
 
 impl MacroBody {
+    /// Default male front contour projection in cm for `gender` (0 female … 1 male) and
+    /// `age_years`: 0 for female, the 0.5 midpoint or under 14; ramps smoothly to 2.4 cm at
+    /// `gender >= 0.75`.
+    pub fn default_bulge_cm(gender: f64, age_years: f64) -> f64 {
+        if !gender.is_finite() || !age_years.is_finite() || gender <= 0.5 || age_years < 14.0 {
+            return 0.0;
+        }
+        2.4 * ((gender - 0.5) / 0.25).clamp(0.0, 1.0)
+    }
+
     /// The typical body for `gender` (0 female … 1 male) at `age_years`: the mean height, weight,
     /// muscle and proportions of Anny's distributions for girls and boys, blended by gender.
     pub fn typical(gender: f64, age_years: f64) -> Self {
@@ -98,6 +110,7 @@ impl MacroBody {
             proportions: 0.5,
             cupsize: 0.5,
             firmness: 0.5,
+            bulge_cm: Self::default_bulge_cm(gender, age_years),
             african: 1. / 3.,
             asian: 1. / 3.,
             european: 1. / 3.,
@@ -134,6 +147,7 @@ impl MacroBody {
             proportions: sex.proportions.sample(a, &mut rng),
             cupsize: rng.unit(),
             firmness: rng.unit(),
+            bulge_cm: Self::default_bulge_cm(self.gender, self.age_years),
             measures: [0.; MEASURES.len()],
             ..*self
         })
@@ -157,6 +171,9 @@ impl MacroBody {
             .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
         {
             return Err("Body settings must be between 0 and 1".into());
+        }
+        if !self.bulge_cm.is_finite() || !(0.0..=5.0).contains(&self.bulge_cm) {
+            return Err("Front contour must be between 0 and 5 cm".into());
         }
         if self
             .measures
@@ -661,6 +678,46 @@ impl MacroTargets {
             let scale = w * 0.001;
             for (i, [x, y, z]) in t.index.iter().zip(&t.offset) {
                 positions[*i as usize] += DVec3::new(*x as f64, *y as f64, *z as f64) * scale;
+            }
+        }
+        if settings.bulge_cm > 1e-4 && settings.age_years >= 14.0 {
+            let (min_y, max_y) = positions[..BODY_VERTICES]
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                    (lo.min(p.y), hi.max(p.y))
+                });
+            let total_height_dm = (max_y - min_y).max(1e-6);
+            if let Some(crotch) = (0..BODY_VERTICES)
+                .filter(|&i| {
+                    let p = positions[i];
+                    p.x.abs() < 0.04 && (p.y - min_y) > 0.25 * total_height_dm
+                })
+                .min_by(|&a, &b| positions[a].y.total_cmp(&positions[b].y))
+            {
+                let cy_dm = positions[crotch].y;
+                let cz_dm = positions[crotch].z;
+                let s = total_height_dm / 17.5;
+                let center_y = cy_dm + 0.45 * s;
+                let rx = 0.45 * s;
+                let ry = 0.50 * s;
+                let z_back = cz_dm - 0.10 * s;
+                let z_span = 0.25 * s;
+                let bulge_dm = settings.bulge_cm * 0.1;
+                for p in &mut positions[..BODY_VERTICES] {
+                    let dx = p.x.abs();
+                    let dy = p.y - center_y;
+                    if dx < rx && dy.abs() < ry && p.z > z_back {
+                        let r = ((dx / rx).powi(2) + (dy / ry).powi(2)).sqrt();
+                        if r < 1.0 {
+                            let w = (0.5 + 0.5 * (std::f64::consts::PI * r).cos()).powi(2);
+                            let t = ((p.z - z_back) / z_span).clamp(0.0, 1.0);
+                            let fz = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+                            let blend = w * fz;
+                            p.y -= 0.04 * s * blend * bulge_dm;
+                            p.z += bulge_dm * blend;
+                        }
+                    }
+                }
             }
         }
         let floor = positions[..BODY_VERTICES]

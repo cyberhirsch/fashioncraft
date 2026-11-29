@@ -421,31 +421,35 @@ pub fn tools() -> Vec<Tool> {
         tool(
             "avatar_maker",
             "Make a new body with the avatar maker (MakeHuman shapes, Anny settings) and use \
-             it: gender (0 female to 1 male), age_years, muscle, weight, height, proportions, \
-             cupsize, firmness (settings from 0 to 1, not centimetres: for a height in cm give \
-             height_cm, which finds the setting; every answer says the body's height_cm), \
-             african/asian/european shares, measures (local \
-             adjustments -1 to 1 by name, such as waist-circ or upperarm-length), and its look \
-             (skin, eyes, hair…). start: typical (for the gender and age, the default), \
-             current (the maker's last settings) or random_realistic with seed. Without \
-             make true it only reports the settings and the measures' names. The drape is \
-             reset.",
+             it: sex ('female' or 'male') or gender (0 female to 1 male), age_years, muscle, \
+             weight, height, proportions, cupsize, firmness (settings from 0 to 1, not \
+             centimetres: for a height in cm give height_cm, which finds the setting; every \
+             answer says the body's height_cm), bulge_cm (0 to 3.5 cm male front contour \
+             projection; defaults to 0 for female or under 14 and 2.4 for adult male), \
+             african/asian/european shares, measures (local adjustments -1 to 1 by name, such as \
+             waist-circ or upperarm-length), and its look (skin, eyes, hair…, without_underwear \
+             for adults 18+). start: typical (for the gender and age, the default), current \
+             (the maker's last settings) or random_realistic with seed. Without make true it \
+             only reports the settings and the measures' names. The drape is reset.",
             object(
                 json!({
                     "start": {"type": "string", "enum": ["typical", "current", "random_realistic"]},
                     "seed": {"type": "integer", "minimum": 0},
+                    "sex": {"type": "string", "enum": ["female", "male"], "description": "Boolean sex shortcut: 'female' (gender 0) or 'male' (gender 1)"},
                     "gender": {"type": "number"}, "age_years": {"type": "number"},
                     "muscle": {"type": "number"}, "weight": {"type": "number"},
                     "height": {"type": "number", "description": "0 shortest to 1 tallest for the gender and age; not cm"},
                     "height_cm": {"type": "number", "minimum": 50, "maximum": 250, "description": "The body's height in cm: sets height to reach it, with the other settings as given"},
                     "proportions": {"type": "number"},
                     "cupsize": {"type": "number"}, "firmness": {"type": "number"},
+                    "bulge_cm": {"type": "number", "minimum": 0, "maximum": 3.5, "description": "Male front contour projection in cm (0 to 3.5; 0 for female or under 14)"},
                     "african": {"type": "number"}, "asian": {"type": "number"}, "european": {"type": "number"},
                     "measures": {"type": "object", "additionalProperties": {"type": "number"}},
                     "look": {"type": "object", "properties": {
                         "skin": {"type": "string"}, "eyes": {"type": "string"},
                         "eyebrows": {"type": "string"}, "eyelashes": {"type": "string"},
-                        "hair": {"type": "string"}, "hair_colour": {"type": "string"}
+                        "hair": {"type": "string"}, "hair_colour": {"type": "string"},
+                        "without_underwear": {"type": "boolean", "description": "Leave off painted underwear on adults (18+); ignored under 18"}
                     }},
                     "make": {"type": "boolean"}
                 }),
@@ -672,13 +676,24 @@ pub fn macro_body(
     current: crate::avatar_maker::MacroBody,
 ) -> Result<crate::avatar_maker::MacroBody, String> {
     use crate::avatar_maker::{MEASURES, MacroBody};
-    let gender = number(args, "gender").unwrap_or(current.gender);
+    let sex_gender = match args.get("sex") {
+        Some(v) => match v.as_str() {
+            Some(s) if s.eq_ignore_ascii_case("female") => Some(0.0),
+            Some(s) if s.eq_ignore_ascii_case("male") => Some(1.0),
+            Some(other) => return Err(format!("sex '{other}': female or male")),
+            None => return Err("sex must be 'female' or 'male'".into()),
+        },
+        None => None,
+    };
+    let gender = sex_gender
+        .or_else(|| number(args, "gender"))
+        .unwrap_or(current.gender);
     let age = number(args, "age_years").unwrap_or(current.age_years);
-    let mut body = match args
+    let start = args
         .get("start")
         .and_then(Value::as_str)
-        .unwrap_or("typical")
-    {
+        .unwrap_or("typical");
+    let mut body = match start {
         "typical" => MacroBody::typical(gender, age),
         "current" => current,
         "random_realistic" => MacroBody::typical(gender, age)
@@ -689,6 +704,9 @@ pub fn macro_body(
             ));
         }
     };
+    if let Some(g) = sex_gender {
+        body.gender = g;
+    }
     for (key, field) in [
         ("gender", &mut body.gender),
         ("age_years", &mut body.age_years),
@@ -705,6 +723,16 @@ pub fn macro_body(
         if let Some(v) = number(args, key) {
             *field = v;
         }
+    }
+    if let Some(v) = number(args, "bulge_cm") {
+        if !(0.0..=3.5).contains(&v) {
+            return Err("bulge_cm must be between 0 and 3.5 cm".into());
+        }
+        body.bulge_cm = v;
+    } else if start == "current"
+        && (sex_gender.is_some() || number(args, "gender").is_some() || body.age_years < 14.0)
+    {
+        body.bulge_cm = MacroBody::default_bulge_cm(body.gender, body.age_years);
     }
     if let Some(measures) = args.get("measures").and_then(Value::as_object) {
         for (name, value) in measures {
@@ -1277,6 +1305,39 @@ mod tests {
         assert_eq!(body.measures[k], 0.5);
         assert!(macro_body(&json!({"measures": {"tail": 1}}), current).is_err());
         assert!(macro_body(&json!({"age_years": 500}), current).is_err());
+
+        let male = macro_body(&json!({"sex": "male", "age_years": 25}), current).unwrap();
+        assert_eq!(male.gender, 1.0);
+        assert!((male.bulge_cm - 2.4).abs() < 1e-12);
+
+        let custom_bulge = macro_body(
+            &json!({"sex": "male", "age_years": 25, "bulge_cm": 3.2}),
+            current,
+        )
+        .unwrap();
+        assert!((custom_bulge.bulge_cm - 3.2).abs() < 1e-12);
+
+        let female = macro_body(&json!({"sex": "female", "age_years": 25}), male).unwrap();
+        assert_eq!(female.gender, 0.0);
+        assert_eq!(female.bulge_cm, 0.0);
+
+        let switched_current =
+            macro_body(&json!({"start": "current", "sex": "female"}), custom_bulge).unwrap();
+        assert_eq!(switched_current.gender, 0.0);
+        assert_eq!(switched_current.bulge_cm, 0.0);
+
+        assert!(macro_body(&json!({"sex": "other"}), current).is_err());
+        assert!(macro_body(&json!({"sex": "male", "bulge_cm": 4.0}), current).is_err());
+        assert!(macro_body(&json!({"sex": "male", "bulge_cm": -0.5}), current).is_err());
+
+        let schema = tools()
+            .into_iter()
+            .find(|t| t.name == "avatar_maker")
+            .unwrap()
+            .input_schema;
+        assert!(schema["properties"]["sex"].is_object());
+        assert!(schema["properties"]["bulge_cm"].is_object());
+        assert!(schema["properties"]["look"]["properties"]["without_underwear"].is_object());
     }
 
     #[test]

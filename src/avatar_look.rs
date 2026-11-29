@@ -533,6 +533,10 @@ pub struct Underwear {
     /// Per avatar vertex, metres: how far inside the underwear's edge it is (negative
     /// outside); the edge lies where this, spread over each triangle, crosses zero.
     pub coverage: Vec<f32>,
+    /// Whether the viewer may hide this underwear live (adults only; children under
+    /// [`ADULT_AGE`] always keep this false).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removable: bool,
 }
 
 impl Look {
@@ -752,7 +756,7 @@ pub const HAIR_COLOURS: [(&str, &str, [f32; 3]); 7] = [
     ("grey", "Grey", [0.6, 0.6, 0.6]),
 ];
 /// Colour of the underwear every skinned body wears, sRGB.
-pub const UNDERWEAR_COLOUR: [f32; 3] = [0.27, 0.27, 0.29];
+pub const UNDERWEAR_COLOUR: [f32; 3] = [0.32, 0.34, 0.37];
 /// Age, in years, from which a body may go without underwear; younger ones always wear it.
 pub const ADULT_AGE: f64 = 18.;
 
@@ -848,11 +852,12 @@ pub fn make_look(
     }
     let bare = choice.without_underwear && body.settings.age_years >= ADULT_AGE;
     if let (Some(skin), false) = (choice.skin, bare) {
-        // A top as well for women and girls, and for any body with a woman's skin.
-        let top = body.settings.gender < 0.75 || skin.contains("female");
+        let is_female =
+            skin.ends_with("_female") || (body.settings.gender < 0.5 && !skin.ends_with("_male"));
         look.underwear = Some(Underwear {
             colour: UNDERWEAR_COLOUR,
-            coverage: underwear_coverage(&body.surface, top),
+            coverage: underwear_coverage(&body.surface, is_female),
+            removable: body.settings.age_years >= ADULT_AGE,
         });
     }
     Ok(look)
@@ -920,9 +925,9 @@ fn front_section_half_width(body: &SurfaceMesh, y: f64) -> Option<f64> {
 }
 
 /// How far inside underwear each vertex of `body` (standing on y = 0, facing +z, arms away
-/// from the torso as MakeHuman's are) is, metres, negative outside: briefs, and a top when
-/// `top`. Each is a band of height round the body grown along the mesh from one vertex, so it
-/// never reaches the arms; the top stops below the armpits.
+/// from the torso as MakeHuman's are) is, metres, negative outside: fitted boxer-briefs when
+/// `!top`, or arched high-cut briefs and a bandeau top when `top`. Each region is grown along
+/// the mesh from one torso seed, so it never reaches the arms; the top stops below the armpits.
 pub fn underwear_coverage(body: &SurfaceMesh, top: bool) -> Vec<f32> {
     let v = &body.vertices;
     let mut coverage = vec![-1f64; v.len()];
@@ -936,22 +941,23 @@ pub fn underwear_coverage(body: &SurfaceMesh, top: bool) -> Vec<f32> {
     }
     let height = v.iter().map(|p| p.y).fold(0., f64::max);
     let s = height / 1.75;
-    // Vertices between heights `low` and `high` joined to `seed` through such vertices get
-    // their distance to the nearer of the two; others above or below get theirs, negative.
-    let mut band = |seed: usize, low: f64, high: f64| {
+    // Grow the connected component of vertices with `within(p) >= 0` from `seed`; vertices
+    // outside get their negative signed distance so straddling triangles interpolate cleanly,
+    // while disconnected regions (such as arms at waist height) stay excluded.
+    let mut region = |seed: usize, within_fn: &dyn Fn(DVec3) -> f64| {
         let mut inside = vec![false; v.len()];
         let mut stack = vec![seed];
         inside[seed] = true;
         while let Some(i) = stack.pop() {
             for &j in &neighbours[i] {
-                if !inside[j] && (low..=high).contains(&v[j].y) {
+                if !inside[j] && within_fn(v[j]) >= 0. {
                     inside[j] = true;
                     stack.push(j);
                 }
             }
         }
         for (i, p) in v.iter().enumerate() {
-            let within = (p.y - low).min(high - p.y);
+            let within = within_fn(*p);
             if inside[i] || within < 0. {
                 coverage[i] = coverage[i].max(within);
             }
@@ -965,7 +971,27 @@ pub fn underwear_coverage(body: &SurfaceMesh, top: bool) -> Vec<f32> {
         return vec![-1.; v.len()];
     };
     let cy = v[crotch].y;
-    band(crotch, cy - 0.025 * s, cy + 0.12 * s);
+    let cz = v[crotch].z;
+    if top {
+        // Female arched high-cut briefs: full crotch gusset rising smoothly toward the hip
+        // crease on the sides, with fuller seat coverage at the back.
+        let hip_w = front_section_half_width(body, cy + 0.08 * s)
+            .unwrap_or(0.17 * s)
+            .max(0.08 * s);
+        let high = cy + 0.12 * s;
+        region(crotch, &|p| {
+            let u = (p.x.abs() / hip_w).clamp(0.0, 1.0);
+            let front_t = ((p.z - cz) / (0.08 * s) + 0.5).clamp(0.0, 1.0);
+            let rise = (0.080 + 0.015 * front_t) * s * u.powf(1.6);
+            let low = cy - 0.025 * s + rise;
+            (p.y - low).min(high - p.y)
+        });
+    } else {
+        // Male fitted boxer-briefs: pelvis waistband descending smoothly onto the upper thighs.
+        let low = cy - 0.055 * s;
+        let high = cy + 0.135 * s;
+        region(crotch, &|p| (p.y - low).min(high - p.y));
+    }
     // The bust's front, off the middle line.
     let nipple = (0..v.len())
         .filter(|i| {
@@ -992,7 +1018,7 @@ pub fn underwear_coverage(body: &SurfaceMesh, top: bool) -> Vec<f32> {
             last = width;
         }
         if high > low + 0.03 * s {
-            band(nipple, low, high);
+            region(nipple, &|p| (p.y - low).min(high - p.y));
         }
     }
     coverage
@@ -1002,7 +1028,8 @@ pub fn underwear_coverage(body: &SurfaceMesh, top: bool) -> Vec<f32> {
 }
 
 /// Paint `underwear` over `skin` on a body of `triangles` whose corners have `uvs` (image
-/// space): every texel where the coverage, spread over its triangle, is positive.
+/// space): every texel where the coverage, spread over its triangle, is positive is shaded
+/// from the covered skin's normalized luminance with a darker elastic trim near the edge.
 pub fn paint_underwear(
     skin: &mut DecodedImage,
     triangles: &[[usize; 3]],
@@ -1010,9 +1037,12 @@ pub fn paint_underwear(
     underwear: &Underwear,
 ) {
     let [w, h] = skin.size;
-    let colour = underwear
-        .colour
-        .map(|c| (c.clamp(0., 1.) * 255.).round() as u8);
+    let total = (w as usize).saturating_mul(h as usize);
+    if total == 0 || skin.rgba.len() < total * 4 {
+        return;
+    }
+    let mut cov_map = vec![0f32; total];
+    let mut interior = vec![false; total];
     for (t, uv) in triangles.iter().zip(uvs) {
         let Some(c) = t
             .iter()
@@ -1063,11 +1093,56 @@ pub fn paint_underwear(
                 if b.iter().zip(&margin).any(|(b, m)| *b < -m) {
                     continue;
                 }
-                if b[0] * c[0] + b[1] * c[1] + b[2] * c[2] > 0. {
-                    let k = 4 * (y * w + x) as usize;
-                    skin.rgba[k..k + 3].copy_from_slice(&colour);
+                let cov_px = b[0] * c[0] + b[1] * c[1] + b[2] * c[2];
+                if cov_px > 0. {
+                    let idx = (y * w + x) as usize;
+                    if cov_px > cov_map[idx] {
+                        cov_map[idx] = cov_px;
+                    }
+                    if b[0] >= 0. && b[1] >= 0. && b[2] >= 0. {
+                        interior[idx] = true;
+                    }
                 }
             }
+        }
+    }
+    let luminance = |c: &[u8]| {
+        0.2126 * to_linear(c[0] as f32 / 255.)
+            + 0.7152 * to_linear(c[1] as f32 / 255.)
+            + 0.0722 * to_linear(c[2] as f32 / 255.)
+    };
+    let (mut luma_sum, mut luma_count) = (0f64, 0usize);
+    for (idx, &cov_px) in cov_map.iter().enumerate() {
+        if cov_px > 0. && interior[idx] {
+            luma_sum += luminance(&skin.rgba[4 * idx..4 * idx + 4]) as f64;
+            luma_count += 1;
+        }
+    }
+    if luma_count == 0 {
+        for (idx, &cov_px) in cov_map.iter().enumerate() {
+            if cov_px > 0. {
+                luma_sum += luminance(&skin.rgba[4 * idx..4 * idx + 4]) as f64;
+                luma_count += 1;
+            }
+        }
+    }
+    if luma_count == 0 {
+        return;
+    }
+    let mean_luma = (luma_sum / luma_count as f64).max(1e-4) as f32;
+    let base = underwear.colour.map(|c| to_linear(c.clamp(0., 1.)));
+    for (idx, &cov_px) in cov_map.iter().enumerate() {
+        if cov_px <= 0. {
+            continue;
+        }
+        let k = 4 * idx;
+        let sl = luminance(&skin.rgba[k..k + 4]);
+        let mut factor = (sl / mean_luma).clamp(0.55, 1.28);
+        if cov_px <= 0.011 {
+            factor *= 0.76;
+        }
+        for (ch, &b) in base.iter().enumerate() {
+            skin.rgba[k + ch] = (to_srgb(b * factor) * 255.).round() as u8;
         }
     }
 }
