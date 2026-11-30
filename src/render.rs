@@ -1069,6 +1069,22 @@ impl Camera {
     }
 }
 
+/// Scale a requested render-target size uniformly to fit within `max` per axis while
+/// preserving its aspect ratio. Degenerate dimensions are clamped to `1..=max`.
+fn clamp_target_size(requested: [u32; 2], max: u32) -> [u32; 2] {
+    let max = max.max(1);
+    let [w, h] = [requested[0].max(1), requested[1].max(1)];
+    let largest = w.max(h);
+    if largest <= max {
+        return [w, h];
+    }
+    let scale = max as f64 / largest as f64;
+    [
+        ((w as f64 * scale).round() as u32).clamp(1, max),
+        ((h as f64 * scale).round() as u32).clamp(1, max),
+    ]
+}
+
 pub struct Viewport {
     pub appearance: appearance::Appearance,
     supports_msaa4: bool,
@@ -1557,8 +1573,9 @@ impl Viewport {
             display,
         } = model;
         let device = &self.render_state.device;
+        let requested = size;
         let max = device.limits().max_texture_dimension_2d.min(4096);
-        let size = size.map(|s| s.clamp(1, max));
+        let size = clamp_target_size(requested, max);
         let samples = self.appearance.samples(self.supports_msaa4);
         if samples != self.samples {
             self.pipeline = Self::mesh_pipeline(device, samples, false);
@@ -1618,7 +1635,10 @@ impl Viewport {
                     self.texture_id,
                 );
         }
-        let matrix = camera.matrix(size[0] as f32 / size[1] as f32);
+        // Compute projection aspect from the pre-clamp requested size so the rendered
+        // image matches `Camera::project(..., rect)` 1:1 without integer-rounding drift.
+        let aspect = requested[0].max(1) as f32 / requested[1].max(1) as f32;
+        let matrix = camera.matrix(aspect);
         self.render_state.queue.write_buffer(
             &self.view_uniform,
             0,
@@ -3004,6 +3024,94 @@ mod tests {
         assert!(close(mid, mean), "{mid:?} vs {mean:?}");
         assert_eq!(strain_color(0.05, 0.2, false), STRAIN_BANDS[2]);
         assert_eq!(strain_color(f64::NAN, 0.2, true), STRAIN_BANDS[0]);
+    }
+
+    #[test]
+    fn clamp_target_size_preserves_aspect_ratio_and_bounds() {
+        let wide = clamp_target_size([5944, 3104], 4096);
+        assert_eq!(wide, [4096, 2139]);
+        assert!(wide[0] <= 4096 && wide[1] <= 4096);
+        let wide_expected = 5944.0_f64 / 3104.0;
+        let wide_actual = wide[0] as f64 / wide[1] as f64;
+        assert!(
+            (wide_actual - wide_expected).abs() < 1e-3,
+            "wide aspect drifted: {wide_actual} vs {wide_expected}"
+        );
+
+        let tall = clamp_target_size([2400, 5200], 4096);
+        assert_eq!(tall, [1890, 4096]);
+        assert!(tall[0] <= 4096 && tall[1] <= 4096);
+        let tall_expected = 2400.0_f64 / 5200.0;
+        let tall_actual = tall[0] as f64 / tall[1] as f64;
+        assert!(
+            (tall_actual - tall_expected).abs() < 1e-3,
+            "tall aspect drifted: {tall_actual} vs {tall_expected}"
+        );
+
+        assert_eq!(clamp_target_size([1600, 900], 4096), [1600, 900]);
+        assert_eq!(clamp_target_size([0, 6000], 4096), [1, 4096]);
+        assert_eq!(clamp_target_size([6000, 0], 4096), [4096, 1]);
+        assert_eq!(clamp_target_size([0, 0], 4096), [1, 1]);
+        assert_eq!(clamp_target_size([5944, 3104], 1), [1, 1]);
+        assert_eq!(clamp_target_size([0, 6000], 1), [1, 1]);
+        assert_eq!(clamp_target_size([5944, 3104], 0), [1, 1]);
+    }
+
+    #[test]
+    fn wide_supersampled_target_matches_camera_projection() {
+        let rect = viewport(1486., 776.);
+        let requested = [(rect.width() * 4.) as u32, (rect.height() * 4.) as u32];
+        assert_eq!(requested, [5944, 3104]);
+        let clamped = clamp_target_size(requested, 4096);
+        assert_eq!(clamped, [4096, 2139]);
+        let requested_aspect = requested[0].max(1) as f32 / requested[1].max(1) as f32;
+
+        let project_via_matrix = |matrix: Mat4, world: Vec3| {
+            let clip = matrix * world.extend(1.);
+            assert!(clip.w > 1e-6);
+            let ndc = clip.truncate() / clip.w;
+            egui::pos2(
+                rect.left() + (ndc.x * 0.5 + 0.5) * rect.width(),
+                rect.top() + (0.5 - ndc.y * 0.5) * rect.height(),
+            )
+        };
+
+        for orthographic in [false, true] {
+            let camera = Camera {
+                orthographic,
+                ..Default::default()
+            };
+            let world = camera.target + camera.right() * 0.35 + camera.up() * 0.2;
+            let expected = camera.project(world, rect).unwrap();
+            let rendered = project_via_matrix(camera.matrix(requested_aspect), world);
+            assert!(
+                (rendered - expected).length() < 1e-4,
+                "orthographic={orthographic}: {rendered:?} vs {expected:?}"
+            );
+
+            // Equal horizontal and vertical world offsets at the target plane map to equal
+            // screen distances (no horizontal stretch).
+            let centre = project_via_matrix(camera.matrix(requested_aspect), camera.target);
+            let right_px = (project_via_matrix(
+                camera.matrix(requested_aspect),
+                camera.target + camera.right() * 0.25,
+            ) - centre)
+                .length();
+            let up_px = (project_via_matrix(
+                camera.matrix(requested_aspect),
+                camera.target + camera.up() * 0.25,
+            ) - centre)
+                .length();
+            close(right_px, up_px, 1e-3, "isotropic screen scale");
+
+            // Sanity check: independent per-axis clamping would have stretched horizontally.
+            let broken_aspect = 4096.0_f32 / 3104.0_f32;
+            let broken = project_via_matrix(camera.matrix(broken_aspect), world);
+            assert!(
+                (broken.x - expected.x).abs() > 50.,
+                "independent clamp should produce measurable horizontal stretch"
+            );
+        }
     }
 }
 
