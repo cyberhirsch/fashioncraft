@@ -239,20 +239,24 @@ fn thumbnails_show_the_body_on_a_clear_background() {
 }
 
 #[test]
-fn only_adults_may_go_without_underwear() {
+fn adults_render_bare_skin_and_children_keep_modesty_underwear() {
     let targets = MacroTargets::bundled().unwrap();
-    let choice = avatar_look::LookChoice {
-        without_underwear: true,
-        ..avatar_look::PRESETS[0].look
-    };
-    for (age, bare) in [(30., true), (18., true), (17., false), (8., false)] {
-        let made = targets.make(&MacroBody::typical(0., age)).unwrap();
-        let look = avatar_look::make_look(&made, &choice).unwrap();
-        assert_eq!(look.underwear.is_none(), bare, "age {age}");
+    for (gender, choice) in [
+        (0., avatar_look::PRESETS[0].look),
+        (1., avatar_look::PRESETS[5].look),
+    ] {
+        for (age, bare) in [(30., true), (18., true), (17., false), (8., false)] {
+            let made = targets.make(&MacroBody::typical(gender, age)).unwrap();
+            let look = avatar_look::make_look(&made, &choice).unwrap();
+            assert_eq!(look.underwear.is_none(), bare, "gender {gender}, age {age}");
+            if let Some(u) = &look.underwear {
+                assert!(
+                    !u.removable,
+                    "minor underwear is never removable (age {age})"
+                );
+            }
+        }
     }
-    let made = targets.make(&MacroBody::typical(1., 30.)).unwrap();
-    let dressed = avatar_look::make_look(&made, &avatar_look::PRESETS[5].look).unwrap();
-    assert!(dressed.underwear.is_some(), "on unless asked");
 }
 
 #[test]
@@ -279,8 +283,9 @@ fn the_library_avatars_have_human_heights() {
 }
 
 #[test]
-fn male_avatars_get_boxer_briefs_without_chest_band_and_removable_matches_age() {
+fn adult_presets_have_bare_skin_and_child_presets_keep_torso_modesty_underwear() {
     let targets = MacroTargets::bundled().unwrap();
+    let body_uvs = avatar_look::body_uvs().unwrap();
     let has_chest_band = |made: &fashioncraft::avatar_maker::MadeBody, coverage: &[f32]| {
         let v = &made.surface.vertices;
         let height = v.iter().map(|p| p.y).fold(0., f64::max);
@@ -291,43 +296,137 @@ fn male_avatars_get_boxer_briefs_without_chest_band_and_removable_matches_age() 
         let cy = v[crotch].y;
         (0..v.len()).any(|i| coverage[i] > 0. && v[i].y > cy + 0.3 * height / 1.75)
     };
+    let decode_skin = |reference: &str| {
+        let bytes = avatar_look::image_bytes(reference, std::path::Path::new(".")).unwrap();
+        let img = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        avatar_look::DecodedImage {
+            size: [img.width(), img.height()],
+            rgba: img.into_raw(),
+        }
+    };
 
-    // Regression: gender < 0.75 with a male skin (e.g. 0.6) used to get a female chest band.
+    // Regression: male child (even with gender 0.6 and male skin) gets boxer-briefs without chest band.
     let male_skin = avatar_look::PRESETS[5].look;
-    for (gender, age) in [(1.0, 28.0), (0.6, 28.0), (1.0, 8.0)] {
-        let made = targets.make(&MacroBody::typical(gender, age)).unwrap();
+    for gender in [1.0, 0.6] {
+        let made = targets.make(&MacroBody::typical(gender, 8.0)).unwrap();
         let look = avatar_look::make_look(&made, &male_skin).unwrap();
         let u = look
             .underwear
             .as_ref()
-            .expect("skinned avatar has underwear");
+            .expect("child avatar keeps modesty underwear");
         assert!(
             !has_chest_band(&made, &u.coverage),
-            "male avatar (gender={gender}, age={age}) must not have a chest band"
+            "male child avatar (gender={gender}) must not have a chest band"
         );
-        assert_eq!(u.removable, age >= avatar_look::ADULT_AGE);
+        assert!(!u.removable);
     }
 
-    // Every preset in the library has chest band iff female, and removable iff adult.
+    // Every adult preset (`age >= 18`) has bare skin (`underwear == None`) and zero painted strip
+    // in thumbnails; every child preset (`Girl · 8`, `Boy · 8`) keeps torso-only modesty underwear
+    // with `removable == false`.
+    let mut adult_count = 0usize;
+    let mut child_count = 0usize;
     for preset in avatar_look::PRESETS {
         let body = (preset.body)();
         let made = targets.make(&body).unwrap();
         let look = avatar_look::make_look(&made, &preset.look).unwrap();
-        let u = look.underwear.as_ref().expect("preset wears underwear");
-        let expected_top = preset.look.skin.is_some_and(|s| s.ends_with("_female"));
-        assert_eq!(
-            has_chest_band(&made, &u.coverage),
-            expected_top,
-            "preset {}",
-            preset.name
+        let skin_ref = look.skin.as_ref().expect("preset has skin");
+        let mut images = std::collections::BTreeMap::new();
+        images.insert(skin_ref.clone(), decode_skin(skin_ref));
+        let rendered =
+            avatar_look::thumbnail(&made.surface, Some(body_uvs), &look, &images, [80, 120]);
+        let mut bare_look = look.clone();
+        bare_look.underwear = None;
+        let bare_rendered = avatar_look::thumbnail(
+            &made.surface,
+            Some(body_uvs),
+            &bare_look,
+            &images,
+            [80, 120],
         );
-        assert_eq!(
-            u.removable,
-            body.age_years >= avatar_look::ADULT_AGE,
-            "removable for {}",
-            preset.name
-        );
+
+        if body.age_years >= avatar_look::ADULT_AGE {
+            adult_count += 1;
+            assert!(
+                look.underwear.is_none(),
+                "adult preset {} must have bare natural skin",
+                preset.name
+            );
+            assert_eq!(
+                rendered, bare_rendered,
+                "adult preset {} thumbnail must have zero painted strip",
+                preset.name
+            );
+
+            // Legacy adult `.look.json` with `removable: true` also skips painting in thumbnails.
+            let mut legacy_look = look.clone();
+            legacy_look.underwear = Some(avatar_look::Underwear {
+                colour: avatar_look::UNDERWEAR_COLOUR,
+                coverage: avatar_look::underwear_coverage(
+                    &made.surface,
+                    preset.look.skin.is_some_and(|s| s.ends_with("_female")),
+                ),
+                removable: true,
+            });
+            let legacy_rendered = avatar_look::thumbnail(
+                &made.surface,
+                Some(body_uvs),
+                &legacy_look,
+                &images,
+                [80, 120],
+            );
+            assert_eq!(
+                legacy_rendered, bare_rendered,
+                "legacy adult look for {} with removable underwear must render bare skin",
+                preset.name
+            );
+        } else {
+            child_count += 1;
+            let u = look
+                .underwear
+                .as_ref()
+                .expect("child preset wears modesty underwear");
+            assert!(
+                !u.removable,
+                "child preset {} is not removable",
+                preset.name
+            );
+            let expected_top = preset.look.skin.is_some_and(|s| s.ends_with("_female"));
+            assert_eq!(
+                has_chest_band(&made, &u.coverage),
+                expected_top,
+                "preset {}",
+                preset.name
+            );
+            // Torso-only coverage: arms/hands/elbows stay uncovered.
+            for joint in [
+                "joint-l-hand",
+                "joint-r-hand",
+                "joint-l-elbow",
+                "joint-r-elbow",
+            ] {
+                let at = made.joints[joint];
+                let near: Vec<usize> = (0..made.surface.vertices.len())
+                    .filter(|i| made.surface.vertices[*i].distance(at) < 0.08)
+                    .collect();
+                assert!(
+                    !near.is_empty() && near.iter().all(|i| u.coverage[*i] <= 0.),
+                    "{} covered {joint}",
+                    preset.name
+                );
+            }
+            assert_ne!(
+                rendered, bare_rendered,
+                "child preset {} thumbnail must show modesty underwear",
+                preset.name
+            );
+        }
     }
+    assert_eq!(adult_count, 10, "expected 10 adult presets");
+    assert_eq!(
+        child_count, 2,
+        "expected 2 child presets (Girl · 8, Boy · 8)"
+    );
 
     // Boxer-briefs descend onto the upper thighs below the crotch more than female high-cut briefs.
     let man = targets.make(&MacroBody::typical(1.0, 28.0)).unwrap();
@@ -361,21 +460,25 @@ fn male_avatars_get_boxer_briefs_without_chest_band_and_removable_matches_age() 
         min_covered_y(&female_cov)
     );
 
-    // Legacy JSON without `removable` deserializes safely with `removable == false`.
+    // Legacy JSON without `removable` deserializes safely with `removable == false`, and legacy
+    // adult JSON with `removable: true` deserializes cleanly.
     let legacy = r#"{"colour":[0.32,0.34,0.37],"coverage":[-1.0,0.02]}"#;
     let parsed: avatar_look::Underwear = serde_json::from_str(legacy).unwrap();
     assert!(!parsed.removable);
+    let legacy_adult = r#"{"colour":[0.32,0.34,0.37],"coverage":[-1.0,0.02],"removable":true}"#;
+    let parsed_adult: avatar_look::Underwear = serde_json::from_str(legacy_adult).unwrap();
+    assert!(parsed_adult.removable);
 }
 
 #[test]
 fn painted_underwear_preserves_shading_and_avoids_flat_black_on_dark_and_light_skins() {
     let targets = MacroTargets::bundled().unwrap();
     let uvs = avatar_look::body_uvs().unwrap();
-    let man = targets.make(&MacroBody::typical(1.0, 28.0)).unwrap();
+    let boy = targets.make(&MacroBody::typical(1.0, 8.0)).unwrap();
     let underwear = avatar_look::Underwear {
         colour: avatar_look::UNDERWEAR_COLOUR,
-        coverage: avatar_look::underwear_coverage(&man.surface, false),
-        removable: true,
+        coverage: avatar_look::underwear_coverage(&boy.surface, false),
+        removable: false,
     };
 
     for skin_name in ["young_caucasian_male", "young_african_male"] {
@@ -390,7 +493,7 @@ fn painted_underwear_preserves_shading_and_avoids_flat_black_on_dark_and_light_s
             size: [img.width(), img.height()],
             rgba: original.clone(),
         };
-        avatar_look::paint_underwear(&mut decoded, &man.surface.triangles, uvs, &underwear);
+        avatar_look::paint_underwear(&mut decoded, &boy.surface.triangles, uvs, &underwear);
 
         let mut changed = 0usize;
         let mut distinct = std::collections::BTreeSet::new();

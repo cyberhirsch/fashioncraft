@@ -358,8 +358,6 @@ const AVATAR: &[Item] = &[
     Run("Avatar editor…", C::OpenAvatarEditor),
     Run("Avatar library…", C::OpenAvatarLibrary),
     Run("Create avatar (MakeHuman)…", C::CreateMakeHumanAvatar),
-    S,
-    Run("Show avatar underwear", C::ToggleAvatarUnderwear),
 ];
 
 const ANIMATION: &[Item] = &[
@@ -626,7 +624,6 @@ impl Atelier {
             C::OpenAvatarEditor => self.authoring.avatar_shape.open,
             C::CreateMakeHumanAvatar => self.authoring.avatar_maker.open,
             C::OpenAvatarLibrary => self.authoring.avatar_library.open,
-            C::ToggleAvatarUnderwear => !self.authoring.avatar_look.hide_underwear,
             C::DraftTshirt => self.authoring.shirt_draft.open,
             C::ToggleHistory => self.authoring.history_ui.open,
             C::ToggleAssistant => self.assistant.open,

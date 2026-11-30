@@ -665,7 +665,6 @@ impl Atelier {
                     | Id::ImportBvh
                     | Id::OpenAvatarEditor
                     | Id::ToggleArrangementPoints
-                    | Id::ToggleAvatarUnderwear
                     | Id::ToggleSkeleton
                     | Id::TracePen3d
                     | Id::SaveAvatar
@@ -1186,16 +1185,6 @@ impl Atelier {
             }
             Id::ToggleArrangementPoints => {
                 self.authoring.arrangement.points = !self.authoring.arrangement.points;
-            }
-            Id::ToggleAvatarUnderwear => {
-                let next = self.authoring.avatar_look.hide_underwear;
-                self.authoring.avatar_look.set_show_underwear(next);
-                self.status = if next {
-                    "Avatar underwear shown"
-                } else {
-                    "Avatar underwear hidden (adult avatars)"
-                }
-                .into();
             }
             Id::ClearSceneObjects => {
                 if self.project.scene_objects.is_empty() {

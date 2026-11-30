@@ -427,10 +427,10 @@ pub fn tools() -> Vec<Tool> {
              answer says the body's height_cm), bulge_cm (0 to 3.5 cm male front contour \
              projection; defaults to 0 for female or under 14 and 2.4 for adult male), \
              african/asian/european shares, measures (local adjustments -1 to 1 by name, such as \
-             waist-circ or upperarm-length), and its look (skin, eyes, hair…, without_underwear \
-             for adults 18+). start: typical (for the gender and age, the default), current \
-             (the maker's last settings) or random_realistic with seed. Without make true it \
-             only reports the settings and the measures' names. The drape is reset.",
+             waist-circ or upperarm-length), and its look (skin, eyes, hair…). start: typical \
+             (for the gender and age, the default), current (the maker's last settings) or \
+             random_realistic with seed. Without make true it only reports the settings and the \
+             measures' names. The drape is reset.",
             object(
                 json!({
                     "start": {"type": "string", "enum": ["typical", "current", "random_realistic"]},
@@ -448,8 +448,7 @@ pub fn tools() -> Vec<Tool> {
                     "look": {"type": "object", "properties": {
                         "skin": {"type": "string"}, "eyes": {"type": "string"},
                         "eyebrows": {"type": "string"}, "eyelashes": {"type": "string"},
-                        "hair": {"type": "string"}, "hair_colour": {"type": "string"},
-                        "without_underwear": {"type": "boolean", "description": "Leave off painted underwear on adults (18+); ignored under 18"}
+                        "hair": {"type": "string"}, "hair_colour": {"type": "string"}
                     }},
                     "make": {"type": "boolean"}
                 }),
@@ -1337,7 +1336,7 @@ mod tests {
             .input_schema;
         assert!(schema["properties"]["sex"].is_object());
         assert!(schema["properties"]["bulge_cm"].is_object());
-        assert!(schema["properties"]["look"]["properties"]["without_underwear"].is_object());
+        assert!(schema["properties"]["look"]["properties"]["without_underwear"].is_null());
     }
 
     #[test]

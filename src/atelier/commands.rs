@@ -124,7 +124,6 @@ pub enum CommandId {
     OpenAvatarEditor,
     CreateMakeHumanAvatar,
     OpenAvatarLibrary,
-    ToggleAvatarUnderwear,
     DraftTshirt,
     ToggleHistory,
     ToggleAssistant,
@@ -1344,15 +1343,6 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         OpenAvatarLibrary,
         "avatar.library",
         "Avatar library…",
-        Workspace,
-        None,
-        NotUndoable,
-        NativeWorkspace
-    ),
-    entry!(
-        ToggleAvatarUnderwear,
-        "avatar.underwear",
-        "Show avatar underwear",
         Workspace,
         None,
         NotUndoable,
@@ -2609,7 +2599,6 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | RecordAnimation
         | DeleteAnimation
         | ToggleArrangementPoints
-        | ToggleAvatarUnderwear
         | AttachPins
         | DetachPins
         | AddSpiral

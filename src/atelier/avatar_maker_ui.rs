@@ -343,7 +343,6 @@ fn show_ancestry_grid(ui: &mut egui::Ui, id: &str, body: &mut MacroBody, ui_lang
 fn show_look_grid(
     ui: &mut egui::Ui,
     id_prefix: &str,
-    body: &MacroBody,
     look: &mut LookChoice,
     ui_lang: i18n::Language,
 ) {
@@ -415,21 +414,6 @@ fn show_look_grid(
                 Some(tr("Natural")),
                 ui_lang,
             );
-            ui.end_row();
-            // Children always wear it; adults may go without.
-            let adult = body.age_years >= avatar_look::ADULT_AGE;
-            let mut on = !look.without_underwear || !adult;
-            ui.label(tr("Underwear"));
-            let response = ui
-                .add_enabled(
-                    adult && look.skin.is_some(),
-                    egui::Checkbox::without_text(&mut on),
-                )
-                .on_hover_text(tr("Painted on the skin; it does not change the simulation"))
-                .on_disabled_hover_text(tr("Always on for avatars under 18 and with a skin"));
-            if response.changed() {
-                look.without_underwear = !on;
-            }
             ui.end_row();
         });
 }
@@ -545,7 +529,6 @@ impl Atelier {
                             show_look_grid(
                                 ui,
                                 "avatar.maker.look",
-                                body,
                                 look,
                                 ui_lang,
                             );
@@ -585,7 +568,6 @@ impl Atelier {
                                     show_look_grid(
                                         ui,
                                         "avatar.maker.measurements.look",
-                                        body,
                                         look,
                                         ui_lang,
                                     );
@@ -958,7 +940,7 @@ mod tests {
             .expect("look present");
         assert!(look.skin.is_some());
         assert_eq!(look.parts.len(), 4);
-        assert!(look.underwear.is_some());
+        assert!(look.underwear.is_none());
 
         let head_max_y = reloaded
             .vertices
@@ -998,10 +980,6 @@ mod tests {
             "Reset target measurements to match the base body",
             "Front contour",
             "Anatomical front projection for fitting men's underwear and trousers",
-            "Show avatar underwear",
-            "Show or hide painted underwear on adult avatars; avatars under 18 always wear it",
-            "Avatar underwear shown",
-            "Avatar underwear hidden (adult avatars)",
         ] {
             let es = i18n::tr(i18n::Language::Spanish, key);
             if key != "Base" {

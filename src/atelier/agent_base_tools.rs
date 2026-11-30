@@ -1369,9 +1369,6 @@ impl Atelier {
             if let Some(v) = choose("hair_colour", &colours)? {
                 look.hair_colour = v;
             }
-            if let Some(bare) = l.get("without_underwear").and_then(Value::as_bool) {
-                look.without_underwear = bare;
-            }
         }
         let settings = json!({
             "height_cm": height_cm,
@@ -1382,8 +1379,7 @@ impl Atelier {
             "african": body.african, "asian": body.asian, "european": body.european,
             "measures": MEASURES.iter().zip(body.measures).map(|((n, _), v)| ((*n).to_owned(), json!(v))).collect::<serde_json::Map<_, _>>(),
             "look": {"skin": look.skin, "eyes": look.eyes, "eyebrows": look.eyebrows,
-                     "eyelashes": look.eyelashes, "hair": look.hair, "hair_colour": look.hair_colour,
-                     "without_underwear": look.without_underwear},
+                     "eyelashes": look.eyelashes, "hair": look.hair, "hair_colour": look.hair_colour},
         });
         self.authoring.avatar_maker.set(body, look);
         if args.get("make").and_then(Value::as_bool) != Some(true) {

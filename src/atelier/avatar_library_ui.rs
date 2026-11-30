@@ -27,8 +27,6 @@ pub(super) struct LookCache {
     /// The avatar file, when its look file was written, and when that was last checked.
     source: Option<(PathBuf, Option<SystemTime>, Instant)>,
     loaded: Option<LoadedLook>,
-    /// Hide painted underwear on adult avatars (`underwear.removable`).
-    pub(super) hide_underwear: bool,
     /// Why the look could not be shown.
     pub error: Option<String>,
 }
@@ -109,16 +107,6 @@ fn modified(path: Option<&Path>) -> Option<SystemTime> {
 }
 
 impl LookCache {
-    /// Show or hide painted underwear on adult avatars, forcing a reload on change.
-    pub(super) fn set_show_underwear(&mut self, show: bool) {
-        let hide = !show;
-        if self.hide_underwear == hide {
-            return;
-        }
-        self.hide_underwear = hide;
-        self.source = None;
-    }
-
     /// Keep the look of the avatar at `avatar` current: read again when the avatar or its
     /// look file changed (checked once a second).
     fn refresh(&mut self, avatar: &Path) {
@@ -142,7 +130,7 @@ impl LookCache {
         let generation = self.loaded.as_ref().map_or(1, |l| l.generation + 1);
         self.loaded = None;
         self.error = None;
-        match load(avatar, generation, self.hide_underwear) {
+        match load(avatar, generation) {
             Ok(loaded) => self.loaded = loaded,
             Err(e) => self.error = Some(e),
         }
@@ -217,11 +205,7 @@ impl LookCache {
 }
 
 /// The look of the avatar at `avatar`, ready to draw; none when it has none.
-fn load(
-    avatar: &Path,
-    generation: u64,
-    hide_underwear: bool,
-) -> Result<Option<LoadedLook>, String> {
+fn load(avatar: &Path, generation: u64) -> Result<Option<LoadedLook>, String> {
     let Some(look) = avatar_look::load(avatar)? else {
         return Ok(None);
     };
@@ -247,7 +231,7 @@ fn load(
                 Some(uvs) => {
                     let mut image = decoded(reference, &dir)?;
                     if let Some(underwear) = &look.underwear
-                        && !(hide_underwear && underwear.removable)
+                        && !underwear.removable
                     {
                         avatar_look::paint_underwear(&mut image, &rest.triangles, &uvs, underwear);
                     }
@@ -577,78 +561,103 @@ impl Atelier {
 mod tests {
     use super::*;
 
+    fn raw_skin_rgba(skin_name: &str) -> Vec<u8> {
+        let reference = format!("builtin:skins/{skin_name}.jpg");
+        let image = decoded(&reference, Path::new(".")).expect("decode bundled skin");
+        graphic(image, 0).rgba
+    }
+
     #[test]
-    fn look_cache_toggles_adult_underwear_live_and_keeps_child_underwear() {
+    fn look_cache_loads_clean_adult_skin_and_keeps_child_modesty_coverage() {
         let dir = tempfile::tempdir().expect("tempdir");
 
-        // Adult male avatar: toggling show_underwear changes the loaded skin pixels and key.
-        let adult_body = MacroBody::typical(1.0, 28.0);
-        let adult_look = PRESETS[5].look;
-        let adult_obj =
-            write_made_avatar(dir.path(), &adult_body, &adult_look).expect("write adult avatar");
-        let adult_mesh = SurfaceMesh::load_obj(&adult_obj).expect("load adult mesh");
+        // Adult female and male presets load clean un-painted natural skin.
+        for preset in [&PRESETS[0], &PRESETS[5]] {
+            let body = (preset.body)();
+            assert!(body.age_years >= avatar_look::ADULT_AGE);
+            let obj =
+                write_made_avatar(dir.path(), &body, &preset.look).expect("write adult avatar");
+            let mesh = SurfaceMesh::load_obj(&obj).expect("load adult mesh");
 
-        let mut cache = LookCache::default();
-        assert!(!cache.hide_underwear);
-        cache.prepare(&adult_obj, &adult_mesh);
-        let (key_on, rgba_on) = {
-            let mut parts = Vec::new();
-            let view = cache.view(&mut parts).expect("adult look ready");
-            let (skin, _) = view.skin.expect("adult skin");
-            (skin.key, skin.rgba.clone())
-        };
+            let mut cache = LookCache::default();
+            cache.prepare(&obj, &mesh);
+            let loaded_rgba = {
+                let mut parts = Vec::new();
+                let view = cache.view(&mut parts).expect("adult look ready");
+                view.skin.expect("adult skin").0.rgba.clone()
+            };
+            let skin_name = preset.look.skin.expect("adult preset skin");
+            assert_eq!(
+                loaded_rgba,
+                raw_skin_rgba(skin_name),
+                "adult preset {} must load clean un-painted skin",
+                preset.name
+            );
+        }
 
-        cache.set_show_underwear(false);
-        assert!(cache.hide_underwear);
-        cache.prepare(&adult_obj, &adult_mesh);
-        let (key_off, rgba_off) = {
+        // Legacy saved adult `.look.json` with `removable: true` also renders clean bare skin.
+        let legacy_dir = tempfile::tempdir().expect("legacy tempdir");
+        let adult_body = (PRESETS[5].body)();
+        let legacy_obj = write_made_avatar(legacy_dir.path(), &adult_body, &PRESETS[5].look)
+            .expect("write legacy adult avatar");
+        let legacy_mesh = SurfaceMesh::load_obj(&legacy_obj).expect("load legacy adult mesh");
+        let look_path = avatar_look::look_file(&legacy_obj).expect("legacy look file");
+        let mut legacy_look = avatar_look::load(&legacy_obj)
+            .expect("read legacy look")
+            .expect("legacy look present");
+        legacy_look.underwear = Some(avatar_look::Underwear {
+            colour: avatar_look::UNDERWEAR_COLOUR,
+            coverage: avatar_look::underwear_coverage(&legacy_mesh, false),
+            removable: true,
+        });
+        std::fs::write(
+            &look_path,
+            serde_json::to_string(&legacy_look).expect("serialize legacy look"),
+        )
+        .expect("write legacy look");
+        let mut legacy_cache = LookCache::default();
+        legacy_cache.prepare(&legacy_obj, &legacy_mesh);
+        let legacy_rgba = {
             let mut parts = Vec::new();
-            let view = cache.view(&mut parts).expect("adult look reloaded");
-            let (skin, _) = view.skin.expect("adult skin");
-            (skin.key, skin.rgba.clone())
-        };
-        assert_ne!(key_on, key_off);
-        assert_ne!(
-            rgba_on, rgba_off,
-            "hiding adult underwear should restore bare skin"
-        );
-
-        cache.set_show_underwear(true);
-        cache.prepare(&adult_obj, &adult_mesh);
-        let rgba_back = {
-            let mut parts = Vec::new();
-            let view = cache.view(&mut parts).expect("adult look restored");
-            view.skin.expect("adult skin").0.rgba.clone()
-        };
-        assert_eq!(
-            rgba_on, rgba_back,
-            "showing adult underwear restores painted skin"
-        );
-
-        // Child avatar (age 8): hiding underwear has no effect because removable == false.
-        let child_body = MacroBody::typical(1.0, 8.0);
-        let child_look = PRESETS[11].look;
-        let child_obj =
-            write_made_avatar(dir.path(), &child_body, &child_look).expect("write child avatar");
-        let child_mesh = SurfaceMesh::load_obj(&child_obj).expect("load child mesh");
-
-        let mut child_cache = LookCache::default();
-        child_cache.prepare(&child_obj, &child_mesh);
-        let child_on = {
-            let mut parts = Vec::new();
-            let view = child_cache.view(&mut parts).expect("child look ready");
-            view.skin.expect("child skin").0.rgba.clone()
-        };
-        child_cache.set_show_underwear(false);
-        child_cache.prepare(&child_obj, &child_mesh);
-        let child_off = {
-            let mut parts = Vec::new();
-            let view = child_cache.view(&mut parts).expect("child look reloaded");
-            view.skin.expect("child skin").0.rgba.clone()
+            let view = legacy_cache.view(&mut parts).expect("legacy look ready");
+            view.skin.expect("legacy adult skin").0.rgba.clone()
         };
         assert_eq!(
-            child_on, child_off,
-            "child underwear must remain painted even when hide_underwear is enabled"
+            legacy_rgba,
+            raw_skin_rgba(PRESETS[5].look.skin.expect("male skin")),
+            "legacy adult look with removable underwear must skip painting"
         );
+
+        // Child age-8 presets (`Girl · 8` and `Boy · 8`) keep painted torso modesty coverage.
+        for preset in [&PRESETS[10], &PRESETS[11]] {
+            let body = (preset.body)();
+            assert!(body.age_years < avatar_look::ADULT_AGE);
+            let obj =
+                write_made_avatar(dir.path(), &body, &preset.look).expect("write child avatar");
+            let mesh = SurfaceMesh::load_obj(&obj).expect("load child mesh");
+            let saved_look = avatar_look::load(&obj)
+                .expect("read child look")
+                .expect("child look present");
+            let underwear = saved_look
+                .underwear
+                .as_ref()
+                .expect("child preset must keep modesty underwear");
+            assert!(!underwear.removable);
+
+            let mut child_cache = LookCache::default();
+            child_cache.prepare(&obj, &mesh);
+            let child_rgba = {
+                let mut parts = Vec::new();
+                let view = child_cache.view(&mut parts).expect("child look ready");
+                view.skin.expect("child skin").0.rgba.clone()
+            };
+            let skin_name = preset.look.skin.expect("child preset skin");
+            assert_ne!(
+                child_rgba,
+                raw_skin_rgba(skin_name),
+                "child preset {} must keep painted torso modesty coverage",
+                preset.name
+            );
+        }
     }
 }

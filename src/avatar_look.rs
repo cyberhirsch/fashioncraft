@@ -520,7 +520,8 @@ pub struct Look {
     pub skin: Option<String>,
     #[serde(default)]
     pub parts: Vec<LookPart>,
-    /// Underwear painted on the body, so that a skin never shows it bare.
+    /// Painted modesty underwear for child avatars under [`ADULT_AGE`]; adult avatars leave this
+    /// `None` and show natural skin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underwear: Option<Underwear>,
 }
@@ -533,8 +534,8 @@ pub struct Underwear {
     /// Per avatar vertex, metres: how far inside the underwear's edge it is (negative
     /// outside); the edge lies where this, spread over each triangle, crosses zero.
     pub coverage: Vec<f32>,
-    /// Whether the viewer may hide this underwear live (adults only; children under
-    /// [`ADULT_AGE`] always keep this false).
+    /// Legacy flag from older saved adult `.look.json` files (`true` for adults, `false` for
+    /// children under [`ADULT_AGE`]); renderers skip painting underwear when `removable` is `true`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removable: bool,
 }
@@ -755,9 +756,10 @@ pub const HAIR_COLOURS: [(&str, &str, [f32; 3]); 7] = [
     ("platinum", "Platinum", [0.88, 0.85, 0.78]),
     ("grey", "Grey", [0.6, 0.6, 0.6]),
 ];
-/// Colour of the underwear every skinned body wears, sRGB.
+/// Colour of the modesty underwear worn by child avatars under [`ADULT_AGE`], sRGB.
 pub const UNDERWEAR_COLOUR: [f32; 3] = [0.32, 0.34, 0.37];
-/// Age, in years, from which a body may go without underwear; younger ones always wear it.
+/// Age, in years, from which a body uses bare natural skin; younger avatars keep painted modesty
+/// underwear.
 pub const ADULT_AGE: f64 = 18.;
 
 /// What a look is made of, by the names in [`SKINS`], [`EYE_COLOURS`], [`EYEBROWS`],
@@ -771,9 +773,6 @@ pub struct LookChoice {
     pub hair: Option<&'static str>,
     /// One of [`HAIR_COLOURS`]; the hair's own colour when none.
     pub hair_colour: Option<&'static str>,
-    /// Leave out the underwear: only for adults, from [`ADULT_AGE`]; younger bodies wear it
-    /// whatever this says.
-    pub without_underwear: bool,
 }
 
 impl LookChoice {
@@ -792,7 +791,6 @@ impl LookChoice {
             eyelashes: Some(eyelashes),
             hair,
             hair_colour: None,
-            without_underwear: false,
         }
     }
 
@@ -850,14 +848,15 @@ pub fn make_look(
     if let Some(hair) = look.parts.iter_mut().find(|p| p.name.starts_with("hair/")) {
         hair.tint = tint;
     }
-    let bare = choice.without_underwear && body.settings.age_years >= ADULT_AGE;
-    if let (Some(skin), false) = (choice.skin, bare) {
+    if let Some(skin) = choice.skin
+        && body.settings.age_years < ADULT_AGE
+    {
         let is_female =
             skin.ends_with("_female") || (body.settings.gender < 0.5 && !skin.ends_with("_male"));
         look.underwear = Some(Underwear {
             colour: UNDERWEAR_COLOUR,
             coverage: underwear_coverage(&body.surface, is_female),
-            removable: body.settings.age_years >= ADULT_AGE,
+            removable: false,
         });
     }
     Ok(look)
@@ -1611,7 +1610,7 @@ pub fn thumbnail(
         body_uvs,
         &look.underwear,
     ) {
-        (Some(skin), Some(uvs), Some(underwear)) => {
+        (Some(skin), Some(uvs), Some(underwear)) if !underwear.removable => {
             let mut skin = DecodedImage {
                 size: skin.size,
                 rgba: skin.rgba.clone(),
