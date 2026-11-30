@@ -504,6 +504,10 @@ pub(super) fn launch_button(
         .on_hover_text(super::i18n::tr(
             language,
             "Search actions · Ctrl/Cmd+Shift+P",
+        ))
+        .on_disabled_hover_text(super::i18n::tr(
+            language,
+            "Finish the current drag, text entry or dialog first",
         ));
     named(ui, &response, "palette.open");
     response.clicked()
@@ -625,6 +629,12 @@ impl Palette {
                             egui::Button::new(label)
                                 .selected(index == self.selected && availability.is_ok()),
                         );
+                        let row = match availability {
+                            Err(reason) => {
+                                row.on_disabled_hover_text(super::i18n::tr(lang, reason.message()))
+                            }
+                            Ok(()) => row,
+                        };
                         named(ui, &row, &format!("palette.command.{}", descriptor.key));
                         if (up
                             || down

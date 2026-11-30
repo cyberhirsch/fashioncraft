@@ -173,6 +173,10 @@ impl Atelier {
                 };
                 if ui
                     .add_enabled(enabled, egui::Button::new(align_button(mode)).small())
+                    .on_disabled_hover_text(i18n::tr(
+                        ui_lang,
+                        "Select points in two or more groups, or focus a point for this alignment",
+                    ))
                     .on_hover_text(tip)
                     .clicked()
                 {
@@ -198,6 +202,7 @@ impl Atelier {
                     count >= 2,
                     egui::Button::new(i18n::tr(ui_lang, "Transform")),
                 )
+                .on_disabled_hover_text(i18n::tr(ui_lang, "Select at least two pieces"))
                 .on_hover_text(i18n::tr(
                     ui_lang,
                     "Rotate and scale the selected points about their centre",
@@ -234,6 +239,7 @@ impl Atelier {
             let scale = self.scale_inputs(ui);
             if ui
                 .add_enabled(panels.len() == 1, egui::Button::new(i18n::tr(ui_lang, "Scale piece")))
+.on_disabled_hover_text(i18n::tr(ui_lang, "Select exactly one piece"))
                 .on_hover_text(i18n::tr(ui_lang, "Scale the piece, its holes and internal lines about its centre"))
                 .clicked()
             {
@@ -256,6 +262,7 @@ impl Atelier {
                             reference.is_some(),
                             egui::Button::new(align_button(mode)).small(),
                         )
+.on_disabled_hover_text(i18n::tr(ui_lang, "Select the pieces to align and a reference piece"))
                         .on_hover_text(format!("{} edge or centre of {name}", mode.label()))
                         .clicked()
                         && let Some(reference) = reference.clone()

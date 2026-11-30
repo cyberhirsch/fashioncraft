@@ -144,23 +144,26 @@ pub(super) fn view_header(
 
 /// Shared by the real popup and CPU-only presentation tests.
 pub(super) fn appearance_controls(ui: &mut egui::Ui, value: &mut Appearance, msaa4: bool) {
+    let lang = i18n::ui_language(ui.ctx());
+    let t = |text| i18n::tr(lang, text);
     ui.set_min_width(240.);
-    ui.strong("VIEWPORT DISPLAY");
+    ui.strong(t("VIEWPORT DISPLAY"));
     ui.separator();
     ui.horizontal(|ui| {
-        ui.label("Anti-aliasing");
-        ui.selectable_value(&mut value.anti_aliasing, AntiAliasing::Off, "Off");
+        ui.label(t("Anti-aliasing"));
+        ui.selectable_value(&mut value.anti_aliasing, AntiAliasing::Off, t("Off"));
         ui.add_enabled_ui(msaa4, |ui| {
             ui.selectable_value(&mut value.anti_aliasing, AntiAliasing::Msaa4, "4× MSAA");
         })
         .response
-        .on_hover_text("Smooth silhouette edges; uses more graphics memory");
+        .on_hover_text(t("Smooth silhouette edges; uses more graphics memory"))
+        .on_disabled_hover_text(t("4× MSAA is unavailable on this adapter."));
     });
     if !msaa4 {
-        ui.small("4× MSAA is unavailable on this adapter.");
+        ui.small(t("4× MSAA is unavailable on this adapter."));
     }
     ui.separator();
-    ui.strong("Background");
+    ui.strong(t("Background"));
     ui.horizontal(|ui| {
         for (name, top, bottom, floor) in [
             ("Neutral", [128, 130, 135], [88, 90, 95], [98, 100, 105]),
@@ -168,49 +171,51 @@ pub(super) fn appearance_controls(ui: &mut egui::Ui, value: &mut Appearance, msa
             ("Light", [190, 199, 210], [231, 235, 240], [196, 203, 212]),
             ("Dark", [27, 30, 36], [65, 72, 83], [54, 61, 71]),
         ] {
-            if ui.small_button(name).clicked() {
+            if ui.small_button(t(name)).clicked() {
                 value.top = top;
                 value.bottom = bottom;
                 value.floor_color = floor;
             }
         }
     });
-    ui.checkbox(&mut value.gradient, "Gradient");
+    ui.checkbox(&mut value.gradient, t("Gradient"));
     ui.horizontal(|ui| {
         ui.color_edit_button_srgb(&mut value.top);
-        ui.label(if value.gradient {
+        ui.label(t(if value.gradient {
             "Top color"
         } else {
             "Background color"
-        });
+        }));
     });
     if value.gradient {
         ui.horizontal(|ui| {
             ui.color_edit_button_srgb(&mut value.bottom);
-            ui.label("Bottom color");
+            ui.label(t("Bottom color"));
         });
     }
     ui.separator();
-    ui.checkbox(&mut value.floor, "Ground plane");
+    ui.checkbox(&mut value.floor, t("Ground plane"));
     ui.add_enabled_ui(value.floor, |ui| {
         ui.horizontal(|ui| {
             ui.color_edit_button_srgb(&mut value.floor_color);
-            ui.label("Ground color");
+            ui.label(t("Ground color"));
         });
-        ui.checkbox(&mut value.grid, "Ground grid");
-        ui.checkbox(&mut value.shadow, "Soft ground shadow")
-            .on_hover_text(
+        ui.checkbox(&mut value.grid, t("Ground grid"));
+        ui.checkbox(&mut value.shadow, t("Soft ground shadow"))
+            .on_hover_text(t(
                 "Soft contact-style preview under the model. Does not affect simulation.",
-            );
+            ));
         if value.shadow {
             super::workspace::slim(
                 ui,
-                egui::Slider::new(&mut value.shadow_opacity, 0.0..=0.8).text("Opacity"),
+                egui::Slider::new(&mut value.shadow_opacity, 0.0..=0.8).text(t("Opacity")),
             );
         }
-    });
+    })
+    .response
+    .on_disabled_hover_text(t("Turn on the ground plane first"));
     ui.separator();
-    if ui.small_button("Reset display").clicked() {
+    if ui.small_button(t("Reset display")).clicked() {
         *value = Appearance::default();
     }
 }
@@ -283,7 +288,8 @@ impl Atelier {
         self.window_tools(ui, true);
     }
 
-    /// The one-click "X-ray comfort" switch on the left of the 3D view's header.
+    /// The one-click "X-ray comfort" switch on the left of the 3D view's header. Its width
+    /// follows its label, so the Spanish one is never cut.
     fn comfort_chip(&mut self, ui: &mut egui::Ui, row: egui::Rect) {
         let ui_lang = self.prefs.language;
         if !row.is_positive() {
@@ -291,13 +297,17 @@ impl Atelier {
         }
         let compact = row.width() < 430.;
         let on = self.prefs.garment_display.body_comfort;
-        let label = egui::RichText::new(i18n::tr(ui_lang, "X-ray comfort")).size(11.5);
-        let label = if on {
-            label.color(Color32::from_rgb(0xff, 0xe6, 0xfb))
-        } else {
-            label
-        };
-        let width = 96.;
+        let palette = super::workspace::comfort_chip_colors(ui.visuals(), on);
+        let label = egui::RichText::new(i18n::tr(ui_lang, "X-ray comfort"))
+            .size(11.5)
+            .color(palette.ink);
+        let galley = egui::WidgetText::from(label.clone()).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
+        );
+        let width = comfort_chip_width(galley.size().x);
         let at = egui::Rect::from_min_size(
             egui::pos2(
                 row.left() + if compact { 30. } else { 6. },
@@ -308,11 +318,8 @@ impl Atelier {
         let button = egui::Button::new(label)
             .selected(on)
             .corner_radius(10.)
-            .fill(if on {
-                Color32::from_rgb(0x7a, 0x2a, 0x72)
-            } else {
-                ui.visuals().widgets.inactive.weak_bg_fill
-            });
+            .stroke(Stroke::new(1., palette.border))
+            .fill(palette.fill);
         let response = ui
             .put(at, button)
             .on_hover_text(i18n::tr(
@@ -324,26 +331,12 @@ impl Atelier {
         }
     }
 
-    pub(super) fn inspector(&mut self, ui: &mut egui::Ui) {
+    /// The property editor: what is selected as a chip, then the Piece, Fabric and
+    /// Simulation tabs.
+    pub(super) fn property_editor(&mut self, ui: &mut egui::Ui) {
         let ui_lang = self.prefs.language;
-        let title = super::workspace::pane_title(ui, i18n::tr(ui_lang, "Object browser"));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(title), |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .small_button("×")
-                    .on_hover_text(i18n::tr(
-                        ui_lang,
-                        "Hide the inspector · Window › Properties inspector shows it again",
-                    ))
-                    .clicked()
-                {
-                    self.prefs.workspace.inspector_open = false;
-                }
-            });
-        });
-        self.object_browser(ui);
-        ui.add_space(4.);
-        super::workspace::pane_title(ui, i18n::tr(ui_lang, "Property editor"));
+        let context = self.selection_context();
+        super::selection_context::chip(ui, ui_lang, &context);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.;
             for (tab, label) in [
@@ -399,14 +392,17 @@ impl Atelier {
                             self.remesh();
                         }
                         ui.small(format!(
-                            "{} vertices · {} triangles",
+                            "{} {} · {} {}",
                             self.scene.state.x.len(),
-                            self.scene.garment.mesh.triangles.len()
+                            i18n::tr(ui_lang, "vertices"),
+                            self.scene.garment.mesh.triangles.len(),
+                            i18n::tr(ui_lang, "triangles")
                         ));
                     });
                     group_title(ui, i18n::tr(ui_lang, "Solver settings"));
                     prop_row(ui, i18n::tr(ui_lang, "GPU compute"), |ui| {
-                        ui.checkbox(&mut self.gpu, "");
+                        ui.checkbox(&mut self.gpu, "")
+                            .on_hover_text(i18n::tr(ui_lang, "Run the solver's heavy passes on the graphics card"));
                     });
                     prop_row(ui, i18n::tr(ui_lang, "Iterations"), |ui| {
                         slim(ui, egui::Slider::new(&mut self.settings.iterations, 2..=128));
@@ -507,6 +503,12 @@ impl Atelier {
     }
 }
 
+/// The comfort chip's width for a label `text_w` wide: the label and its padding, never less
+/// than the 96 px the chip had with its English label.
+pub(super) fn comfort_chip_width(text_w: f32) -> f32 {
+    (text_w + 22.).max(96.).ceil()
+}
+
 impl Atelier {
     pub(super) fn garment_view(&mut self, ui: &mut egui::Ui) {
         let ui_lang = self.prefs.language;
@@ -535,6 +537,7 @@ impl Atelier {
         // What the tool needs right now floats at the bottom of the 3D view instead of pushing
         // it down.
         let pane = ui.max_rect();
+        self.avatar_pill(&ctx, pane);
         let capsule_ctx = ui.ctx().clone();
         super::workspace::floating_capsule(&capsule_ctx, "garment-capsule", pane, |ui| {
             self.sewing_strip(ui, true);

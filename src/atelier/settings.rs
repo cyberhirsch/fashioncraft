@@ -352,24 +352,28 @@ pub(super) fn window(
         return;
     }
     let mut edited = false;
-    egui::Window::new("Preferences")
+    let lang = prefs.language;
+    let t = |text| super::i18n::tr(lang, text);
+    egui::Window::new(t("Preferences"))
+        .id(egui::Id::new("preferences-window"))
         .open(open)
         .resizable(true)
         .default_width(340.)
+        .constrain_to(ctx.content_rect())
         .show(ctx, |ui| {
-            super::workspace::group_title(ui, "Appearance");
+            super::workspace::group_title(ui, t("Appearance"));
             ui.horizontal(|ui| {
-                ui.label("Theme");
+                ui.label(t("Theme"));
                 edited |= ui
-                    .selectable_value(&mut prefs.theme, ThemeChoice::Light, "Light")
+                    .selectable_value(&mut prefs.theme, ThemeChoice::Light, t("Light"))
                     .changed();
                 edited |= ui
-                    .selectable_value(&mut prefs.theme, ThemeChoice::Dark, "Dark")
+                    .selectable_value(&mut prefs.theme, ThemeChoice::Dark, t("Dark"))
                     .changed();
             });
-            ui.small("Viewport appearance: use the gear above the 3D view. Pane sizes: drag a divider; double-click to reset.");
+            ui.small(t("Viewport appearance: use the gear above the 3D view. Pane sizes: drag a divider; double-click to reset."));
             ui.horizontal(|ui| {
-                ui.label("Language");
+                ui.label(t("Language"));
                 for language in super::i18n::Language::ALL {
                     edited |= ui
                         .selectable_value(&mut prefs.language, language, language.name())
@@ -377,20 +381,20 @@ pub(super) fn window(
                 }
             })
             .response
-            .on_hover_text("Language of the menus and the tool rows of the views");
+            .on_hover_text(t("Language of the menus and the tool rows of the views"));
             ui.horizontal(|ui| {
-                ui.label("Keyboard map");
+                ui.label(t("Keyboard map"));
                 for map in super::keymap::KeymapName::ALL {
                     edited |= ui
-                        .selectable_value(&mut prefs.keymap, map, map.label())
+                        .selectable_value(&mut prefs.keymap, map, t(map.label()))
                         .changed();
                 }
             })
             .response
-            .on_hover_text(
+            .on_hover_text(t(
                 "Compatible: the single keys garment designers know (S rectangle, H polygon, \
                  Cmd+K freeze…). FashionCraft classic: this editor's earlier keys (G, R, M, K, D)",
-            );
+            ));
             ui.horizontal(|ui| {
                 ui.label(super::i18n::tr(prefs.language, "Navigation"));
                 for mode in NavigationMode::ALL {
@@ -410,9 +414,9 @@ pub(super) fn window(
             ));
 
             ui.separator();
-            super::workspace::group_title(ui, "Board");
+            super::workspace::group_title(ui, t("Board"));
             ui.horizontal(|ui| {
-                ui.label("Snap step (mm)");
+                ui.label(t("Snap step (mm)"));
                 edited |= ui
                     .add(
                         egui::DragValue::new(&mut prefs.snap_mm)
@@ -423,18 +427,36 @@ pub(super) fn window(
             });
 
             ui.separator();
-            super::workspace::group_title(ui, "Overlays");
+            super::workspace::group_title(ui, t("Overlays"));
             edited |= ui
-                .checkbox(&mut prefs.seam_links, "Seam links enabled at startup")
+                .checkbox(&mut prefs.seam_links, t("Seam links enabled at startup"))
                 .changed();
             edited |= ui
-                .checkbox(&mut prefs.wireframe, "Wireframe enabled at startup")
+                .checkbox(&mut prefs.wireframe, t("Wireframe enabled at startup"))
                 .changed();
 
             ui.separator();
-            super::workspace::group_title(ui, "Simulation defaults for next launch");
+            super::workspace::group_title(ui, t("Dock"));
+            edited |= ui
+                .checkbox(
+                    &mut prefs.workspace.dock.auto_collapse,
+                    t("Fold the dock to its icon rail when the 2D view gets narrow"),
+                )
+                .changed();
             ui.horizontal(|ui| {
-                ui.label("Time step (s)");
+                ui.label(t("Floating panel opacity"));
+                edited |= super::workspace::slim(
+                    ui,
+                    egui::Slider::new(&mut prefs.workspace.dock.float_opacity, 0.6..=1.0)
+                        .fixed_decimals(2),
+                )
+                .changed();
+            });
+
+            ui.separator();
+            super::workspace::group_title(ui, t("Simulation defaults for next launch"));
+            ui.horizontal(|ui| {
+                ui.label(t("Time step (s)"));
                 edited |= ui
                     .add(
                         egui::DragValue::new(&mut prefs.dt)
@@ -444,7 +466,7 @@ pub(super) fn window(
                     .changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Iterations");
+                ui.label(t("Iterations"));
                 edited |= ui
                     .add(
                         egui::DragValue::new(&mut prefs.iterations)
@@ -514,11 +536,11 @@ pub(super) fn window(
             );
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Restore defaults").clicked() {
+                if ui.button(t("Restore defaults")).clicked() {
                     *prefs = Preferences::default();
                     edited = true;
                 }
-                ui.small(format!("Stored as {FILE_NAME} in the session folder"));
+                ui.small(format!("{} {FILE_NAME}", t("Stored in the session folder as")));
             });
         });
     *changed |= edited;
@@ -555,6 +577,7 @@ fn mcp_entry() -> String {
 /// Install the workspace chrome for the selected theme, and select that theme so
 /// widgets that branch on `dark_mode` agree with the installed palette.
 pub(super) fn apply(ctx: &egui::Context, prefs: &Preferences) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(super::i18n::LANGUAGE_KEY), prefs.language));
     ctx.set_theme(match prefs.theme {
         ThemeChoice::Light => egui::Theme::Light,
         ThemeChoice::Dark => egui::Theme::Dark,

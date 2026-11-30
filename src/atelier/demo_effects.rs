@@ -154,7 +154,7 @@ pub(super) fn effects() -> Vec<Step> {
                 a.authoring.selected = None;
                 a.authoring.edge = Some(edge("front", SEAM));
                 a.authoring.selection.seam = Some(SEAM.into());
-                a.prefs.workspace.inspector_open = true;
+                a.prefs.workspace.show_inspector();
                 Ok(())
             },
         ),

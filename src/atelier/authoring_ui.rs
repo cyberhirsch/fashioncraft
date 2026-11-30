@@ -109,7 +109,10 @@ pub(super) struct AuthoringUi {
     pub board: super::board::Board,
     pub measure: super::measure::Tape,
     pub edge: Option<BoundaryRef>,
-    pub hover_edge: Option<BoundaryRef>,
+    /// The boundary under the pointer in either view (see `hover.rs`).
+    pub hover: super::hover::HoverState,
+    /// The numbers typed beside the pointer while drawing (`Tab` on the 2D board).
+    pub numeric_hud: Option<super::board_hud::CursorNumericHud>,
     pub replace: bool,
     pub ends: Vec<BoundaryRef>,
     /// Where each of `ends` was clicked, along its boundary (0 at its start, 1 at its end).
@@ -304,6 +307,8 @@ fn dart_controls(
     template: &fashioncraft::garment::GarmentTemplate,
     selected: Option<(&str, &str)>,
 ) -> Option<Command> {
+    let lang = i18n::ui_language(ui.ctx());
+    let t = |text: &'static str| i18n::tr(lang, text);
     if draft
         .as_ref()
         .is_some_and(|d| selected != Some((d.panel.as_str(), d.edge.as_str())))
@@ -316,7 +321,7 @@ fn dart_controls(
         // Retain this row while open so fields do not move after the opening click.
         let open = ui.add_enabled(
             available.is_ok() && draft.is_none(),
-            egui::Button::new("Cut-and-sewn dart…"),
+            egui::Button::new(t("Cut-and-sewn dart…")),
         );
         #[cfg(test)]
         super::authoring_smoke::widget_harness::named(ui, &open, "dart.open");
@@ -335,7 +340,7 @@ fn dart_controls(
         ("depth", "Inward depth", &mut d.depth_mm),
     ] {
         ui.horizontal(|ui| {
-            ui.label(label);
+            ui.label(t(label));
             let _field = ui.add(
                 egui::TextEdit::singleline(value)
                     .id_salt(("dart", panel, edge, id))
@@ -351,7 +356,7 @@ fn dart_controls(
     let command = d.command(template);
     match &command {
         Ok(_) => {
-            ui.small("Preview on the 2D board. Apply cuts away the triangle and sews its legs; the full contour is validated on Apply.");
+            ui.small(t("Preview on the 2D board. Apply cuts away the triangle and sews its legs; the full contour is validated on Apply."));
         }
         Err(reason) => {
             ui.colored_label(ui.visuals().warn_fg_color, reason);
@@ -359,8 +364,8 @@ fn dart_controls(
     }
     let (apply, cancel) = ui
         .horizontal(|ui| {
-            let apply = ui.add_enabled(command.is_ok(), egui::Button::new("Apply dart"));
-            let cancel = ui.button("Cancel dart");
+            let apply = ui.add_enabled(command.is_ok(), egui::Button::new(t("Apply dart")));
+            let cancel = ui.button(t("Cancel dart"));
             #[cfg(test)]
             {
                 super::authoring_smoke::widget_harness::named(ui, &apply, "dart.apply");
@@ -435,6 +440,8 @@ pub(super) fn marking_controls(
     draft: &mut MarkingsDraft,
     targets: &mut Vec<(String, egui::Rect)>,
 ) -> Option<Command> {
+    let lang = i18n::ui_language(ui.ctx());
+    let t = |text: &'static str| i18n::tr(lang, text);
     let length = polygon
         .closed_boundary(name)
         .map(|p| polyline_length(&p))
@@ -454,9 +461,9 @@ pub(super) fn marking_controls(
     }
 
     ui.separator();
-    ui.strong("Seam allowance");
+    ui.strong(t("Seam allowance"));
     ui.horizontal(|ui| {
-        ui.label("Width");
+        ui.label(t("Width"));
         markings_mm_field(ui, &mut draft.allowance_mm, "markings.allowance", targets);
     });
     let allowance_m = authoring::mm_to_m(draft.allowance_mm);
@@ -471,9 +478,9 @@ pub(super) fn marking_controls(
     let (apply, clear) = ui
         .horizontal(|ui| {
             let apply = ui
-                .add_enabled(allowance_ok, egui::Button::new("Apply allowance"))
-                .on_hover_text("Offset this boundary outward to make the cutting line");
-            let clear = ui.add_enabled(stored, egui::Button::new("Clear allowance"));
+                .add_enabled(allowance_ok, egui::Button::new(t("Apply allowance")))
+                .on_hover_text(t("Offset this boundary outward to make the cutting line"));
+            let clear = ui.add_enabled(stored, egui::Button::new(t("Clear allowance")));
             markings_mark(ui, &apply, "markings_allowance", targets);
             markings_mark(ui, &clear, "markings_clear", targets);
             (apply.clicked(), clear.clicked())
@@ -489,12 +496,12 @@ pub(super) fn marking_controls(
         }
     }
 
-    ui.strong("Notches");
-    ui.small("Marks the sewing line; the cut edge is drawn unmarked.");
+    ui.strong(t("Notches"));
+    ui.small(t("Marks the sewing line; the cut edge is drawn unmarked."));
     ui.horizontal_wrapped(|ui| {
-        ui.label("At");
+        ui.label(t("At"));
         markings_mm_field(ui, &mut draft.notch_at_mm, "markings.notch_at", targets);
-        ui.label("Length");
+        ui.label(t("Length"));
         markings_mm_field(ui, &mut draft.notch_len_mm, "markings.notch_len", targets);
     });
     ui.horizontal(|ui| {
@@ -518,8 +525,8 @@ pub(super) fn marking_controls(
         ui.colored_label(ui.visuals().warn_fg_color, error);
     }
     let add = ui
-        .add_enabled(notch_error.is_none(), egui::Button::new("Add notch"))
-        .on_hover_text("Slit: 1 mm from each end; V: its full span stays inside");
+        .add_enabled(notch_error.is_none(), egui::Button::new(t("Add notch")))
+        .on_hover_text(t("Slit: 1 mm from each end; V: its full span stays inside"));
     markings_mark(ui, &add, "markings_notch", targets);
 
     let mut command = None;
@@ -557,7 +564,7 @@ pub(super) fn marking_controls(
                         NotchKind::Slit => "slit",
                     }
                 ));
-                let button = ui.small_button("Remove");
+                let button = ui.small_button(t("Remove"));
                 markings_mark(ui, &button, format!("markings_remove_{i}"), targets);
                 if button.clicked() {
                     remove = Some(Command::RemoveNotch {
@@ -569,13 +576,13 @@ pub(super) fn marking_controls(
             });
         }
     } else {
-        ui.small("No notches on this boundary.");
+        ui.small(t("No notches on this boundary."));
     }
     if command.is_none() {
         command = remove;
     }
 
-    let cancel = ui.button("Cancel draft");
+    let cancel = ui.button(t("Cancel draft"));
     markings_mark(ui, &cancel, "markings.cancel", targets);
     if cancel.clicked() {
         draft.allowance_mm = if stored {
@@ -761,6 +768,8 @@ fn construction_controls(
     template: &fashioncraft::garment::GarmentTemplate,
     target: &ConstructionRef,
 ) -> ConstructionControls {
+    let lang = i18n::ui_language(ui.ctx());
+    let t = |text: &'static str| i18n::tr(lang, text);
     let choices: Vec<_> = template
         .panels
         .iter()
@@ -895,7 +904,7 @@ fn construction_controls(
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
     }
-    let apply = ui.add_enabled(preview.is_ok(), egui::Button::new("Apply construction"));
+    let apply = ui.add_enabled(preview.is_ok(), egui::Button::new(t("Apply construction")));
     #[cfg(test)]
     super::authoring_smoke::widget_harness::named(ui, &apply, "construction.apply");
     let command = if apply.clicked() {
@@ -1760,7 +1769,7 @@ impl Atelier {
                             self.authoring.anchor_x_mm = authoring::m_to_mm(polygon.points[k].x);
                             self.authoring.anchor_y_mm = authoring::m_to_mm(polygon.points[k].y);
                         }
-                        ui.strong(format!("Point {} (mm)", k + 1));
+                        ui.strong(format!("{} {} (mm)", i18n::tr(ui_lang, "Point"), k + 1));
                         ui.horizontal_wrapped(|ui| {
                             ui.label("X");
                             millimetre_field(ui, &mut self.authoring.anchor_x_mm);
@@ -1791,7 +1800,7 @@ impl Atelier {
                             ),
                         ] {
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(label);
+                                ui.label(i18n::tr(ui_lang, label));
                                 for (step_label, step) in steps {
                                     if ui.small_button(step_label).clicked() {
                                         self.edit(Command::Nudge {

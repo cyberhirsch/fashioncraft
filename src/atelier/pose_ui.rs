@@ -18,7 +18,7 @@ pub(super) struct PoseUi {
     pub draft: Option<AvatarPose>,
     /// Bones of the current avatar, for the X-ray view, keyed by the joints they came from.
     bones: Option<(String, Arc<Rig>)>,
-    error: Option<String>,
+    pub(super) error: Option<String>,
     /// A pose change in progress while the cloth stays on the body.
     transition: Option<Transition>,
     /// The limb whose end is being dragged, and the camera-facing plane it moves in.
@@ -202,169 +202,163 @@ impl Atelier {
         }
     }
 
-    pub(super) fn pose_window(&mut self, ctx: &egui::Context) {
+    /// The Pose tab of the dock's Avatar panel.
+    pub(super) fn pose_panel(&mut self, ui: &mut egui::Ui) {
         let ui_lang = self.prefs.language;
-        if !self.authoring.pose.open {
-            return;
-        }
         if self.authoring.pose.draft.is_none() {
             match self.current_pose() {
                 Ok(p) => self.authoring.pose.draft = Some(p),
                 Err(e) => self.authoring.pose.error = Some(e),
             }
         }
-        let mut open = true;
         let mut apply = None;
-        egui::Window::new(i18n::tr(ui_lang, "Avatar pose"))
-            .open(&mut open)
-            .default_width(300.)
-            .resizable(false)
-            .show(ctx, |ui| {
-                let state = &mut self.authoring.pose;
-                if let Some(e) = &state.error {
-                    ui.colored_label(ui.visuals().error_fg_color, e);
-                    return;
+        {
+            let ui: &mut egui::Ui = ui;
+            let state = &mut self.authoring.pose;
+            if let Some(e) = &state.error {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+                return;
+            }
+            let Some(draft) = state.draft.as_mut() else {
+                return;
+            };
+            super::workspace::prop_row(ui, i18n::tr(ui_lang, "Preset"), |ui| {
+                for name in avatar_rig::PRESETS {
+                    if ui.small_button(i18n::tr(ui_lang, name)).clicked()
+                        && let Some(p) = avatar_rig::preset(name)
+                    {
+                        draft.pose = p;
+                    }
                 }
-                let Some(draft) = state.draft.as_mut() else {
-                    return;
-                };
-                super::workspace::prop_row(ui, i18n::tr(ui_lang, "Preset"), |ui| {
-                    for name in avatar_rig::PRESETS {
-                        if ui.small_button(i18n::tr(ui_lang, name)).clicked()
-                            && let Some(p) = avatar_rig::preset(name)
-                        {
-                            draft.pose = p;
+            });
+            // The user's own poses: click to use, right-click to forget.
+            let user_poses = &mut self.prefs.user_poses;
+            if !user_poses.is_empty() {
+                let mut forget = None;
+                super::workspace::prop_row(ui, i18n::tr(ui_lang, "My poses"), |ui| {
+                    for (name, pose) in user_poses.iter() {
+                        let button = ui.small_button(name).on_hover_text(i18n::tr(
+                            ui_lang,
+                            "Use this pose · right-click to delete it",
+                        ));
+                        if button.clicked() {
+                            draft.pose = pose.clone();
+                        }
+                        if button.secondary_clicked() {
+                            forget = Some(name.clone());
                         }
                     }
                 });
-                // The user's own poses: click to use, right-click to forget.
-                let user_poses = &mut self.prefs.user_poses;
-                if !user_poses.is_empty() {
-                    let mut forget = None;
-                    super::workspace::prop_row(ui, i18n::tr(ui_lang, "My poses"), |ui| {
-                        for (name, pose) in user_poses.iter() {
-                            let button = ui.small_button(name).on_hover_text(i18n::tr(
-                                ui_lang,
-                                "Use this pose · right-click to delete it",
-                            ));
-                            if button.clicked() {
-                                draft.pose = pose.clone();
-                            }
-                            if button.secondary_clicked() {
-                                forget = Some(name.clone());
-                            }
-                        }
-                    });
-                    if let Some(name) = forget {
-                        user_poses.remove(&name);
-                    }
+                if let Some(name) = forget {
+                    user_poses.remove(&name);
                 }
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut state.new_name)
-                            .hint_text(i18n::tr(ui_lang, "Pose name"))
-                            .char_limit(super::settings::POSE_NAME_MAX)
-                            .desired_width(150.),
-                    );
-                    let name = state.new_name.trim().to_string();
-                    let room = user_poses.len() < super::settings::USER_POSES_MAX
-                        || user_poses.contains_key(&name);
-                    if ui
-                        .add_enabled(
-                            !name.is_empty() && room,
-                            egui::Button::new(i18n::tr(ui_lang, "Save pose")),
+            }
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.new_name)
+                        .hint_text(i18n::tr(ui_lang, "Pose name"))
+                        .char_limit(super::settings::POSE_NAME_MAX)
+                        .desired_width(150.),
+                );
+                let name = state.new_name.trim().to_string();
+                let room = user_poses.len() < super::settings::USER_POSES_MAX
+                    || user_poses.contains_key(&name);
+                if ui
+                    .add_enabled(
+                        !name.is_empty() && room,
+                        egui::Button::new(i18n::tr(ui_lang, "Save pose")),
+                    )
+                    .on_hover_text(i18n::tr(
+                        ui_lang,
+                        "Keep this pose under its name for every project",
+                    ))
+                    .clicked()
+                {
+                    user_poses.insert(name, draft.pose.clone());
+                    state.new_name.clear();
+                }
+            });
+            ui.separator();
+            let names: Vec<String> = avatar_rig::built_in_bone_names(&draft.joints)
+                .into_iter()
+                .map(String::from)
+                .chain(draft.added_bones.iter().map(|b| b.name.clone()))
+                .collect();
+            state.bone = state.bone.min(names.len() - 1);
+            egui::ComboBox::from_label(i18n::tr(ui_lang, "Bone"))
+                .selected_text(names[state.bone].as_str())
+                .show_ui(ui, |ui| {
+                    for (k, name) in names.iter().enumerate() {
+                        ui.selectable_value(&mut state.bone, k, name.as_str());
+                    }
+                });
+            let bone = names[state.bone].to_string();
+            let mut angles = draft.pose.0.get(&bone).copied().unwrap_or([0.; 3]);
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                for (axis, value) in ["X", "Y", "Z"].iter().zip(angles.iter_mut()) {
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(value)
+                                .range(-180.0..=180.)
+                                .speed(0.5)
+                                .prefix(format!("{axis} "))
+                                .suffix("°"),
                         )
+                        .changed();
+                }
+            });
+            ui.small(i18n::tr(
+                ui_lang,
+                "Turns about the bone's joint, around the world axes at rest; children follow.",
+            ));
+            if changed {
+                if angles == [0.; 3] {
+                    draft.pose.0.remove(&bone);
+                } else {
+                    draft.pose.0.insert(bone, angles);
+                }
+            }
+            ui.separator();
+            let moving = state.transition.as_ref().map(|t| t.step * 100 / t.steps);
+            if let Some(percent) = moving {
+                ui.label(format!("Moving into the pose… {percent} %"));
+            }
+            ui.add_enabled_ui(moving.is_none(), |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .button(i18n::tr(ui_lang, "Move into pose"))
                         .on_hover_text(i18n::tr(
                             ui_lang,
-                            "Keep this pose under its name for every project",
+                            "Move the avatar into this pose while simulating: the drape \
+                                 follows the body",
                         ))
                         .clicked()
                     {
-                        user_poses.insert(name, draft.pose.clone());
-                        state.new_name.clear();
+                        apply = Some((draft.clone(), true));
+                    }
+                    if ui
+                        .button(i18n::tr(ui_lang, "Apply and restart"))
+                        .on_hover_text(i18n::tr(
+                            ui_lang,
+                            "Rebuild the avatar in this pose at once; the drape starts again",
+                        ))
+                        .clicked()
+                    {
+                        apply = Some((draft.clone(), false));
+                    }
+                    if ui.button(i18n::tr(ui_lang, "Rest")).clicked() {
+                        draft.pose = Default::default();
                     }
                 });
-                ui.separator();
-                let names: Vec<String> = avatar_rig::built_in_bone_names(&draft.joints)
-                    .into_iter()
-                    .map(String::from)
-                    .chain(draft.added_bones.iter().map(|b| b.name.clone()))
-                    .collect();
-                state.bone = state.bone.min(names.len() - 1);
-                egui::ComboBox::from_label(i18n::tr(ui_lang, "Bone"))
-                    .selected_text(names[state.bone].as_str())
-                    .show_ui(ui, |ui| {
-                        for (k, name) in names.iter().enumerate() {
-                            ui.selectable_value(&mut state.bone, k, name.as_str());
-                        }
-                    });
-                let bone = names[state.bone].to_string();
-                let mut angles = draft.pose.0.get(&bone).copied().unwrap_or([0.; 3]);
-                let mut changed = false;
-                ui.horizontal(|ui| {
-                    for (axis, value) in ["X", "Y", "Z"].iter().zip(angles.iter_mut()) {
-                        changed |= ui
-                            .add(
-                                egui::DragValue::new(value)
-                                    .range(-180.0..=180.)
-                                    .speed(0.5)
-                                    .prefix(format!("{axis} "))
-                                    .suffix("°"),
-                            )
-                            .changed();
-                    }
-                });
-                ui.small(i18n::tr(
-                    ui_lang,
-                    "Turns about the bone's joint, around the world axes at rest; children follow.",
-                ));
-                if changed {
-                    if angles == [0.; 3] {
-                        draft.pose.0.remove(&bone);
-                    } else {
-                        draft.pose.0.insert(bone, angles);
-                    }
-                }
-                ui.separator();
-                let moving = state.transition.as_ref().map(|t| t.step * 100 / t.steps);
-                if let Some(percent) = moving {
-                    ui.label(format!("Moving into the pose… {percent} %"));
-                }
-                ui.add_enabled_ui(moving.is_none(), |ui| {
-                    ui.horizontal(|ui| {
-                        if ui
-                            .button(i18n::tr(ui_lang, "Move into pose"))
-                            .on_hover_text(i18n::tr(
-                                ui_lang,
-                                "Move the avatar into this pose while simulating: the drape \
-                                 follows the body",
-                            ))
-                            .clicked()
-                        {
-                            apply = Some((draft.clone(), true));
-                        }
-                        if ui
-                            .button(i18n::tr(ui_lang, "Apply and restart"))
-                            .on_hover_text(i18n::tr(
-                                ui_lang,
-                                "Rebuild the avatar in this pose at once; the drape starts again",
-                            ))
-                            .clicked()
-                        {
-                            apply = Some((draft.clone(), false));
-                        }
-                        if ui.button(i18n::tr(ui_lang, "Rest")).clicked() {
-                            draft.pose = Default::default();
-                        }
-                    });
-                });
-                ui.checkbox(
-                    &mut state.skeleton,
-                    i18n::tr(ui_lang, "Show skeleton (X-ray)"),
-                );
-                if state.skeleton {
-                    let at_rest = draft.pose.is_empty();
-                    ui.add_enabled_ui(at_rest, |ui| {
+            });
+            ui.checkbox(
+                &mut state.skeleton,
+                i18n::tr(ui_lang, "Show skeleton (X-ray)"),
+            );
+            if state.skeleton {
+                let at_rest = draft.pose.is_empty();
+                ui.add_enabled_ui(at_rest, |ui| {
                         ui.checkbox(&mut state.move_joints, i18n::tr(ui_lang, "Move joints"))
                             .on_hover_text(i18n::tr(
                                 ui_lang,
@@ -375,12 +369,12 @@ impl Atelier {
                                 "Put the avatar at rest to move its joints",
                             ));
                     });
-                    if !at_rest {
-                        state.move_joints = false;
-                    }
+                if !at_rest {
+                    state.move_joints = false;
                 }
-                ui.separator();
-                ui.collapsing(super::workspace::section(i18n::tr(ui_lang, "Bones and skin weights")), |ui| {
+            }
+            ui.separator();
+            ui.collapsing(super::workspace::section(i18n::tr(ui_lang, "Bones and skin weights")), |ui| {
                     let mut remove = None;
                     for (k, b) in draft.added_bones.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -474,11 +468,6 @@ impl Atelier {
                         "Apply and restart uses the new bones and weights.",
                     ));
                 });
-            });
-        self.authoring.pose.open &= open;
-        if !self.authoring.pose.open {
-            self.authoring.pose.draft = None;
-            self.authoring.pose.error = None;
         }
         match apply {
             Some((pose, true)) => {

@@ -16,6 +16,13 @@ enum Pick {
     Fabric(String),
 }
 
+/// A click in the Avatar tab.
+enum AvatarPick {
+    Body,
+    Scene,
+    Library,
+}
+
 /// One row of the piece list: its name, fabric and anything unusual about its state.
 fn piece_row(
     t: &fashioncraft::garment::GarmentTemplate,
@@ -140,7 +147,7 @@ fn piece_list_row(
         painter.circle_filled(
             egui::pos2(right - 3.5, rect.center().y),
             3.5,
-            Color32::from_rgb(0xff, 0xc1, 0x4d),
+            super::workspace::warn_ink(visuals),
         );
         right -= 13.;
     }
@@ -148,7 +155,7 @@ fn piece_list_row(
     let x = frame.right() + 10.;
     let room = (right - x).max(20.);
     let ink = if chosen {
-        Color32::from_rgb(0xf2, 0xc5, 0xee)
+        super::workspace::sel_ink(visuals)
     } else {
         visuals.text_color()
     };
@@ -280,6 +287,8 @@ impl Atelier {
             .data(|d| d.get_temp::<String>(fabric_id))
             .filter(|id| t.fabrics.iter().any(|f| &f.id == id));
         let mut chose_fabric = None;
+        let mut avatar_pick: Option<AvatarPick> = None;
+        let avatar_open = self.authoring.pose.open || self.authoring.avatar_shape.open;
         egui::ScrollArea::vertical()
             .id_salt(("object-browser-list", tab))
             .max_height(if tab == BrowserTab::Pieces {
@@ -413,21 +422,44 @@ impl Atelier {
                             .avatar_pose
                             .as_ref()
                             .is_some_and(|p| !p.pose.is_empty());
-                        super::workspace::list_row(
+                        let body = super::workspace::list_row(
                             ui,
                             None,
                             avatar.as_ref(),
                             i18n::tr(ui_lang, if posed { "Posed" } else { "Rest pose" }),
-                            false,
-                        );
+                            avatar_open,
+                        )
+                        .on_hover_text(i18n::tr(
+                            ui_lang,
+                            "Open the avatar's pose and measurements",
+                        ));
+                        if body.clicked() {
+                            avatar_pick = Some(AvatarPick::Body);
+                        }
                         for object in &self.project.scene_objects {
-                            super::workspace::list_row(
+                            let row = super::workspace::list_row(
                                 ui,
                                 None,
                                 &object.name,
                                 i18n::tr(ui_lang, "Object"),
                                 false,
-                            );
+                            )
+                            .on_hover_text(i18n::tr(ui_lang, "Open the scene's objects"));
+                            if row.clicked() {
+                                avatar_pick = Some(AvatarPick::Scene);
+                            }
+                        }
+                        let library = ui
+                            .add(
+                                egui::Button::new(i18n::tr(ui_lang, "Choose or create avatar…"))
+                                    .small(),
+                            )
+                            .on_hover_text(i18n::tr(
+                                ui_lang,
+                                "Ready-made avatars, or a new one from measurements",
+                            ));
+                        if library.clicked() {
+                            avatar_pick = Some(AvatarPick::Library);
                         }
                     }
                 }
@@ -438,6 +470,15 @@ impl Atelier {
         let current_fabric = chose_fabric.or(current_fabric);
         let shift = ui.input(|i| i.modifiers.shift);
         self.pick_object(pick, shift);
+        match avatar_pick {
+            Some(AvatarPick::Body) => {
+                self.dock.avatar_tab = super::dock::AvatarTab::Pose;
+                self.dock_focus(super::dock::PanelId::AvatarPose);
+            }
+            Some(AvatarPick::Scene) => self.authoring.scene.open = true,
+            Some(AvatarPick::Library) => self.authoring.avatar_library.open = true,
+            None => {}
+        }
         if tab == BrowserTab::Pieces {
             self.sew_status(ui);
             self.archive_list(ui);
@@ -584,179 +625,14 @@ impl Atelier {
         }
     }
 
-    pub(super) fn object_browser_window(&mut self, ctx: &egui::Context) {
-        let ui_lang = self.prefs.language;
+    /// Window › Object browser: the browser is the dock's first panel, so the command brings
+    /// it forward instead of opening a second copy in a window of its own.
+    pub(super) fn object_browser_window(&mut self, _ctx: &egui::Context) {
         if !self.authoring.object_browser.open {
             return;
         }
-        let selected = self.selected_panels();
-        let t = &self.project.template;
-        let piece_name = |id: &str| {
-            t.panels
-                .iter()
-                .find(|p| p.id == id)
-                .map_or(id.to_string(), |p| p.name.clone())
-        };
-        let mut open = true;
-        let mut pick = None;
-        egui::Window::new(i18n::tr(ui_lang, "Object browser"))
-            .open(&mut open)
-            .default_width(300.)
-            .default_height(440.)
-            .show(ctx, |ui| {
-                // A tree, not property groups: no bands behind its branches.
-                ui.visuals_mut().collapsing_header_frame = false;
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        egui::CollapsingHeader::new(i18n::tr(ui_lang, "Avatar"))
-                            .id_salt("objects.avatar")
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                let avatar = self
-                                    .project
-                                    .avatar_path
-                                    .file_stem()
-                                    .map_or("avatar".into(), |s| s.to_string_lossy());
-                                ui.label(avatar.as_ref());
-                                let posed = self
-                                    .project
-                                    .avatar_pose
-                                    .as_ref()
-                                    .is_some_and(|p| !p.pose.is_empty());
-                                ui.small(i18n::tr(
-                                    ui_lang,
-                                    if posed { "Posed" } else { "Rest pose" },
-                                ));
-                                if let Some(animation) = &self.project.avatar_animation {
-                                    ui.small(format!(
-                                        "{} · {} {}",
-                                        i18n::tr(ui_lang, "Animation"),
-                                        animation.keys.len(),
-                                        i18n::tr(ui_lang, "keys")
-                                    ));
-                                }
-                                for object in &self.project.scene_objects {
-                                    ui.label(format!(
-                                        "{} · {}",
-                                        i18n::tr(ui_lang, "Object"),
-                                        object.name
-                                    ));
-                                }
-                            });
-                        egui::CollapsingHeader::new(format!(
-                            "{} · {}",
-                            i18n::tr(ui_lang, "Garment"),
-                            t.name
-                        ))
-                        .id_salt("objects.garment")
-                        .default_open(true)
-                        .show(ui, |ui| {
-                            egui::CollapsingHeader::new(format!(
-                                "{} ({})",
-                                i18n::tr(ui_lang, "Pieces"),
-                                t.panels.len()
-                            ))
-                            .id_salt("objects.pieces")
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                for p in &t.panels {
-                                    if ui
-                                        .selectable_label(
-                                            selected.contains(&p.id),
-                                            piece_row(t, p, ui_lang),
-                                        )
-                                        .clicked()
-                                    {
-                                        pick = Some(Pick::Piece(p.id.clone()));
-                                    }
-                                }
-                            });
-                            egui::CollapsingHeader::new(format!(
-                                "{} ({})",
-                                i18n::tr(ui_lang, "Fabrics"),
-                                t.fabrics.len()
-                            ))
-                            .id_salt("objects.fabrics")
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                for f in &t.fabrics {
-                                    let used = t.panels.iter().filter(|p| p.fabric == f.id).count();
-                                    if ui
-                                        .selectable_label(
-                                            false,
-                                            format!(
-                                                "{} · {used} {}",
-                                                f.name,
-                                                i18n::tr(ui_lang, "pieces")
-                                            ),
-                                        )
-                                        .on_hover_text(i18n::tr(
-                                            ui_lang,
-                                            "Select the pieces cut from this fabric",
-                                        ))
-                                        .clicked()
-                                        && used > 0
-                                    {
-                                        pick = Some(Pick::Fabric(f.id.clone()));
-                                    }
-                                }
-                            });
-                            ui.label(format!(
-                                "{} ({})",
-                                i18n::tr(ui_lang, "Seams"),
-                                t.seams.len()
-                            ));
-                            egui::CollapsingHeader::new(format!(
-                                "{} ({})",
-                                i18n::tr(ui_lang, "Trims"),
-                                t.trims.len()
-                            ))
-                            .id_salt("objects.trims")
-                            .show(ui, |ui| {
-                                for trim in &t.trims {
-                                    ui.label(format!(
-                                        "{} · {}",
-                                        i18n::tr(ui_lang, trim_kind(&trim.kind)),
-                                        piece_name(&trim.panel_id)
-                                    ));
-                                }
-                            });
-                            egui::CollapsingHeader::new(format!(
-                                "{} ({})",
-                                i18n::tr(ui_lang, "Graphics"),
-                                t.graphics.len()
-                            ))
-                            .id_salt("objects.graphics")
-                            .show(ui, |ui| {
-                                for g in &t.graphics {
-                                    ui.label(format!(
-                                        "{} · {}",
-                                        g.asset_id,
-                                        piece_name(&g.panel_id)
-                                    ));
-                                }
-                            });
-                            let holds = [
-                                ("Pins", t.pin_targets.len()),
-                                ("Tacks", t.tacks.len()),
-                                ("Internal lines with folds", t.line_folds.len()),
-                                ("Elastic lines", t.line_springs.len()),
-                                (
-                                    "Archived pieces",
-                                    t.archive.iter().map(|a| a.ids.len()).sum(),
-                                ),
-                            ];
-                            for (name, count) in holds {
-                                if count > 0 {
-                                    ui.label(format!("{} ({count})", i18n::tr(ui_lang, name)));
-                                }
-                            }
-                        });
-                    });
-            });
-        self.authoring.object_browser.open &= open;
-        let shift = ctx.input(|i| i.modifiers.shift);
-        self.pick_object(pick, shift);
+        self.authoring.object_browser.open = false;
+        self.prefs.workspace.show_inspector();
+        self.dock_focus(super::dock::PanelId::ObjectBrowser);
     }
 }

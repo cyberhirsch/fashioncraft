@@ -65,6 +65,12 @@ pub(super) fn write_avatar(
     Ok(obj)
 }
 
+/// The avatar at `path` measured in centimetres (height, bust, waist, hip, arm, inseam), or
+/// None when it cannot be measured.
+pub(super) fn summary_cm(path: &std::path::Path) -> Option<[f64; 6]> {
+    measure(path).ok().map(|m| centimetres(&m.now))
+}
+
 fn centimetres(m: &BodyMeasurements) -> [f64; 6] {
     [
         m.height_m, m.bust_m, m.waist_m, m.hip_m, m.arm_m, m.inseam_m,
@@ -73,11 +79,9 @@ fn centimetres(m: &BodyMeasurements) -> [f64; 6] {
 }
 
 impl Atelier {
-    pub(super) fn avatar_shape_window(&mut self, ctx: &egui::Context) {
+    /// The Measurements tab of the dock's Avatar panel.
+    pub(super) fn avatar_shape_panel(&mut self, ui: &mut egui::Ui) {
         let ui_lang = self.prefs.language;
-        if !self.authoring.avatar_shape.open {
-            return;
-        }
         let path = self.project.avatar_path.clone();
         let state = &mut self.authoring.avatar_shape;
         if state.measured.as_ref().map(|(p, _)| p) != Some(&path) {
@@ -86,54 +90,50 @@ impl Atelier {
             state.measured = Some((path, measured));
             state.error = None;
         }
-        let mut open = true;
         let mut make = false;
-        egui::Window::new(i18n::tr(ui_lang, "Avatar editor"))
-            .open(&mut open)
-            .resizable(false)
-            .default_width(300.)
-            .show(ctx, |ui| {
-                let Some((_, measured)) = &state.measured else {
+        {
+            let ui: &mut egui::Ui = ui;
+            let Some((_, measured)) = &state.measured else {
+                return;
+            };
+            let measured = match measured {
+                Ok(m) => m,
+                Err(e) => {
+                    ui.colored_label(Color32::LIGHT_RED, e);
                     return;
-                };
-                let measured = match measured {
-                    Ok(m) => m,
-                    Err(e) => {
-                        ui.colored_label(Color32::LIGHT_RED, e);
-                        return;
-                    }
-                };
-                let now = centimetres(&measured.now);
-                let target = state.target.get_or_insert(now);
-                ui.small(i18n::tr(ui_lang, "Girths are taken around the torso: bust at the chest, the narrowest waist, the widest hip."));
-                egui::Grid::new("avatar.measurements")
-                    .num_columns(3)
-                    .show(ui, |ui| {
-                        ui.label("");
-                        ui.strong(i18n::tr(ui_lang, "Now"));
-                        ui.strong(i18n::tr(ui_lang, "New"));
+                }
+            };
+            let now = centimetres(&measured.now);
+            let target = state.target.get_or_insert(now);
+            ui.small(i18n::tr(ui_lang, "Girths are taken around the torso: bust at the chest, the narrowest waist, the widest hip."));
+            egui::Grid::new("avatar.measurements")
+                .num_columns(3)
+                .show(ui, |ui| {
+                    ui.label("");
+                    ui.strong(i18n::tr(ui_lang, "Now"));
+                    ui.strong(i18n::tr(ui_lang, "New"));
+                    ui.end_row();
+                    for (k, name) in ["Height", "Bust", "Waist", "Hip", "Arm length", "Inseam"]
+                        .iter()
+                        .enumerate()
+                    {
+                        ui.label(i18n::tr(ui_lang, name));
+                        ui.label(format!("{:.1} cm", now[k]));
+                        ui.add(
+                            egui::DragValue::new(&mut target[k])
+                                .range(match k {
+                                    0 => 50.0..=250.0,
+                                    4 => 15.0..=120.0,
+                                    5 => 20.0..=140.0,
+                                    _ => 30.0..=220.0,
+                                })
+                                .speed(0.5)
+                                .suffix(" cm"),
+                        );
                         ui.end_row();
-                        for (k, name) in ["Height", "Bust", "Waist", "Hip", "Arm length", "Inseam"]
-                            .iter()
-                            .enumerate()
-                        {
-                            ui.label(i18n::tr(ui_lang, name));
-                            ui.label(format!("{:.1} cm", now[k]));
-                            ui.add(
-                                egui::DragValue::new(&mut target[k])
-                                    .range(match k {
-                                        0 => 50.0..=250.0,
-                                        4 => 15.0..=120.0,
-                                        5 => 20.0..=140.0,
-                                        _ => 30.0..=220.0,
-                                    })
-                                    .speed(0.5)
-                                    .suffix(" cm"),
-                            );
-                            ui.end_row();
-                        }
-                    });
-                ui.horizontal(|ui| {
+                    }
+                });
+            ui.horizontal(|ui| {
                     if ui.button(i18n::tr(ui_lang, "Reset")).clicked() {
                         *target = now;
                     }
@@ -145,11 +145,10 @@ impl Atelier {
                         make = true;
                     }
                 });
-                if let Some(e) = &state.error {
-                    ui.colored_label(Color32::LIGHT_RED, e);
-                }
-            });
-        self.authoring.avatar_shape.open &= open;
+            if let Some(e) = &state.error {
+                ui.colored_label(Color32::LIGHT_RED, e);
+            }
+        }
         if make && let Err(e) = self.make_shaped_avatar() {
             self.authoring.avatar_shape.error = Some(e);
         }

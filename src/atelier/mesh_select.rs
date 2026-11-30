@@ -361,6 +361,7 @@ impl Atelier {
                             !selected.is_empty(),
                             egui::Button::new(t("Freeze in place")),
                         )
+.on_disabled_hover_text(t("Select cloth points first"))
                         .on_hover_text(t(
                             "Hold the selected points where they are: they are pinned",
                         ))
@@ -370,6 +371,7 @@ impl Atelier {
                     }
                     if ui
                         .add_enabled(!selected.is_empty(), egui::Button::new(t("Release")))
+.on_disabled_hover_text(t("Select cloth points first"))
                         .on_hover_text(t("Let the selected points move again"))
                         .clicked()
                     {
@@ -380,6 +382,7 @@ impl Atelier {
                     }
                     let subdivide = ui
                         .add_enabled(!selected.is_empty(), egui::Button::new(t("Subdivide")))
+.on_disabled_hover_text(t("Select cloth points first"))
                         .on_hover_text(t(
                             "Mesh the selected cloth finer: its triangles split in half, the rest of the piece stays as it is",
                         ));
@@ -392,6 +395,7 @@ impl Atelier {
                             !selected.is_empty(),
                             egui::Button::new(t("Remove subdivision")),
                         )
+.on_disabled_hover_text(t("Select cloth points first"))
                         .on_hover_text(t("Mesh the selected pieces evenly again"))
                         .clicked()
                     {
@@ -402,6 +406,7 @@ impl Atelier {
                             !selected.is_empty(),
                             egui::Button::new(t("Clear selection")),
                         )
+.on_disabled_hover_text(t("Select cloth points first"))
                         .clicked()
                     {
                         action = Some("clear");

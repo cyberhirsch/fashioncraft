@@ -683,7 +683,7 @@ impl Atelier {
             return Err(self.status.clone());
         }
         self.authoring.selection.seam = Some(seam.id.clone());
-        self.prefs.workspace.inspector_open = true;
+        self.prefs.workspace.show_inspector();
         self.status = format!(
             "Seam {} torn from 40 to 60 % · change it under Tears · simulate to see it open",
             seam.id
@@ -697,7 +697,7 @@ impl Atelier {
             .chosen_seam()
             .ok_or("Select a seam (or a sewn segment) first")?;
         self.authoring.selection.seam = Some(seam.id.clone());
-        self.prefs.workspace.inspector_open = true;
+        self.prefs.workspace.show_inspector();
         self.status = format!("Tears of seam {} are under Tears in the inspector", seam.id);
         Ok(())
     }

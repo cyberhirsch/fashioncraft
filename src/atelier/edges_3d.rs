@@ -89,7 +89,7 @@ impl Atelier {
                 edge: Some(name),
                 range: [0., 1.],
             };
-            self.authoring.hover_edge = Some(edge.clone());
+            self.authoring.hover.set(Some(edge.clone()));
             if response.clicked() {
                 let t = self.boundary_parameter(&edge, rect, pointer, true);
                 self.pick_sewing_boundary(edge, t, pointer);
@@ -191,11 +191,8 @@ impl Atelier {
                     range: [0., 1.],
                 };
                 let active = self.seam_edge_highlighted(&edge);
-                let hover = self
-                    .authoring
-                    .hover_edge
-                    .as_ref()
-                    .is_some_and(|e| same_edge(e, &edge));
+                // The edge under the pointer, in either view, and the edges sewn to it.
+                let hover = self.hover_touches(&edge);
                 let endpoint = self.authoring.ends.iter().position(|e| same_edge(e, &edge));
                 let selected = self.panel_selected(&panel.id);
                 if (!show && !active && !selected) || (hidden_line && !active && endpoint.is_none())

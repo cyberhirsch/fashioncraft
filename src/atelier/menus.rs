@@ -619,7 +619,9 @@ impl Atelier {
             C::SplitView => self.prefs.workspace.mode == layout::ViewMode::Split,
             C::GarmentView => self.prefs.workspace.mode == layout::ViewMode::Garment,
             C::PatternView => self.prefs.workspace.mode == layout::ViewMode::Patterns,
-            C::ToggleInspector => self.prefs.workspace.inspector_open,
+            C::ToggleInspector => {
+                self.prefs.workspace.inspector_open && self.prefs.workspace.dock.drawer_shown()
+            }
             C::ToggleLibrary => self.authoring.library.open,
             C::ToggleSkeleton => self.authoring.pose.skeleton,
             C::ToggleArrangementPoints => self.authoring.arrangement.points,

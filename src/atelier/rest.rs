@@ -79,6 +79,64 @@ impl RestWatch {
     }
 }
 
+/// What the simulation is doing, as the toolbar's button and the status bar's dot show it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum SimUiState {
+    /// No pieces: nothing to simulate.
+    Empty,
+    /// Paused, and the pattern, a seam or a fabric changed since the cloth last moved.
+    Stale,
+    /// Running; `progress` estimates how close the cloth is to rest, 0 to 1 (a UI estimate
+    /// from the settling speed, not a convergence proof).
+    Simulating { progress: f32 },
+    /// Running but asleep: the cloth came to rest and waits for the next change.
+    Settled,
+    /// Paused by hand, nothing changed since.
+    Paused,
+}
+
+impl SimUiState {
+    pub(super) fn derive(
+        pieces: usize,
+        playing: bool,
+        resting: bool,
+        stale: bool,
+        progress: f32,
+    ) -> Self {
+        if pieces == 0 {
+            Self::Empty
+        } else if playing && resting {
+            Self::Settled
+        } else if playing {
+            Self::Simulating {
+                progress: if progress.is_finite() {
+                    progress.clamp(0., 1.)
+                } else {
+                    0.
+                },
+            }
+        } else if stale {
+            Self::Stale
+        } else {
+            Self::Paused
+        }
+    }
+}
+
+/// How close cloth moving at `v` is to the settling speed, 0 (fast) to 1 (still), for a
+/// progress hint. Root-mean-square speed against [`SETTLED_RMS_SPEED`], on a log scale.
+pub(super) fn settling_progress(v: &[DVec3]) -> f32 {
+    if v.is_empty() {
+        return 0.;
+    }
+    let rms = (v.iter().map(|v| v.length_squared()).sum::<f64>() / v.len() as f64).sqrt();
+    if rms <= SETTLED_RMS_SPEED {
+        return 1.;
+    }
+    // Ten times the settling speed or more reads as 0 %.
+    (1. - (rms / SETTLED_RMS_SPEED).log10()).clamp(0., 1.) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +210,27 @@ mod tests {
         assert!(!watch.observe(0.1, &slow));
         assert!(!watch.observe(0.4, &slow));
         assert!(watch.observe(0.6, &slow));
+    }
+
+    #[test]
+    fn resting_sets_settled_state_not_simulating() {
+        use super::SimUiState as S;
+        assert_eq!(S::derive(0, true, true, true, 1.), S::Empty);
+        assert_eq!(S::derive(3, true, true, false, 1.), S::Settled);
+        assert_eq!(
+            S::derive(3, true, false, false, 0.4),
+            S::Simulating { progress: 0.4 }
+        );
+        assert_eq!(
+            S::derive(3, true, false, false, f32::NAN),
+            S::Simulating { progress: 0. }
+        );
+        assert_eq!(S::derive(3, false, false, true, 0.), S::Stale);
+        assert_eq!(S::derive(3, false, false, false, 0.), S::Paused);
+        let still = vec![DVec3::ZERO; 4];
+        assert_eq!(super::settling_progress(&still), 1.);
+        let fast = vec![DVec3::new(100. * SETTLED_RMS_SPEED, 0., 0.); 4];
+        assert_eq!(super::settling_progress(&fast), 0.);
+        assert_eq!(super::settling_progress(&[]), 0.);
     }
 }

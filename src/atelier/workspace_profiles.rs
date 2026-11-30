@@ -303,8 +303,9 @@ fn named(_ui: &egui::Ui, _response: &egui::Response, _name: &str) {
     #[cfg(test)]
     super::authoring_smoke::widget_harness::named(_ui, _response, _name);
 }
-fn button(ui: &mut egui::Ui, name: &str, label: &str, enabled: bool) -> bool {
-    let r = ui.add_enabled(enabled, egui::Button::new(label));
+/// A dialog button; a disabled one says why on hover.
+fn button(ui: &mut egui::Ui, name: &str, label: &str, enabled: bool, reason: &str) -> bool {
+    let r = super::workspace::action_button(ui, label, enabled, reason);
     named(ui, &r, name);
     r.clicked()
 }
@@ -334,30 +335,36 @@ impl ProfileUi {
             return None;
         }
         let mut restore = None;
+        let lang = super::i18n::ui_language(ctx);
+        let t = |text| super::i18n::tr(lang, text);
+        // Why a profile button is off: no profile chosen, or no valid name typed.
+        let pick_first = t("Select a saved profile first");
+        let name_first = t("Type a new name (1–48 characters) first");
+        let full = t("Type a new name first; at most 32 profiles are kept");
         let modal = egui::Modal::new(egui::Id::new("workspace-profiles")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width()-64.).clamp(200.,500.));
-            ui.heading("Workspace profiles");
-            ui.small("Layout, viewport, tool rail and overlay visibility. Garment and simulation settings stay unchanged.");
+            ui.heading(t("Workspace profiles"));
+            ui.small(t("Layout, viewport, tool rail and overlay visibility. Garment and simulation settings stay unchanged."));
             if let Some(error)=&self.error { ui.colored_label(egui::Color32::LIGHT_RED,error); }
             if self.error.is_some() && self.store.is_some() && self.pending.is_none()
-                && button(ui,"profiles.reload","Reload saved profiles",true) {
+                && button(ui,"profiles.reload",t("Reload saved profiles"),true,"") {
                 match Store::load(path) {
                     Ok(store)=>{self.store=Some(store);self.selected=None;self.error=None;},
                     Err(e)=>self.error=Some(e),
                 }
             }
             if self.store.is_none() {
-                ui.label("The existing file is preserved. Fix it or move it aside, then retry.");
-                if button(ui,"profiles.retry","Retry loading",true) { self.begin(path); }
+                ui.label(t("The existing file is preserved. Fix it or move it aside, then retry."));
+                if button(ui,"profiles.retry",t("Retry loading"),true,"") { self.begin(path); }
             }
             if self.pending.is_some() {
                 let label=match self.pending.as_ref().unwrap() {
-                    Pending::Replace(name,_)=>format!("Replace saved profile ‘{name}’ with the current presentation?"),
-                    Pending::Remove(name)=>format!("Remove saved profile ‘{name}’?"),
+                    Pending::Replace(name,_)=>format!("{} ‘{name}’?", t("Replace this saved profile with the current presentation:")),
+                    Pending::Remove(name)=>format!("{} ‘{name}’?", t("Remove saved profile")),
                 };
                 ui.label(label);
                 ui.horizontal(|ui| {
-                    if button(ui,"profiles.confirm","Confirm",true) {
+                    if button(ui,"profiles.confirm",t("Confirm"),true,"") {
                         let action=self.pending.take().unwrap();
                         let result=match (self.store.as_mut(),action) {
                             (Some(store),Pending::Replace(name,snapshot))=>store.save_profile(path,&name,snapshot,true),
@@ -366,7 +373,7 @@ impl ProfileUi {
                         };
                         match result { Ok(())=>{self.error=None;self.selected=None;}, Err(e)=>self.error=Some(e) }
                     }
-                    if button(ui,"profiles.cancel_change","Cancel change",true) { self.pending=None; }
+                    if button(ui,"profiles.cancel_change",t("Cancel change"),true,"") { self.pending=None; }
                 });
             } else if let Some(store)=&mut self.store {
                 let height=(ctx.content_rect().height()-330.).clamp(70.,240.);
@@ -376,40 +383,40 @@ impl ProfileUi {
                         named(ui,&r,&format!("profiles.row.{index}"));
                         if r.clicked() { self.selected=Some(profile.name.clone()); }
                     }
-                    if store.profiles.is_empty() {ui.label("No saved profiles yet");}
+                    if store.profiles.is_empty() {ui.label(t("No saved profiles yet"));}
                 });
-                let r=ui.add(egui::TextEdit::singleline(&mut self.name).char_limit(48).hint_text("Name for new or renamed profile"));
+                let r=ui.add(egui::TextEdit::singleline(&mut self.name).char_limit(48).hint_text(t("Name for new or renamed profile")));
                 named(ui,&r,"profiles.name");
-                if button(ui,"profiles.save","Save current as new",valid_name(&self.name).is_ok() && store.profiles.len()<MAX_PROFILES) {
+                if button(ui,"profiles.save",t("Save current as new"),valid_name(&self.name).is_ok() && store.profiles.len()<MAX_PROFILES,full) {
                     match store.save_profile(path,&self.name,current.clone(),false) {
                         Ok(())=>{self.selected=Some(self.name.clone());self.error=None;}, Err(e)=>self.error=Some(e),
                     }
                 }
                 let rename_target=self.selected.as_ref().filter(|name|store.profiles.iter().any(|p|&p.name==*name)).cloned();
-                if button(ui,"profiles.rename","Rename selected",rename_target.is_some() && valid_name(&self.name).is_ok()) {
+                if button(ui,"profiles.rename",t("Rename selected"),rename_target.is_some() && valid_name(&self.name).is_ok(),if rename_target.is_some() {name_first} else {pick_first}) {
                     match store.rename(path,rename_target.as_deref().unwrap(),&self.name) {
                         Ok(())=>{self.selected=Some(self.name.clone());self.error=None;}, Err(e)=>self.error=Some(e),
                     }
                 }
                 let duplicate= self.selected.as_ref().and_then(|name|store.profiles.iter().find(|p|&p.name==name)).cloned();
-                if button(ui,"profiles.duplicate","Duplicate selected",duplicate.is_some() && valid_name(&self.name).is_ok() && store.profiles.len()<MAX_PROFILES) {
+                if button(ui,"profiles.duplicate",t("Duplicate selected"),duplicate.is_some() && valid_name(&self.name).is_ok() && store.profiles.len()<MAX_PROFILES,if duplicate.is_some() {full} else {pick_first}) {
                     match store.save_profile(path,&self.name,duplicate.unwrap().snapshot,false) {
                         Ok(())=>{self.selected=Some(self.name.clone());self.error=None;}, Err(e)=>self.error=Some(e),
                     }
                 }
                 ui.horizontal(|ui| {
                     let selected=self.selected.as_ref().and_then(|name|store.profiles.iter().find(|p|&p.name==name)).cloned();
-                    if button(ui,"profiles.restore","Restore",selected.is_some()) {
+                    if button(ui,"profiles.restore",t("Restore"),selected.is_some(),pick_first) {
                         match store.ensure_current(path) {
                             Ok(()) => restore=selected.as_ref().map(|p|p.snapshot.clone()),
                             Err(e) => self.error=Some(e),
                         }
                     }
-                    if button(ui,"profiles.replace","Replace…",selected.is_some()) { self.pending=selected.as_ref().map(|p|Pending::Replace(p.name.clone(),current.clone())); }
-                    if button(ui,"profiles.remove","Remove…",selected.is_some()) { self.pending=selected.map(|p|Pending::Remove(p.name)); }
+                    if button(ui,"profiles.replace",t("Replace…"),selected.is_some(),pick_first) { self.pending=selected.as_ref().map(|p|Pending::Replace(p.name.clone(),current.clone())); }
+                    if button(ui,"profiles.remove",t("Remove…"),selected.is_some(),pick_first) { self.pending=selected.map(|p|Pending::Remove(p.name)); }
                 });
             }
-            if button(ui,"profiles.close","Close",true) {self.open=false; self.pending=None;}
+            if button(ui,"profiles.close",t("Close"),true,"") {self.open=false; self.pending=None;}
         });
         // Backdrop dismissal cancels the whole dialog, including an unconfirmed
         // replacement/removal. Keep Escape's existing one-level-back behavior.

@@ -96,6 +96,158 @@ pub(super) fn app_ink(visuals: &egui::Visuals) -> Color32 {
     }
 }
 
+/// Text and marks on a solid fill of [`accent`]: dark ink on the light fuchsia of the dark
+/// theme, white on the deep fuchsia of the light one (both at least 4.5:1).
+pub(super) const ON_ACCENT_DARK: Color32 = hex(0x1b1b1f);
+pub(super) const ON_ACCENT_LIGHT: Color32 = Color32::WHITE;
+/// The chosen row's text.
+const SEL_INK_DARK: Color32 = hex(0xf2c5ee);
+const SEL_INK_LIGHT: Color32 = hex(0x6e0c62);
+/// Warnings as text.
+const WARN_INK_DARK: Color32 = hex(0xffc14d);
+const WARN_INK_LIGHT: Color32 = hex(0x8a5300);
+/// "Done", "at rest", "ready": green readable on either surface.
+const OK_INK_DARK: Color32 = hex(0x4ade80);
+const OK_INK_LIGHT: Color32 = hex(0x1a7f37);
+/// The X-ray comfort chip when on.
+const COMFORT_BG_DARK: Color32 = hex(0x7a2a72);
+const COMFORT_INK_DARK: Color32 = hex(0xffe6fb);
+const COMFORT_BG_LIGHT: Color32 = hex(0xf9e1f5);
+const COMFORT_INK_LIGHT: Color32 = hex(0x6e0c62);
+
+/// Ink for text on a solid [`accent`] fill.
+pub(super) fn on_accent(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        ON_ACCENT_DARK
+    } else {
+        ON_ACCENT_LIGHT
+    }
+}
+
+/// Ink of a chosen row or item.
+pub(super) fn sel_ink(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        SEL_INK_DARK
+    } else {
+        SEL_INK_LIGHT
+    }
+}
+
+/// A warning as text, readable on panels of either theme.
+pub(super) fn warn_ink(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        WARN_INK_DARK
+    } else {
+        WARN_INK_LIGHT
+    }
+}
+
+/// Green for a settled, ready or done state.
+pub(super) fn ok_ink(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        OK_INK_DARK
+    } else {
+        OK_INK_LIGHT
+    }
+}
+
+/// A soft tint of FashionCraft's colour behind chosen things and chips.
+pub(super) fn accent_soft(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        alpha(0xe65fd9, 36)
+    } else {
+        COMFORT_BG_LIGHT
+    }
+}
+
+/// The comfort chip's fill, ink and border, on or off.
+pub(super) struct ChipColors {
+    pub fill: Color32,
+    pub ink: Color32,
+    pub border: Color32,
+}
+
+pub(super) fn comfort_chip_colors(visuals: &egui::Visuals, on: bool) -> ChipColors {
+    match (on, visuals.dark_mode) {
+        (true, true) => ChipColors {
+            fill: COMFORT_BG_DARK,
+            ink: COMFORT_INK_DARK,
+            border: APP_INK_DARK,
+        },
+        (true, false) => ChipColors {
+            fill: COMFORT_BG_LIGHT,
+            ink: COMFORT_INK_LIGHT,
+            border: APP_INK_LIGHT,
+        },
+        (false, _) => ChipColors {
+            fill: visuals.widgets.inactive.weak_bg_fill,
+            ink: visuals.text_color(),
+            border: visuals.widgets.inactive.bg_stroke.color,
+        },
+    }
+}
+
+/// Overlays drawn on the 3D view (callouts, the probe, legends): a glass fill, its ink and a
+/// quieter ink, following the theme instead of a dark-only grey.
+pub(super) struct Glass {
+    pub fill: Color32,
+    pub ink: Color32,
+    pub muted: Color32,
+    pub line: Color32,
+}
+
+pub(super) fn glass(visuals: &egui::Visuals) -> Glass {
+    if visuals.dark_mode {
+        Glass {
+            fill: Color32::from_black_alpha(200),
+            ink: DARK.ink,
+            muted: DARK.muted,
+            line: Color32::WHITE,
+        }
+    } else {
+        Glass {
+            fill: alpha(0xffffff, 225),
+            ink: LIGHT.ink,
+            muted: hex(0x55555c),
+            line: LIGHT.ink,
+        }
+    }
+}
+
+/// WCAG 2 contrast ratio of two opaque sRGB colours.
+#[cfg(test)]
+pub(super) fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+    fn luminance(c: Color32) -> f32 {
+        let lin = |v: u8| {
+            let v = f32::from(v) / 255.;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+    }
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// A button that says why it is off. Every disabled control explains itself on hover;
+/// `reason` is the localized explanation and must not be empty when `enabled` is false.
+pub(super) fn action_button(
+    ui: &mut egui::Ui,
+    label: impl Into<egui::WidgetText>,
+    enabled: bool,
+    reason: &str,
+) -> egui::Response {
+    debug_assert!(
+        enabled || !reason.is_empty(),
+        "a disabled button needs a reason"
+    );
+    ui.add_enabled(enabled, egui::Button::new(label))
+        .on_disabled_hover_text(reason)
+}
+
 /// Whether the dark appearance is installed: [`section`] titles have no `Ui` to ask.
 static DARK_THEME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -196,15 +348,17 @@ pub(super) fn info_tip(ui: &mut egui::Ui, help: &str) -> egui::Response {
     response.on_hover_text(help)
 }
 
-/// A slider drawn thin: a 2 px rail, the travelled part in FashionCraft's colour and a small
-/// round handle. egui sizes a slider's handle from the row height, so the row is lowered for
-/// the slider alone.
+/// A slider drawn thin: a 4 px rail, the travelled part in FashionCraft's colour and a round
+/// handle, with a 22 px tall hit area so it is easy to catch with a pointer.
+/// Height of a slim slider's hit area, points.
+pub(super) const SLIDER_HIT: f32 = 22.;
+
 pub(super) fn slim(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
     ui.scope(|ui| {
         let accent = accent(ui.visuals());
         let spacing = ui.spacing_mut();
-        spacing.interact_size.y = 12.;
-        spacing.slider_rail_height = 2.;
+        spacing.interact_size.y = SLIDER_HIT;
+        spacing.slider_rail_height = 4.;
         let visuals = ui.visuals_mut();
         visuals.selection.bg_fill = accent;
         visuals.slider_trailing_fill = true;
@@ -212,23 +366,6 @@ pub(super) fn slim(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Respons
         ui.add(slider)
     })
     .inner
-}
-
-/// A pane's title, centred on its own row as desktop tools title their panels.
-pub(super) fn pane_title(ui: &mut egui::Ui, text: &str) -> egui::Rect {
-    let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 24.), egui::Sense::hover());
-    let visuals = ui.visuals();
-    ui.painter()
-        .rect_filled(rect, 0., visuals.faint_bg_color.gamma_multiply(0.5));
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        text,
-        egui::FontId::proportional(12.),
-        visuals.weak_text_color(),
-    );
-    rect
 }
 
 /// An icon tab: the icon, in FashionCraft's colour and underlined when chosen; its name shows
@@ -668,6 +805,7 @@ pub(super) mod symbols {
     pub const PLAY: &str = "▶";
     pub const PAUSE: &str = "⏸";
     pub const EXPORT: &str = "⬆";
+    pub const SETTLED: &str = "✓";
 }
 
 fn install(ctx: &egui::Context, dark: bool) {
@@ -769,7 +907,7 @@ impl Atelier {
             ui.small(i18n::tr(ui_lang, "Project and template JSON · garment OBJ (welded, quads, retopology, baked look) · glTF · GLB · FBX · USD · USDZ · Alembic · MDD and PC2 caches · SVG patterns · fiber guides"));
             ui.small(i18n::tr(
                 ui_lang,
-                "Industrial DXF and PDF are not yet supported.",
+                "Industrial patterns: DXF-AAMA / ASTM export · 1:1 PDF and SVG print tiles",
             ));
             ui.separator();
             ui.small(i18n::tr(
@@ -785,6 +923,92 @@ impl Atelier {
 mod tests {
     use eframe::egui;
 
+    /// Every text-on-fill pair of the palette reads at WCAG AA (4.5:1) in both themes.
+    #[test]
+    fn light_theme_contrast_ratios_aa() {
+        use super::*;
+        for dark in [true, false] {
+            let mut visuals = if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            };
+            visuals.dark_mode = dark;
+            let tokens = if dark { &DARK } else { &LIGHT };
+            let chip = comfort_chip_colors(&visuals, true);
+            let glass_tokens = glass(&visuals);
+            let glass_bg = if dark {
+                // The glass over the darkest 3D background it is drawn on.
+                hex(0x101114)
+            } else {
+                hex(0xf4f4f6)
+            };
+            let pairs = [
+                ("on_accent", on_accent(&visuals), accent(&visuals)),
+                ("accent_ink", app_ink(&visuals), tokens.panel),
+                ("sel_ink", sel_ink(&visuals), tokens.panel),
+                (
+                    "sel_ink on soft",
+                    sel_ink(&visuals),
+                    if dark {
+                        hex(0x3a2a3c)
+                    } else {
+                        COMFORT_BG_LIGHT
+                    },
+                ),
+                ("warn_ink", warn_ink(&visuals), tokens.panel),
+                ("ok_ink", ok_ink(&visuals), tokens.panel),
+                ("comfort chip", chip.ink, chip.fill),
+                ("glass ink", glass_tokens.ink, glass_bg),
+                ("ink", tokens.ink, tokens.bg),
+            ];
+            for (name, fg, bg) in pairs {
+                let ratio = contrast_ratio(fg, bg);
+                assert!(
+                    ratio >= 4.5,
+                    "{name} in the {} theme: {ratio:.2}:1",
+                    if dark { "dark" } else { "light" }
+                );
+            }
+        }
+        // The literals these tokens replace failed: dark ink on the light theme's accent,
+        // pale pink on the light panel, yellow on the light panel.
+        assert!(contrast_ratio(hex(0x1b1b1f), APP_INK_LIGHT) < 4.5);
+        assert!(contrast_ratio(hex(0xf2c5ee), LIGHT.panel) < 4.5);
+        assert!(contrast_ratio(Color32::YELLOW, LIGHT.panel) < 4.5);
+    }
+
+    /// Slim sliders keep a thin rail but a hit area of at least 22 px.
+    #[test]
+    fn slim_slider_hit_area_is_22_px() {
+        let ctx = egui::Context::default();
+        let mut height = 0.;
+        let mut value = 0.5_f32;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let response = super::slim(ui, egui::Slider::new(&mut value, 0.0..=1.0));
+                height = response.rect.height();
+            });
+        });
+        output.textures_delta.clear();
+        assert!(height >= 22., "slider hit height {height}");
+    }
+
+    /// A disabled action button carries its reason.
+    #[test]
+    fn disabled_buttons_have_reason() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let off = super::action_button(ui, "Undo", false, "Nothing to undo");
+                assert!(!off.enabled());
+                let on = super::action_button(ui, "Redo", true, "");
+                assert!(on.enabled());
+            });
+        });
+        output.textures_delta.clear();
+    }
+
     #[test]
     fn the_compact_top_bar_symbols_have_glyphs() {
         let ctx = egui::Context::default();
@@ -793,7 +1017,7 @@ mod tests {
         let mut output = ctx.run_ui(Default::default(), |_| {});
         output.textures_delta.clear();
         use super::symbols::*;
-        for symbol in [PLAY, PAUSE, EXPORT] {
+        for symbol in [PLAY, PAUSE, EXPORT, SETTLED] {
             let shown = ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(13.), symbol));
             assert!(shown, "{symbol} has no glyph in the workspace fonts");
         }

@@ -701,19 +701,23 @@ impl Atelier {
                 ui.add_enabled(
                     on,
                     egui::DragValue::new(&mut mm).range(2.0..=500.0).speed(0.5).suffix(" mm"),
-                );
+                )
+.on_disabled_hover_text(i18n::tr(ui_lang, "Turn on Retopology first"));
                 o.retopology = on.then_some(mm / 1000.);
             });
             let remeshed = o.retopology.is_some();
             ui.add_enabled(!remeshed, egui::Checkbox::new(&mut o.weld, i18n::tr(ui_lang, "Weld seams")))
+.on_disabled_hover_text(i18n::tr(ui_lang, "Retopology keeps pieces apart"))
                 .on_hover_text(i18n::tr(ui_lang, "Each seam's two edges joined vertex to vertex, so the pieces make one connected mesh; vertices are added where the two sides' meshes differ"));
             // Welded pieces share vertices: they stay in one object.
             let welded = o.weld && !remeshed;
             if welded {
                 o.per_piece = false;
             }
-            ui.add_enabled(!welded, egui::Checkbox::new(&mut o.per_piece, i18n::tr(ui_lang, "One object per piece")));
+            ui.add_enabled(!welded, egui::Checkbox::new(&mut o.per_piece, i18n::tr(ui_lang, "One object per piece")))
+.on_disabled_hover_text(i18n::tr(ui_lang, "Welded pieces share vertices: they stay in one object"));
             ui.add_enabled(!remeshed, egui::Checkbox::new(&mut o.quads, i18n::tr(ui_lang, "Quads")))
+.on_disabled_hover_text(i18n::tr(ui_lang, "Retopology already makes quads"))
                 .on_hover_text(i18n::tr(ui_lang, "Neighbouring triangles joined into quads where they make a flat, convex, nearly rectangular one"));
             ui.checkbox(&mut dialog.avatar, i18n::tr(ui_lang, "Include the avatar and scene objects"));
             super::workspace::prop_row(ui, i18n::tr(ui_lang, "Units"), |ui| {

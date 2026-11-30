@@ -321,6 +321,16 @@ impl Default for Board {
     }
 }
 impl Board {
+    /// Whether a Bézier handle (of a boundary or of an internal line) is in hand.
+    pub(super) fn dragging_handle(&self) -> bool {
+        matches!(
+            &self.drag,
+            Some(Drag::Shape {
+                part: Part::Handle(..) | Part::LineHandle(..),
+                ..
+            })
+        )
+    }
     fn capture_freehand(
         &mut self,
         rect: egui::Rect,
@@ -772,6 +782,11 @@ pub(super) enum Part {
     Handle(usize, usize),
     Rotation,
 }
+/// The id of the numeric pill's field `k`.
+fn hud_field_id(k: usize) -> egui::Id {
+    egui::Id::new(("board.hud.field", k))
+}
+
 pub(super) struct Hit {
     pub(super) index: usize,
     pub(super) part: Part,
@@ -1447,6 +1462,9 @@ impl Atelier {
         let Some((icon, label, keys)) = self.active_tool_2d() else {
             return;
         };
+        let keys_full = format!("{} {keys}", i18n::tr(self.prefs.language, label))
+            .trim()
+            .to_owned();
         let ui_lang = self.prefs.language;
         let mac = cfg!(target_os = "macos");
         let y = bar.center().y;
@@ -1476,11 +1494,13 @@ impl Atelier {
             1.4,
         );
         x += 20.;
-        let name = painter.layout_no_wrap(
+        // A long (Spanish) tool name is cut with an ellipsis, never by the bar's edge.
+        let mut name = egui::text::LayoutJob::single_section(
             i18n::tr(ui_lang, label).to_owned(),
-            egui::FontId::proportional(11.5),
-            palette.ink,
+            egui::TextFormat::simple(egui::FontId::proportional(11.5), palette.ink),
         );
+        name.wrap = egui::text::TextWrapping::truncate_at_width((bar.width() * 0.4).max(60.));
+        let name = painter.layout_job(name);
         let name_w = name.size().x;
         painter.galley(egui::pos2(x, y - name.size().y * 0.5), name, palette.ink);
         x += name_w + 6.;
@@ -1545,8 +1565,23 @@ impl Atelier {
             );
             hint.wrap = egui::text::TextWrapping::truncate_at_width(hint_room);
             let hint = painter.layout_job(hint);
-            painter.galley(egui::pos2(x, y - hint.size().y * 0.5), hint, palette.muted);
+            let shown =
+                egui::Rect::from_min_size(egui::pos2(x, y - hint.size().y * 0.5), hint.size());
+            let elided = hint.elided;
+            painter.galley(shown.min, hint, palette.muted);
+            if elided {
+                // The whole hint on hover, when the bar had to cut it.
+                ui.interact(shown, ui.id().with("tool-hint"), egui::Sense::hover())
+                    .on_hover_text(self.board_hint_text());
+            }
         }
+        // The tool's full name and key, also when the name was cut.
+        ui.interact(
+            egui::Rect::from_min_max(bar.min, egui::pos2(bar.left() + 30. + name_w, bar.bottom())),
+            ui.id().with("tool-name"),
+            egui::Sense::hover(),
+        )
+        .on_hover_text(keys_full);
     }
 
     /// Each piece's extent on the board, metres: its cutting line when it has one, else its
@@ -1756,93 +1791,6 @@ impl Atelier {
             colors.sheet_line,
             colors.pill_text,
         );
-    }
-
-    /// What an empty board offers: how to start a pattern, with the active keyboard map's
-    /// keys. Presentation only; the hints name tools and menus that exist.
-    fn paint_empty_board(
-        &self,
-        painter: &egui::Painter,
-        rect: egui::Rect,
-        colors: &super::board_display::BoardColors,
-    ) {
-        use super::commands::CommandId;
-        let ui_lang = self.prefs.language;
-        let rows = [
-            (
-                self.tool_keys(CommandId::ToolDraw),
-                i18n::tr(ui_lang, "Pen: click for corners, drag for curves"),
-            ),
-            (
-                self.tool_keys(CommandId::ToolRectangle),
-                i18n::tr(ui_lang, "Rectangle: drag between two opposite corners"),
-            ),
-            (
-                String::new(),
-                i18n::tr(ui_lang, "Or File › Import › DXF or SVG patterns"),
-            ),
-        ];
-        let title = painter.layout_no_wrap(
-            i18n::tr(ui_lang, "Start a pattern").to_owned(),
-            egui::FontId::proportional(14.),
-            colors.label,
-        );
-        let lines: Vec<_> = rows
-            .iter()
-            .map(|(keys, text)| {
-                let key = (!keys.is_empty()).then(|| {
-                    painter.layout_no_wrap(keys.clone(), egui::FontId::monospace(10.), colors.label)
-                });
-                let text = painter.layout_no_wrap(
-                    (*text).to_owned(),
-                    egui::FontId::proportional(11.5),
-                    colors.label_sub,
-                );
-                (key, text)
-            })
-            .collect();
-        let key_column = 34.;
-        let width = lines
-            .iter()
-            .map(|(_, text)| key_column + text.size().x)
-            .fold(title.size().x, f32::max)
-            + 32.;
-        let height = 16. + title.size().y + 10. + lines.len() as f32 * 24. + 10.;
-        let card = egui::Rect::from_center_size(rect.center(), Vec2::new(width, height));
-        painter.rect_filled(card, 6., colors.pill_fill);
-        painter.rect_stroke(
-            card,
-            6.,
-            Stroke::new(1., colors.pill_stroke),
-            egui::StrokeKind::Inside,
-        );
-        let left = card.left() + 16.;
-        let mut y = card.top() + 16.;
-        painter.galley(egui::pos2(left, y), title, colors.label);
-        y += 14. + 14.;
-        for (key, text) in lines {
-            let row = y + 12.;
-            if let Some(key) = key {
-                let chip = egui::Rect::from_min_size(
-                    egui::pos2(left, row - 9.),
-                    Vec2::new((key.size().x + 8.).max(18.), 18.),
-                );
-                painter.rect_filled(chip, 3., colors.background);
-                painter.rect_stroke(
-                    chip,
-                    3.,
-                    Stroke::new(1., colors.pill_stroke),
-                    egui::StrokeKind::Inside,
-                );
-                painter.galley(chip.center() - key.size() * 0.5, key, colors.label);
-            }
-            painter.galley(
-                egui::pos2(left + key_column, row - text.size().y * 0.5),
-                text,
-                colors.label_sub,
-            );
-            y += 24.;
-        }
     }
 
     pub(super) fn board_polygon(&self, i: usize) -> Option<&PolygonPattern> {
@@ -2472,14 +2420,19 @@ impl Atelier {
         } else {
             None
         };
+        let hud_open = self.numeric_hud_tick(ui.ctx(), rect, &response);
         if self.authoring.tool == Tool::Graphic {
             self.graphic_tool_events(&response, rect);
-        } else if !matches!(self.authoring.tool, Tool::Inspect | Tool::Measure)
+        } else if !hud_open
+            && !matches!(self.authoring.tool, Tool::Inspect | Tool::Measure)
             && !self.sewing_canvas_confirm(&response)
         {
             self.board_events(&response, rect);
         }
         self.paint_board(ui, rect, &response);
+        if hud_open {
+            self.numeric_hud_show(ui.ctx(), rect);
+        }
         if self.authoring.tool == Tool::Graphic {
             self.paint_graphic_handles(ui, rect);
         }
@@ -2518,81 +2471,257 @@ impl Atelier {
             );
         }
     }
-    /// Selection tools, drawn above the canvas: an editable exact length for the
-    /// selected boundary, a corner/curve control for the focused point, and point
-    /// removal. Visible controls — never a hidden shortcut.
+    /// The numeric pill's frame: `Tab` opens it while a Pen or internal-line contour is under
+    /// way or with the Rectangle tool; its keys are read before the fields are drawn. Whether
+    /// it is open, in which case the board's own clicks wait.
+    fn numeric_hud_tick(
+        &mut self,
+        ctx: &egui::Context,
+        rect: egui::Rect,
+        response: &egui::Response,
+    ) -> bool {
+        use super::board_hud::{CursorNumericHud, HudEvent, HudMode};
+        let tool = self.authoring.tool;
+        let line =
+            matches!(tool, Tool::Draw | Tool::InternalLine) && !self.authoring.draft.is_empty();
+        let rectangle = tool == Tool::Rectangle;
+        let pointer = self
+            .authoring
+            .board
+            .hover_snap
+            .as_ref()
+            .map(|s| s.point)
+            .or_else(|| {
+                response
+                    .hover_pos()
+                    .map(|pos| self.authoring.board.world(rect, pos))
+            });
+        if self.authoring.numeric_hud.is_none() {
+            let typing = ctx.egui_wants_keyboard_input();
+            if !(line || rectangle) || typing {
+                return false;
+            }
+            let Some(pointer) = pointer else {
+                return false;
+            };
+            if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)) {
+                return false;
+            }
+            let hud = if line {
+                let anchor = *self.authoring.draft.last().unwrap();
+                CursorNumericHud::open(HudMode::LenAngle, anchor, pointer)
+            } else {
+                // A rectangle being dragged keeps its first corner; else it starts here.
+                let anchor = match &self.authoring.board.drag {
+                    Some(Drag::Rectangle(start)) => *start,
+                    _ => pointer,
+                };
+                self.authoring.board.drag = None;
+                self.authoring.draft.clear();
+                self.authoring.tangents.clear();
+                CursorNumericHud::open(HudMode::Size, anchor, pointer)
+            };
+            self.authoring.numeric_hud = Some(hud);
+            ctx.memory_mut(|m| m.request_focus(hud_field_id(0)));
+        }
+        // A tool change, or a contour finished elsewhere, closes the pill.
+        let still = match self.authoring.numeric_hud.as_ref().map(|h| h.mode) {
+            Some(HudMode::LenAngle) => line,
+            Some(HudMode::Size) => rectangle,
+            None => false,
+        };
+        if !still {
+            self.authoring.numeric_hud = None;
+            return false;
+        }
+        let (tab, enter, escape) = ctx.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        });
+        let hud = self.authoring.numeric_hud.as_mut().unwrap();
+        if let Some(pointer) = pointer {
+            hud.follow(pointer);
+        }
+        let before = hud.focus;
+        let event = hud.on_keys(tab, enter, escape);
+        if hud.focus != before {
+            ctx.memory_mut(|m| m.request_focus(hud_field_id(hud.focus)));
+        }
+        let pointer = pointer.unwrap_or(hud.anchor);
+        match event {
+            HudEvent::None => true,
+            HudEvent::Cancel => {
+                self.authoring.numeric_hud = None;
+                ctx.memory_mut(|m| m.surrender_focus(hud_field_id(0)));
+                ctx.memory_mut(|m| m.surrender_focus(hud_field_id(1)));
+                false
+            }
+            HudEvent::Commit => {
+                let hud = self.authoring.numeric_hud.clone().unwrap();
+                match hud.mode {
+                    HudMode::LenAngle => match hud.resolve_point(pointer) {
+                        Some(p) if self.authoring.draft.len() < 64 => {
+                            self.authoring.draft.push(p);
+                            self.authoring.tangents.push(DVec2::ZERO);
+                            self.authoring.numeric_hud = None;
+                        }
+                        _ => {
+                            self.authoring.numeric_hud.as_mut().unwrap().error =
+                                Some("Type a length above zero and an angle");
+                        }
+                    },
+                    HudMode::Size => match hud.resolve_rectangle(pointer) {
+                        Some(corners) => {
+                            self.authoring.draft = corners.to_vec();
+                            self.authoring.tangents = vec![DVec2::ZERO; 4];
+                            self.authoring.numeric_hud = None;
+                            // One edit, one undo step.
+                            self.create_polygon();
+                        }
+                        None => {
+                            self.authoring.numeric_hud.as_mut().unwrap().error =
+                                Some("Type a width and a height of at least 1 mm");
+                        }
+                    },
+                }
+                self.authoring.numeric_hud.is_some()
+            }
+        }
+    }
+
+    /// The numeric pill beside the pointer, with a fuchsia line to where Enter puts the point.
+    fn numeric_hud_show(&mut self, ctx: &egui::Context, rect: egui::Rect) {
+        use super::board_hud::HudMode;
+        let lang = self.prefs.language;
+        let Some(hud) = self.authoring.numeric_hud.as_mut() else {
+            return;
+        };
+        let board = &self.authoring.board;
+        let pointer = board
+            .hover_snap
+            .as_ref()
+            .map(|s| s.point)
+            .unwrap_or(hud.anchor);
+        let accent = super::workspace::ACCENT;
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("board.hud.preview"),
+        ));
+        let painter = painter.with_clip_rect(rect);
+        match hud.mode {
+            HudMode::LenAngle => {
+                if let Some(p) = hud.resolve_point(pointer) {
+                    painter.line_segment(
+                        [board.screen(rect, hud.anchor), board.screen(rect, p)],
+                        Stroke::new(1.5, accent),
+                    );
+                    painter.circle_stroke(board.screen(rect, p), 4., Stroke::new(1.5, accent));
+                }
+            }
+            HudMode::Size => {
+                if let Some([lo, _, hi, _]) = hud.resolve_rectangle(pointer) {
+                    painter.rect_stroke(
+                        egui::Rect::from_two_pos(board.screen(rect, lo), board.screen(rect, hi)),
+                        0.,
+                        Stroke::new(1.5, accent),
+                        egui::StrokeKind::Middle,
+                    );
+                }
+            }
+        }
+        let at = ctx
+            .pointer_hover_pos()
+            .unwrap_or_else(|| board.screen(rect, hud.anchor))
+            + Vec2::new(16., 18.);
+        let at = egui::pos2(
+            at.x.clamp(
+                rect.left() + 4.,
+                (rect.right() - 230.).max(rect.left() + 4.),
+            ),
+            at.y.clamp(rect.top() + 4., (rect.bottom() - 60.).max(rect.top() + 4.)),
+        );
+        let labels = hud.labels();
+        let units = hud.units();
+        egui::Area::new(egui::Id::new("board.hud"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                let visuals = ui.visuals().clone();
+                egui::Frame::new()
+                    .fill(visuals.window_fill)
+                    .stroke(Stroke::new(1.5, super::workspace::accent(&visuals)))
+                    .corner_radius(12)
+                    .inner_margin(egui::Margin::symmetric(8, 4))
+                    .shadow(visuals.popup_shadow)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for k in 0..2 {
+                                let field = &mut hud.fields[k];
+                                let label = if field.locked {
+                                    format!("{} ✓", labels[k])
+                                } else {
+                                    labels[k].to_owned()
+                                };
+                                ui.label(
+                                    egui::RichText::new(label)
+                                        .strong()
+                                        .color(super::workspace::accent(&visuals)),
+                                );
+                                let edit = ui.add(
+                                    egui::TextEdit::singleline(&mut field.text)
+                                        .id(hud_field_id(k))
+                                        .lock_focus(true)
+                                        .desired_width(56.),
+                                );
+                                if edit.changed() {
+                                    hud.typed(k);
+                                }
+                                ui.label(egui::RichText::new(units[k]).small().weak());
+                            }
+                        });
+                        let hint = match hud.error {
+                            Some(error) => egui::RichText::new(i18n::tr(lang, error))
+                                .small()
+                                .color(visuals.error_fg_color),
+                            None => egui::RichText::new(i18n::tr(
+                                lang,
+                                "Tab locks and moves on · Enter places · Esc cancels",
+                            ))
+                            .small()
+                            .weak(),
+                        };
+                        ui.label(hint);
+                    });
+            });
+    }
+
+    /// Corner tools for the point picked on the board. A boundary's target length is edited
+    /// once, in the property editor's dimensions (`target_length_properties`), not here too.
     pub(super) fn drafting_tools(&mut self, ui: &mut egui::Ui) {
         let ui_lang = self.prefs.language;
-        let edge = self
-            .authoring
-            .edge
-            .clone()
-            .and_then(|e| e.edge.map(|name| (e.panel, name)));
         let anchor = self
             .authoring
             .anchor
             .clone()
             .filter(|(panel, k)| self.point_exists(panel, *k));
-        if edge.is_none() && anchor.is_none() {
+        let Some((panel, k)) = anchor else {
             return;
-        }
+        };
         ui.horizontal_wrapped(|ui| {
-            if let Some((panel, name)) = edge {
-                let measured = self.boundary_length_mm(&panel, &name);
-                let stored = self
-                    .project
-                    .template
-                    .panels
-                    .iter()
-                    .find(|p| p.id == panel)
-                    .and_then(|p| p.polygon.as_ref())
-                    .and_then(|poly| poly.target_length(&name));
-                ui.label(egui::RichText::new(format!("Boundary {name}")).small());
-                if let Some(measured_mm) = measured {
-                    if self.authoring.target_edge.as_ref() != Some(&(panel.clone(), name.clone())) {
-                        self.authoring.target_edge = Some((panel.clone(), name.clone()));
-                        self.authoring.target_mm = stored.map(authoring::m_to_mm).unwrap_or(measured_mm);
-                    }
-                    ui.label(i18n::tr(ui_lang, "Target")).on_hover_text(
-                        i18n::tr(ui_lang, "Type the length this boundary must be, then set it exactly"),
-                    );
-                    // Shared numeric entry, so the board and the inspector format
-                    // and parse millimetres identically.
-                    super::authoring_ui::millimetre_field(ui, &mut self.authoring.target_mm);
-                    let target_m = authoring::mm_to_m(self.authoring.target_mm);
-                    let deviation =
-                        authoring::deviation_mm(authoring::mm_to_m(measured_mm), target_m);
-                    ui.small(if stored.is_some() {
-                        format!("measured {measured_mm:.1} mm · {deviation:+.1} mm from the stored target")
-                    } else {
-                        format!("measured {measured_mm:.1} mm · {deviation:+.1} mm from the typed target")
-                    });
-                    // Mirror the command's validation instead of offering a click
-                    // it would reject: a target must be positive and finite.
-                    let target_ok = self.authoring.target_mm.is_finite()
-                        && self.authoring.target_mm > 0.;
-                    if ui
-                        .add_enabled(target_ok, egui::Button::new(i18n::tr(ui_lang, "Set exact length")))
-                        .on_hover_text(i18n::tr(ui_lang, "Move this boundary to the target length, as one edit"))
-                        .on_disabled_hover_text(i18n::tr(ui_lang, "Target length must be a positive finite value"))
-                        .clicked()
-                    {
-                        let target = self.authoring.target_mm;
-                        self.apply_target_length(panel.clone(), name.clone(), target);
-                    }
-                    if stored.is_some() && ui.button(i18n::tr(ui_lang, "Clear target")).clicked() {
-                        self.apply_target_length(panel.clone(), name.clone(), 0.0);
-                    }
-                }
-            }
-            if let Some((panel, k)) = anchor {
+            {
                 // The button doubles as the match guard: one visible control per
                 // state, and no nested `if` to collapse.
                 match self.corner_is_curved(&panel, k) {
                     Some(true)
                         if ui
                             .button(i18n::tr(ui_lang, "Make this corner sharp"))
-                            .on_hover_text(i18n::tr(ui_lang, "Replace both incident curves by straight boundaries"))
+                            .on_hover_text(i18n::tr(
+                                ui_lang,
+                                "Replace both incident curves by straight boundaries",
+                            ))
                             .clicked() =>
                     {
                         self.edit(Command::CurvePoint {
@@ -2604,7 +2733,10 @@ impl Atelier {
                     Some(false)
                         if ui
                             .button(i18n::tr(ui_lang, "Round this corner"))
-                            .on_hover_text(i18n::tr(ui_lang, "Add collinear Bézier handles; the outline is unchanged"))
+                            .on_hover_text(i18n::tr(
+                                ui_lang,
+                                "Add collinear Bézier handles; the outline is unchanged",
+                            ))
                             .clicked() =>
                     {
                         self.edit(Command::CurvePoint {
@@ -2616,10 +2748,16 @@ impl Atelier {
                     _ => {}
                 }
                 let blocked = self.delete_blocked(&panel, k);
-                let button = ui.add_enabled(blocked.is_none(), egui::Button::new(i18n::tr(ui_lang, "Delete point")));
+                let button = ui.add_enabled(
+                    blocked.is_none(),
+                    egui::Button::new(i18n::tr(ui_lang, "Delete point")),
+                );
                 let response = match &blocked {
                     Some(reason) => button.on_disabled_hover_text(reason),
-                    None => button.on_hover_text(i18n::tr(ui_lang, "Remove this point and rejoin its two boundaries (Del)")),
+                    None => button.on_hover_text(i18n::tr(
+                        ui_lang,
+                        "Remove this point and rejoin its two boundaries (Del)",
+                    )),
                 };
                 if response.clicked() {
                     self.edit(Command::RemovePoint {
@@ -2641,9 +2779,16 @@ impl Atelier {
             if let Some(first) = diagnostics.first() {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
-                    format!("{} stored target(s) ignored", diagnostics.len()),
+                    format!(
+                        "{} {}",
+                        diagnostics.len(),
+                        i18n::tr(ui_lang, "stored target(s) ignored")
+                    ),
                 )
-                .on_hover_text(format!("{first}\nStored targets are ignored until corrected."));
+                .on_hover_text(format!(
+                    "{first}\n{}",
+                    i18n::tr(ui_lang, "Stored targets are ignored until corrected.")
+                ));
             }
         });
     }
@@ -2973,20 +3118,6 @@ impl Atelier {
             .and_then(|p| p.polygon.as_ref())
             .is_some_and(|poly| k < poly.points.len())
     }
-    /// Sampled rest length of a named boundary, in millimetres.
-    fn boundary_length_mm(&self, panel: &str, edge: &str) -> Option<f64> {
-        let poly = self
-            .project
-            .template
-            .panels
-            .iter()
-            .find(|p| p.id == panel)?
-            .polygon
-            .as_ref()?;
-        authoring::edge_length(poly, edge)
-            .ok()
-            .map(authoring::m_to_mm)
-    }
     /// Whether both boundaries meeting at a point are curved.
     fn corner_is_curved(&self, panel: &str, k: usize) -> Option<bool> {
         let poly = self
@@ -3105,25 +3236,6 @@ impl Atelier {
             edge: hint.edge,
             at_m: hint.at_m,
         })
-    }
-    /// Exact length for a named boundary. `target_mm == 0` clears the target.
-    fn apply_target_length(&mut self, panel: String, edge: String, target_mm: f64) {
-        let target_m = if target_mm > 0. {
-            authoring::mm_to_m(target_mm)
-        } else {
-            0.
-        };
-        if self.edit(Command::TargetLength {
-            panel,
-            edge,
-            target_m,
-        }) {
-            self.status = if target_m > 0. {
-                format!("Boundary fixed at {target_mm:.1} mm")
-            } else {
-                "Target length cleared".into()
-            };
-        }
     }
     fn board_events(&mut self, response: &egui::Response, rect: egui::Rect) {
         let pos = response.interact_pointer_pos();
@@ -3682,13 +3794,13 @@ impl Atelier {
                 Part::Path(name) => Some(name),
                 _ => None,
             };
-            self.authoring.hover_edge = name.map(|name| BoundaryRef {
+            self.authoring.hover.set(name.map(|name| BoundaryRef {
                 reversed: false,
                 panel: panel.id.clone(),
                 side: Side::Top,
                 edge: Some(name),
                 range: [0., 1.],
-            });
+            }));
         }
     }
     /// A boundary click chooses its owner without placing an invalid endpoint
@@ -3944,11 +4056,7 @@ impl Atelier {
                     };
                     let end = self.authoring.ends.iter().position(|e| same_edge(e, &edge));
                     let active = self.seam_edge_highlighted(&edge);
-                    let hover = self
-                        .authoring
-                        .hover_edge
-                        .as_ref()
-                        .is_some_and(|e| same_edge(e, &edge));
+                    let hover = self.hover_touches(&edge);
                     let sewn = self
                         .project
                         .template
@@ -4158,10 +4266,7 @@ impl Atelier {
                         });
                         let emphasis = self.authoring.selection.seam.as_ref() == Some(&seam.id)
                             || seam.references().any(|r| {
-                                self.authoring
-                                    .hover_edge
-                                    .as_ref()
-                                    .is_some_and(|e| same_edge(e, r))
+                                self.authoring.hover.edge().is_some_and(|e| same_edge(e, r))
                                     || self
                                         .authoring
                                         .edge
@@ -4529,12 +4634,9 @@ impl Atelier {
                 i18n::tr(ui_lang, "Fold edge missing")
             ));
         }
-        if self.project.template.panels.is_empty()
+        let welcome = self.project.template.panels.is_empty()
             && self.authoring.draft.is_empty()
-            && !self.authoring.board.freehand.enabled
-        {
-            self.paint_empty_board(&painter, rect, &colors);
-        }
+            && !self.authoring.board.freehand.enabled;
         if self.authoring.tool == Tool::Edit
             && let Some(draft) = &self.authoring.dart
             && let Some(i) = self
@@ -4824,6 +4926,9 @@ impl Atelier {
             self.paint_drafting(&painter, rect, response);
         }
         self.paint_sewing_ranges(ui, rect, false);
+        if welcome {
+            self.welcome_card(ui.ctx(), rect);
+        }
     }
     /// Drafting overlay: where the next click will land and why, the live
     /// measurements, and the insert/delete affordances. Presentation only; it

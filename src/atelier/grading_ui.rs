@@ -636,11 +636,13 @@ impl Atelier {
                 .position(|n| n.eq_ignore_ascii_case(s.new_base.trim()));
             if base.is_none() {
                 ui.colored_label(
-                    Color32::YELLOW,
+                    super::workspace::warn_ink(ui.visuals()),
                     tr("The base size must be one of the sizes"),
                 );
             }
-            let r = ui.add_enabled(base.is_some(), egui::Button::new(tr("Create sizes")));
+            let r = ui
+                .add_enabled(base.is_some(), egui::Button::new(tr("Create sizes")))
+                .on_disabled_hover_text(tr("Make the base size one of the sizes first"));
             super::demo::mark(ui.ctx(), "grading.create", r.rect);
             if r.clicked()
                 && let Some(base) = base
@@ -674,6 +676,7 @@ impl Atelier {
             let name = s.new_group.trim().to_string();
             if ui
                 .add_enabled(!name.is_empty(), egui::Button::new(tr("Rename")))
+                .on_disabled_hover_text(tr("Type a name first"))
                 .clicked()
             {
                 let id = group.id.clone();
@@ -684,6 +687,7 @@ impl Atelier {
             }
             if ui
                 .add_enabled(!name.is_empty(), egui::Button::new(tr("New group")))
+                .on_disabled_hover_text(tr("Type a name first"))
                 .on_hover_text(tr(
                     "A new group with the same sizes; assign pieces to it below",
                 ))
@@ -741,6 +745,7 @@ impl Atelier {
                     let mut shown = !size.hidden;
                     if ui
                         .add_enabled(!is_base, egui::Checkbox::without_text(&mut shown))
+                        .on_disabled_hover_text(tr("The base size is always shown"))
                         .changed()
                     {
                         let (g_id, s_id) = (group.id.clone(), size.id.clone());
@@ -754,6 +759,7 @@ impl Atelier {
                             !size.hidden,
                             egui::RadioButton::new(group.active() == size.id, ""),
                         )
+                        .on_disabled_hover_text(tr("Show this size first"))
                         .clicked()
                         && group.active() != size.id
                     {
@@ -774,6 +780,7 @@ impl Atelier {
                     }
                     if ui
                         .add_enabled(!is_base, egui::Button::new(tr("Remove")).small())
+                        .on_disabled_hover_text(tr("The base size cannot be removed"))
                         .clicked()
                     {
                         let (g_id, s_id) = (group.id.clone(), size.id.clone());
@@ -793,6 +800,7 @@ impl Atelier {
             let g_id = group.id.clone();
             if ui
                 .add_enabled(!name.is_empty(), egui::Button::new(tr("Add larger size")))
+                .on_disabled_hover_text(tr("Type a name first"))
                 .clicked()
             {
                 let n = name.clone();
@@ -804,6 +812,7 @@ impl Atelier {
             }
             if ui
                 .add_enabled(!name.is_empty(), egui::Button::new(tr("Add smaller size")))
+                .on_disabled_hover_text(tr("Type a name first"))
                 .clicked()
             {
                 changes.push(edit("Add size", move |g, _| {
@@ -952,6 +961,9 @@ impl Atelier {
             ] {
                 if ui
                     .add_enabled(enabled, egui::Button::new(label))
+                    .on_disabled_hover_text(tr(
+                        "Select a point on the board and show a size other than the base",
+                    ))
                     .on_hover_text(tr("Move the selected point in the size shown in 3D"))
                     .clicked()
                     && let Some(k) = anchor
@@ -1102,6 +1114,7 @@ impl Atelier {
                         let stepped = rule.step.is_some();
                         let r = ui
                             .add_enabled(next.is_some(), egui::Button::new("=").small().selected(stepped))
+.on_disabled_hover_text(tr("The last size has no next one to step from"))
                             .on_hover_text(tr("Equal step: every size grows from the one before by what the size above the base grows"));
                         mark_shown(ui, format_args!("grading.step.{label}"), r.rect);
                         if r.clicked()
@@ -1427,6 +1440,7 @@ impl Atelier {
                         .is_some_and(|e| !s.pom_segments.contains(e)),
                     egui::Button::new(tr("Add the selected boundary")),
                 )
+                .on_disabled_hover_text(tr("Select a boundary not yet in the measurement"))
                 .clicked()
                 && let Some(e) = selected_edge.clone()
             {
@@ -1445,6 +1459,7 @@ impl Atelier {
             let label = format!("{} ({})", tr("Add length"), segments.len());
             if ui
                 .add_enabled(!name.is_empty() && !segments.is_empty(), egui::Button::new(label))
+.on_disabled_hover_text(tr("Name the measurement and add at least one boundary"))
                 .on_hover_text(tr("Length along the boundaries, added up; the gaps between pieces are not counted"))
                 .clicked()
             {
@@ -1497,6 +1512,7 @@ impl Atelier {
                     && s.pom_from != s.pom_to;
                 if ui
                     .add_enabled(ready, egui::Button::new(tr("Add distance")))
+                    .on_disabled_hover_text(tr("Name it and choose two different points"))
                     .clicked()
                 {
                     let kind = pom::distance(
@@ -1522,6 +1538,7 @@ impl Atelier {
                 !rows.is_empty(),
                 egui::Button::new(tr("Save the table as CSV…")),
             )
+            .on_disabled_hover_text(tr("Add a measurement first"))
             .clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .add_filter("CSV", &["csv"])

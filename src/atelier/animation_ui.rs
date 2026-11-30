@@ -100,6 +100,245 @@ struct RecordingJob {
 /// A timeline button's work, run once the panel is drawn.
 type TimelineAction = fn(&mut Atelier, &egui::Context) -> Result<(), String>;
 
+/// What the timeline's header shows: read from the editor, written back after.
+pub(super) struct HeaderState {
+    pub language: i18n::Language,
+    pub recording: bool,
+    pub previewing: bool,
+    pub time: f64,
+    pub end: f64,
+    pub frame: usize,
+    pub speed: f64,
+    pub looping: bool,
+    pub motion: usize,
+    /// A key under the playhead that can be deleted.
+    pub near_key: bool,
+    pub environment_keys: usize,
+    pub fabric_keys: usize,
+    /// The current take's frame count, when there is one.
+    pub take_frames: Option<usize>,
+    /// The animation's frame rate, when there is an animation.
+    pub fps: Option<f64>,
+}
+
+/// What was clicked in the timeline's header.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum HeaderClick {
+    ToStart,
+    TogglePlay,
+    SetKey,
+    DeleteKey,
+    KeyWind,
+    KeyGravity,
+    ClearEnvironmentKeys,
+    KeyFabric,
+    ClearFabricKeys,
+    UseMotion,
+    AddMarker,
+    Fps(f64),
+    Record,
+    Stop,
+    ClearTake,
+}
+
+/// Where the header's three groups ended up, for the layout tests.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) struct HeaderRects {
+    pub transport: egui::Rect,
+    pub keys: egui::Rect,
+    pub recording: egui::Rect,
+}
+
+/// The timeline's header in three compact groups, so nothing is cut at 1280 px in Spanish:
+/// transport (start, play, time, speed, loop); keys and motion (one "+ Key" menu holding the
+/// pose, wind, gravity and fabric keys and the marker, then the motion and its button); and
+/// recording at the right (fps, Record, a "Take" menu).
+pub(super) fn timeline_header(
+    ui: &mut egui::Ui,
+    state: &mut HeaderState,
+) -> (HeaderRects, Option<HeaderClick>) {
+    let language = state.language;
+    let t = |s: &'static str| i18n::tr(language, s);
+    let mut click = None;
+    let recording_reason = t("Stop recording first");
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.;
+        // Transport.
+        let transport = ui
+            .horizontal(|ui| {
+                ui.add_enabled_ui(!state.recording, |ui| {
+                    if ui.button("⏮").on_hover_text(t("To the start")).clicked() {
+                        click = Some(HeaderClick::ToStart);
+                    }
+                    let (symbol, tip) = if state.previewing {
+                        (super::workspace::symbols::PAUSE, t("Pause"))
+                    } else {
+                        (super::workspace::symbols::PLAY, t("Play"))
+                    };
+                    if ui.button(symbol).on_hover_text(tip).clicked() {
+                        click = Some(HeaderClick::TogglePlay);
+                    }
+                })
+                .response
+                .on_disabled_hover_text(recording_reason);
+                ui.monospace(format!(
+                    "{:5.2} / {:.2} s · f{}",
+                    state.time, state.end, state.frame
+                ))
+                .on_hover_text(t("Time, length and frame"));
+                egui::ComboBox::from_id_salt("animation.speed")
+                    .width(48.)
+                    .selected_text(format!("{}×", state.speed))
+                    .show_ui(ui, |ui| {
+                        for s in SPEEDS {
+                            ui.selectable_value(&mut state.speed, s, format!("{s}×"));
+                        }
+                    })
+                    .response
+                    .on_hover_text(t("Playback speed"));
+                ui.checkbox(&mut state.looping, t("Loop"));
+            })
+            .response
+            .rect;
+        ui.separator();
+        // Keys and motion.
+        let keys = ui
+            .horizontal(|ui| {
+                ui.add_enabled_ui(!state.recording, |ui| {
+                    ui.menu_button(t("+ Key ▾"), |ui| {
+                        let mut item = |ui: &mut egui::Ui, label: &'static str, tip: &'static str, what| {
+                            if ui.button(t(label)).on_hover_text(t(tip)).clicked() {
+                                click = Some(what);
+                                ui.close();
+                            }
+                        };
+                        item(ui, "Set key", "Key the pose being edited in the Pose window, or the avatar's pose, at this time", HeaderClick::SetKey);
+                        item(ui, "Key wind", "Key the scene's wind, as set in Simulation, at this time; recording blows it from key to key", HeaderClick::KeyWind);
+                        item(ui, "Key gravity", "Key the scene's gravity at this time; recording changes it from key to key", HeaderClick::KeyGravity);
+                        item(ui, "Key fabric", "Key the selected pieces' pressure and shrinkage, as set in their Piece tab, at this time; recording changes them from key to key", HeaderClick::KeyFabric);
+                        item(ui, "Add marker", "A named marker at this time", HeaderClick::AddMarker);
+                        ui.separator();
+                        if ui
+                            .add_enabled(state.near_key, egui::Button::new(t("Delete key")))
+                            .on_disabled_hover_text(t("Move the playhead onto a key first"))
+                            .clicked()
+                        {
+                            click = Some(HeaderClick::DeleteKey);
+                            ui.close();
+                        }
+                        if state.environment_keys > 0
+                            && ui
+                                .button(format!(
+                                    "{} ({})",
+                                    t("Clear wind and gravity keys"),
+                                    state.environment_keys
+                                ))
+                                .clicked()
+                        {
+                            click = Some(HeaderClick::ClearEnvironmentKeys);
+                            ui.close();
+                        }
+                        if state.fabric_keys > 0
+                            && ui
+                                .button(format!(
+                                    "{} ({})",
+                                    t("Clear fabric keys"),
+                                    state.fabric_keys
+                                ))
+                                .clicked()
+                        {
+                            click = Some(HeaderClick::ClearFabricKeys);
+                            ui.close();
+                        }
+                    })
+                    .response
+                    .on_hover_text(t("Pose, wind, gravity and fabric keys, and markers"));
+                    egui::ComboBox::from_id_salt("animation.motion")
+                        .width(96.)
+                        .selected_text(t(avatar_animation::MOTIONS[state.motion]))
+                        .show_ui(ui, |ui| {
+                            for (k, name) in avatar_animation::MOTIONS.iter().enumerate() {
+                                ui.selectable_value(&mut state.motion, k, t(name));
+                            }
+                        });
+                    if ui
+                        .button(t("Apply"))
+                        .on_hover_text(t(
+                            "Replace the keys with this motion, starting from the avatar's pose",
+                        ))
+                        .clicked()
+                    {
+                        click = Some(HeaderClick::UseMotion);
+                    }
+                })
+                .response
+                .on_disabled_hover_text(recording_reason);
+            })
+            .response
+            .rect;
+        // Recording, at the right.
+        let recording = ui
+            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(frames) = state.take_frames {
+                    ui.menu_button(t("Take ▾"), |ui| {
+                        ui.label(format!("{} {}", frames, t("frames")));
+                        if ui
+                            .add_enabled(!state.recording, egui::Button::new(t("Clear take")))
+                            .on_disabled_hover_text(t("Stop recording first"))
+                            .clicked()
+                        {
+                            click = Some(HeaderClick::ClearTake);
+                            ui.close();
+                        }
+                    })
+                    .response
+                    .on_hover_text(format!("{} · {} {}", t("Take"), frames, t("frames")));
+                }
+                if state.recording {
+                    if ui.button(t("Stop")).clicked() {
+                        click = Some(HeaderClick::Stop);
+                    }
+                } else if ui
+                    .button(format!("● {}", t("Record")))
+                    .on_hover_text(t(
+                        "Simulate the cloth while the avatar moves, from the drape as it is now",
+                    ))
+                    .clicked()
+                {
+                    click = Some(HeaderClick::Record);
+                }
+                if let Some(fps) = state.fps {
+                    let mut f = fps;
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut f)
+                                .range(avatar_animation::FPS_RANGE)
+                                .speed(1.)
+                                .suffix(" fps"),
+                        )
+                        .on_hover_text(t("Frames recorded per second"))
+                        .changed()
+                    {
+                        state.fps = Some(f);
+                        click = Some(HeaderClick::Fps(f));
+                    }
+                }
+            })
+            .response
+            .rect;
+        (transport, keys, recording)
+    });
+    let (transport, keys, recording) = row.inner;
+    (
+        HeaderRects {
+            transport,
+            keys,
+            recording,
+        },
+        click,
+    )
+}
+
 /// How often the recording thread shares its cloth and body for display.
 const SHOW_EVERY: std::time::Duration = std::time::Duration::from_millis(60);
 
@@ -610,7 +849,6 @@ impl Atelier {
     /// The timeline panel under the views.
     pub(super) fn animation_timeline(&mut self, ui: &mut egui::Ui) {
         let language = self.prefs.language;
-        let t = |s: &'static str| i18n::tr(language, s);
         let recording = self.authoring.animation.recording.is_some();
         let fps = self
             .project
@@ -620,78 +858,61 @@ impl Atelier {
         let end = self.animation_end();
         let mut seek = None;
         let mut action: Option<TimelineAction> = None;
-        ui.horizontal(|ui| {
-            ui.strong(t("Animation"));
-            ui.separator();
-            ui.add_enabled_ui(!recording, |ui| {
-                if ui.button("⏮").on_hover_text(t("To the start")).clicked() {
-                    seek = Some(0.);
-                }
-                let label = if self.authoring.animation.previewing {
-                    t("Pause")
-                } else {
-                    t("Play")
-                };
-                if ui.button(label).clicked() {
-                    action = Some(|s, _| s.toggle_animation_preview());
-                }
-            });
-            let time = self.recording_time().unwrap_or(self.authoring.animation.time);
-            ui.monospace(format!(
-                "{time:5.2} s / {end:.2} s · {} {}",
-                t("frame"),
-                (time * fps).round() as usize
-            ));
-            egui::ComboBox::from_id_salt("animation.speed")
-                .width(58.)
-                .selected_text(format!("{}×", self.authoring.animation.speed))
-                .show_ui(ui, |ui| {
-                    for s in SPEEDS {
-                        ui.selectable_value(
-                            &mut self.authoring.animation.speed,
-                            s,
-                            format!("{s}×"),
-                        );
-                    }
-                })
-                .response
-                .on_hover_text(t("Playback speed"));
-            ui.checkbox(&mut self.authoring.animation.looping, t("Loop"));
-            ui.separator();
-            ui.add_enabled_ui(!recording, |ui| {
-                if ui
-                    .button(t("Set key"))
-                    .on_hover_text(t(
-                        "Key the pose being edited in the Pose window, or the avatar's pose, at this time",
-                    ))
-                    .clicked()
-                {
-                    action = Some(|s, _| {
-                        let pose = match &s.authoring.pose.draft {
-                            Some(d) if s.authoring.pose.open => d.pose.clone(),
-                            _ => s.animated_avatar()?.pose,
-                        };
-                        let time = s.authoring.animation.time;
-                        s.animation_or_new()?.set_key(time, pose);
-                        s.status = format!("Key set at {time:.2} s");
-                        Ok(())
-                    });
-                }
-                let near = self
-                    .project
+        let near = self
+            .project
+            .avatar_animation
+            .as_ref()
+            .and_then(|a| a.key_near(self.authoring.animation.time))
+            .filter(|_| {
+                self.project
                     .avatar_animation
                     .as_ref()
-                    .and_then(|a| a.key_near(self.authoring.animation.time))
-                    .filter(|_| {
-                        self.project
-                            .avatar_animation
-                            .as_ref()
-                            .is_some_and(|a| a.keys.len() > 1)
-                    });
-                if ui
-                    .add_enabled(near.is_some(), egui::Button::new(t("Delete key")))
-                    .clicked()
-                    && let Some(i) = near
+                    .is_some_and(|a| a.keys.len() > 1)
+            });
+        let animation = self.project.avatar_animation.as_ref();
+        let time = self
+            .recording_time()
+            .unwrap_or(self.authoring.animation.time);
+        let mut header = HeaderState {
+            language,
+            recording,
+            previewing: self.authoring.animation.previewing,
+            time,
+            end,
+            frame: (time * fps).round() as usize,
+            speed: self.authoring.animation.speed,
+            looping: self.authoring.animation.looping,
+            motion: self.authoring.animation.motion,
+            near_key: near.is_some(),
+            environment_keys: animation.map_or(0, |a| a.wind_keys.len() + a.gravity_keys.len()),
+            fabric_keys: animation
+                .map_or(0, |a| a.fabric_keys.values().map(Vec::len).sum::<usize>()),
+            take_frames: self.current_take().map(|take| take.frames.len()),
+            fps: animation.map(|a| a.fps),
+        };
+        let (_, clicked) = timeline_header(ui, &mut header);
+        self.authoring.animation.speed = header.speed;
+        self.authoring.animation.looping = header.looping;
+        self.authoring.animation.motion = header.motion;
+        match clicked {
+            Some(HeaderClick::ToStart) => seek = Some(0.),
+            Some(HeaderClick::TogglePlay) => {
+                action = Some(|s, _| s.toggle_animation_preview());
+            }
+            Some(HeaderClick::SetKey) => {
+                action = Some(|s, _| {
+                    let pose = match &s.authoring.pose.draft {
+                        Some(d) if s.authoring.pose.open => d.pose.clone(),
+                        _ => s.animated_avatar()?.pose,
+                    };
+                    let time = s.authoring.animation.time;
+                    s.animation_or_new()?.set_key(time, pose);
+                    s.status = format!("Key set at {time:.2} s");
+                    Ok(())
+                });
+            }
+            Some(HeaderClick::DeleteKey) => {
+                if let Some(i) = near
                     && let Some(a) = self.project.avatar_animation.as_mut()
                 {
                     a.keys.remove(i);
@@ -701,185 +922,114 @@ impl Atelier {
                     }
                     self.document.dirty = true;
                 }
-                // Wind and gravity as the scene has them now, at this time.
-                if ui
-                    .button(t("Key wind"))
-                    .on_hover_text(t(
-                        "Key the scene's wind, as set in Simulation, at this time; recording blows it from key to key",
-                    ))
-                    .clicked()
-                {
-                    action = Some(|s, _| {
-                        let time = s.authoring.animation.time;
-                        let wind = s.settings.wind.clone().unwrap_or(fashioncraft::vbd::Wind {
-                            velocity: glam::DVec3::ZERO,
-                            ..Default::default()
-                        });
-                        let a = s.animation_or_new()?;
-                        avatar_animation::set_vector_key(&mut a.wind_keys, time, wind.velocity);
-                        s.status = format!("Key set at {time:.2} s");
-                        Ok(())
-                    });
-                }
-                if ui
-                    .button(t("Key gravity"))
-                    .on_hover_text(t(
-                        "Key the scene's gravity at this time; recording changes it from key to key",
-                    ))
-                    .clicked()
-                {
-                    action = Some(|s, _| {
-                        let time = s.authoring.animation.time;
-                        let gravity = s.settings.gravity;
-                        let a = s.animation_or_new()?;
-                        avatar_animation::set_vector_key(&mut a.gravity_keys, time, gravity);
-                        s.status = format!("Key set at {time:.2} s");
-                        Ok(())
-                    });
-                }
-                let environment = self.project.avatar_animation.as_ref().map_or(0, |a| {
-                    a.wind_keys.len() + a.gravity_keys.len()
-                });
-                if environment > 0 {
-                    ui.small(format!("{}: {environment}", t("Wind and gravity keys")));
-                    if ui.small_button(t("Clear")).clicked()
-                        && let Some(a) = self.project.avatar_animation.as_mut()
-                    {
-                        a.wind_keys.clear();
-                        a.gravity_keys.clear();
-                        self.document.dirty = true;
-                    }
-                }
-                // The selected pieces' pressure and shrinkage as they are set now, at this time.
-                if ui
-                    .button(t("Key fabric"))
-                    .on_hover_text(t(
-                        "Key the selected pieces' pressure and shrinkage, as set in their Piece tab, at this time; recording changes them from key to key",
-                    ))
-                    .clicked()
-                {
-                    action = Some(|s, _| {
-                        let time = s.authoring.animation.time;
-                        let pieces = s.selected_panels();
-                        if pieces.is_empty() {
-                            return Err("Select the pieces to key first".into());
-                        }
-                        let template = &s.project.template;
-                        let values: Vec<(String, f64, [f64; 2])> = pieces
-                            .into_iter()
-                            .map(|id| {
-                                let pressure = template.panel_pressure.get(&id).copied().unwrap_or(0.);
-                                let shrink = template
-                                    .panel_shrink
-                                    .get(&id)
-                                    .copied()
-                                    .unwrap_or([100., 100.]);
-                                (id, pressure, shrink)
-                            })
-                            .collect();
-                        let a = s.animation_or_new()?;
-                        for (id, pressure, shrink) in values {
-                            avatar_animation::set_fabric_key(
-                                a.fabric_keys.entry(id).or_default(),
-                                time,
-                                pressure,
-                                shrink,
-                            );
-                        }
-                        s.status = format!("Key set at {time:.2} s");
-                        Ok(())
-                    });
-                }
-                let fabric = self
-                    .project
-                    .avatar_animation
-                    .as_ref()
-                    .map_or(0, |a| a.fabric_keys.values().map(Vec::len).sum::<usize>());
-                if fabric > 0 {
-                    ui.small(format!("{}: {fabric}", t("Fabric keys")));
-                    if ui.small_button(t("Clear")).clicked()
-                        && let Some(a) = self.project.avatar_animation.as_mut()
-                    {
-                        a.fabric_keys.clear();
-                        self.document.dirty = true;
-                    }
-                }
-                egui::ComboBox::from_id_salt("animation.motion")
-                    .width(110.)
-                    .selected_text(t(avatar_animation::MOTIONS[self.authoring.animation.motion]))
-                    .show_ui(ui, |ui| {
-                        for (k, name) in avatar_animation::MOTIONS.iter().enumerate() {
-                            ui.selectable_value(&mut self.authoring.animation.motion, k, t(name));
-                        }
-                    });
-                if ui
-                    .button(t("Use motion"))
-                    .on_hover_text(t(
-                        "Replace the keys with this motion, starting from the avatar's pose",
-                    ))
-                    .clicked()
-                {
-                    action = Some(|s, _| {
-                        let start = s.animated_avatar()?.pose;
-                        let name = avatar_animation::MOTIONS[s.authoring.animation.motion];
-                        let made = avatar_animation::motion(name, &start).unwrap();
-                        let a = s.animation_or_new()?;
-                        a.keys = made.keys;
-                        s.authoring.animation.time = 0.;
-                        s.status = format!("Motion: {name}");
-                        Ok(())
-                    });
-                }
-                if ui.button(t("Add marker")).clicked() {
-                    action = Some(|s, _| {
-                        let time = s.authoring.animation.time;
-                        s.animation_or_new()?.add_marker(time, None);
-                        Ok(())
-                    });
-                }
-                if let Some(a) = self.project.avatar_animation.as_mut() {
-                    let mut f = a.fps;
-                    if ui
-                        .add(
-                            egui::DragValue::new(&mut f)
-                                .range(avatar_animation::FPS_RANGE)
-                                .speed(1.)
-                                .suffix(" fps"),
-                        )
-                        .on_hover_text(t("Frames recorded per second"))
-                        .changed()
-                    {
-                        a.fps = f.round();
-                        self.document.dirty = true;
-                    }
-                }
-            });
-            ui.separator();
-            if recording {
-                if ui.button(t("Stop")).clicked() {
-                    self.stop_animation_recording();
-                }
-            } else if ui
-                .button(t("Record"))
-                .on_hover_text(t(
-                    "Simulate the cloth while the avatar moves, from the drape as it is now",
-                ))
-                .clicked()
-            {
-                action = Some(|s, ctx| s.start_animation_recording(ctx));
             }
-            if let Some(take) = self.current_take() {
-                ui.label(format!("{} · {} {}", t("Take"), take.frames.len(), t("frames")));
-                if ui
-                    .add_enabled(!recording, egui::Button::new(t("Clear take")))
-                    .clicked()
-                {
-                    self.authoring.animation.take = None;
-                    self.authoring.animation.take_file = None;
+            Some(HeaderClick::KeyWind) => {
+                // Wind as the scene has it now, at this time.
+                action = Some(|s, _| {
+                    let time = s.authoring.animation.time;
+                    let wind = s.settings.wind.clone().unwrap_or(fashioncraft::vbd::Wind {
+                        velocity: glam::DVec3::ZERO,
+                        ..Default::default()
+                    });
+                    let a = s.animation_or_new()?;
+                    avatar_animation::set_vector_key(&mut a.wind_keys, time, wind.velocity);
+                    s.status = format!("Key set at {time:.2} s");
+                    Ok(())
+                });
+            }
+            Some(HeaderClick::KeyGravity) => {
+                action = Some(|s, _| {
+                    let time = s.authoring.animation.time;
+                    let gravity = s.settings.gravity;
+                    let a = s.animation_or_new()?;
+                    avatar_animation::set_vector_key(&mut a.gravity_keys, time, gravity);
+                    s.status = format!("Key set at {time:.2} s");
+                    Ok(())
+                });
+            }
+            Some(HeaderClick::ClearEnvironmentKeys) => {
+                if let Some(a) = self.project.avatar_animation.as_mut() {
+                    a.wind_keys.clear();
+                    a.gravity_keys.clear();
                     self.document.dirty = true;
                 }
             }
-        });
+            Some(HeaderClick::KeyFabric) => {
+                // The selected pieces' pressure and shrinkage as they are set now.
+                action = Some(|s, _| {
+                    let time = s.authoring.animation.time;
+                    let pieces = s.selected_panels();
+                    if pieces.is_empty() {
+                        return Err("Select the pieces to key first".into());
+                    }
+                    let template = &s.project.template;
+                    let values: Vec<(String, f64, [f64; 2])> = pieces
+                        .into_iter()
+                        .map(|id| {
+                            let pressure = template.panel_pressure.get(&id).copied().unwrap_or(0.);
+                            let shrink = template
+                                .panel_shrink
+                                .get(&id)
+                                .copied()
+                                .unwrap_or([100., 100.]);
+                            (id, pressure, shrink)
+                        })
+                        .collect();
+                    let a = s.animation_or_new()?;
+                    for (id, pressure, shrink) in values {
+                        avatar_animation::set_fabric_key(
+                            a.fabric_keys.entry(id).or_default(),
+                            time,
+                            pressure,
+                            shrink,
+                        );
+                    }
+                    s.status = format!("Key set at {time:.2} s");
+                    Ok(())
+                });
+            }
+            Some(HeaderClick::ClearFabricKeys) => {
+                if let Some(a) = self.project.avatar_animation.as_mut() {
+                    a.fabric_keys.clear();
+                    self.document.dirty = true;
+                }
+            }
+            Some(HeaderClick::UseMotion) => {
+                action = Some(|s, _| {
+                    let start = s.animated_avatar()?.pose;
+                    let name = avatar_animation::MOTIONS[s.authoring.animation.motion];
+                    let made = avatar_animation::motion(name, &start).unwrap();
+                    let a = s.animation_or_new()?;
+                    a.keys = made.keys;
+                    s.authoring.animation.time = 0.;
+                    s.status = format!("Motion: {name}");
+                    Ok(())
+                });
+            }
+            Some(HeaderClick::AddMarker) => {
+                action = Some(|s, _| {
+                    let time = s.authoring.animation.time;
+                    s.animation_or_new()?.add_marker(time, None);
+                    Ok(())
+                });
+            }
+            Some(HeaderClick::Fps(f)) => {
+                if let Some(a) = self.project.avatar_animation.as_mut() {
+                    a.fps = f.round();
+                    self.document.dirty = true;
+                }
+            }
+            Some(HeaderClick::Record) => {
+                action = Some(|s, ctx| s.start_animation_recording(ctx));
+            }
+            Some(HeaderClick::Stop) => self.stop_animation_recording(),
+            Some(HeaderClick::ClearTake) => {
+                self.authoring.animation.take = None;
+                self.authoring.animation.take_file = None;
+                self.document.dirty = true;
+            }
+            None => {}
+        }
         if let Some(e) = &self.authoring.animation.error {
             ui.colored_label(Color32::from_rgb(225, 120, 75), e);
         }
@@ -1035,5 +1185,75 @@ impl Atelier {
             return Some(((t.clamp(0., span)) * fps).round() / fps);
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    /// The three groups sit side by side without overlap, inside a 1280 px wide window, in
+    /// Spanish as in English, with a take and every key menu filled.
+    #[test]
+    fn animation_header_fits_1280_es() {
+        for language in [i18n::Language::English, i18n::Language::Spanish] {
+            for width in [1040., 1280.] {
+                let ctx = egui::Context::default();
+                super::super::settings::apply(&ctx, &Default::default());
+                let mut rects = None;
+                for _ in 0..2 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(width, 300.),
+                            )),
+                            ..Default::default()
+                        },
+                        |ui| {
+                            egui::CentralPanel::default().show(ui, |ui| {
+                                let mut state = HeaderState {
+                                    language,
+                                    recording: false,
+                                    previewing: true,
+                                    time: 12.34,
+                                    end: 48.,
+                                    frame: 370,
+                                    speed: 1.,
+                                    looping: true,
+                                    motion: 0,
+                                    near_key: true,
+                                    environment_keys: 2,
+                                    fabric_keys: 3,
+                                    take_frames: Some(1440),
+                                    fps: Some(30.),
+                                };
+                                rects = Some(timeline_header(ui, &mut state).0);
+                            });
+                        },
+                    );
+                    output.textures_delta.clear();
+                }
+                let r = rects.unwrap();
+                assert!(
+                    r.transport.right() < r.keys.left(),
+                    "{language:?} {width}: transport {:?} keys {:?}",
+                    r.transport,
+                    r.keys
+                );
+                assert!(
+                    r.keys.right() < r.recording.left(),
+                    "{language:?} {width}: keys {:?} recording {:?}",
+                    r.keys,
+                    r.recording
+                );
+                assert!(r.recording.right() <= width + 0.5, "{language:?} {width}");
+                if width >= 1280. {
+                    // The design's budget: the groups take at most 904 px.
+                    let used = r.transport.width() + r.keys.width() + r.recording.width();
+                    assert!(used <= 904., "{language:?}: {used}");
+                }
+            }
+        }
     }
 }

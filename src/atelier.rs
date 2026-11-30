@@ -46,12 +46,16 @@ mod board;
 mod board_display;
 #[path = "atelier/board_guides.rs"]
 mod board_guides;
+#[path = "atelier/board_hud.rs"]
+mod board_hud;
 #[path = "atelier/board_locks.rs"]
 mod board_locks;
 #[path = "atelier/board_measure.rs"]
 mod board_measure;
 #[path = "atelier/board_media.rs"]
 mod board_media;
+#[path = "atelier/board_welcome.rs"]
+mod board_welcome;
 #[path = "atelier/camera_props_ui.rs"]
 mod camera_props_ui;
 #[path = "atelier/camera_views.rs"]
@@ -78,6 +82,8 @@ mod demo_looks;
 mod demo_outfit;
 #[path = "atelier/demo_vest.rs"]
 mod demo_vest;
+#[path = "atelier/dock.rs"]
+mod dock;
 #[path = "atelier/documents_ui.rs"]
 mod documents_ui;
 #[path = "atelier/drafting_ui.rs"]
@@ -104,6 +110,8 @@ mod graphics_ui;
 mod history_ui;
 #[path = "atelier/home.rs"]
 mod home;
+#[path = "atelier/hover.rs"]
+mod hover;
 #[path = "atelier/i18n.rs"]
 mod i18n;
 #[path = "atelier/icons.rs"]
@@ -168,6 +176,8 @@ mod seams_ui;
 mod segments_ui;
 #[path = "atelier/selection.rs"]
 mod selection;
+#[path = "atelier/selection_context.rs"]
+mod selection_context;
 #[path = "atelier/settings.rs"]
 mod settings;
 #[path = "atelier/sewing_ui.rs"]
@@ -444,6 +454,15 @@ pub fn run(
                 } else {
                     Vec::new()
                 },
+                simulated: None,
+                dock: dock::DockUi {
+                    keep_drawer: smoke
+                        || drag_test
+                        || perf_test
+                        || authoring_test
+                        || demo::window_size().is_some(),
+                    ..Default::default()
+                },
                 scene,
                 output,
                 viewport: Viewport::new(render),
@@ -609,6 +628,11 @@ struct Atelier {
     smoke_applied: bool,
     smoke_captured: bool,
     smoke_initial: Vec<glam::DVec3>,
+    /// The garment and body the cloth last moved on ([`Atelier::sim_signature`]); a paused
+    /// simulation whose scene differs is out of date.
+    simulated: Option<(usize, usize)>,
+    /// The dock's session state: flyout, last layout, avatar tab.
+    dock: dock::DockUi,
 }
 /// Retired worker generations cannot overwrite an edit or a restored preview.
 fn current_worker_result(done: Option<worker::Done>, generation: u64) -> Option<worker::Done> {
@@ -765,7 +789,12 @@ impl Atelier {
             Id::GarmentView => self.prefs.workspace.mode = layout::ViewMode::Garment,
             Id::PatternView => self.prefs.workspace.mode = layout::ViewMode::Patterns,
             Id::ToggleInspector => {
-                self.prefs.workspace.inspector_open = !self.prefs.workspace.inspector_open;
+                let workspace = &mut self.prefs.workspace;
+                if workspace.inspector_open && workspace.dock.drawer_shown() {
+                    workspace.inspector_open = false;
+                } else {
+                    workspace.show_inspector();
+                }
             }
             Id::ResetLayout => self.prefs.workspace = Default::default(),
             Id::OpenPreferences => self.settings_open = true,
@@ -941,7 +970,7 @@ impl Atelier {
                 }
                 self.authoring.selection.all_seams = true;
                 self.authoring.selection.seam = None;
-                self.prefs.workspace.inspector_open = true;
+                self.prefs.workspace.show_inspector();
                 self.status = format!(
                     "{} selected · switch them off, on or delete them under Existing seams",
                     garment_display::counted(count, "seam", "seams")
@@ -1118,7 +1147,7 @@ impl Atelier {
                 .into();
             }
             Id::SimulationProperties => {
-                self.prefs.workspace.inspector_open = true;
+                self.prefs.workspace.show_inspector();
                 self.inspector_tab = chrome::InspectorTab::Simulation;
             }
             Id::TechnicalView => {
@@ -1437,6 +1466,27 @@ impl Atelier {
     fn resting(&self) -> bool {
         self.playing && self.rest.asleep()
     }
+    /// What the compiled garment and body are, by identity: a new one means the pattern, a
+    /// seam, a fabric or the avatar changed.
+    fn sim_signature(&self) -> (usize, usize) {
+        (
+            std::sync::Arc::as_ptr(&self.scene.garment) as usize,
+            std::sync::Arc::as_ptr(&self.scene.collider) as usize,
+        )
+    }
+    /// The simulation's state for the toolbar and the status bar.
+    fn sim_ui_state(&self) -> rest::SimUiState {
+        let stale = self
+            .simulated
+            .is_some_and(|signature| signature != self.sim_signature());
+        rest::SimUiState::derive(
+            self.project.template.panels.len(),
+            self.playing,
+            self.resting(),
+            stale,
+            rest::settling_progress(&self.scene.state.v),
+        )
+    }
     /// Takes the worker's latest step, if it finished since the last frame.
     fn take_simulation_result(&mut self) {
         let done = self.receive.lock().unwrap().take();
@@ -1445,6 +1495,7 @@ impl Atelier {
             match done.result {
                 Ok((state, m)) => {
                     self.simulation_error = None;
+                    self.simulated = Some(self.sim_signature());
                     self.document.dirty = true;
                     self.smoke_applied |= done.had_grab;
                     self.scene.state = state;
@@ -1703,7 +1754,7 @@ impl Atelier {
 struct ToolbarState {
     language: i18n::Language,
     keymap: keymap::KeymapName,
-    playing: bool,
+    sim: rest::SimUiState,
     sew_ready: bool,
     animation: bool,
     undo_available: bool,
@@ -1726,6 +1777,90 @@ enum ToolbarAction {
     ToggleAnimation,
     Run(commands::CommandId),
     OpenPalette,
+}
+
+/// The toolbar's one primary action, in the simulation's state: muted with a reason when there
+/// is nothing to simulate, "Simulate changes" with an amber dot when the pattern changed while
+/// paused, Pause while it runs, a green "Settled" once the cloth is at rest.
+fn sim_button(
+    ui: &mut egui::Ui,
+    sim: rest::SimUiState,
+    sew_ready: bool,
+    compact: bool,
+    language: i18n::Language,
+) -> egui::Response {
+    use rest::SimUiState as S;
+    let label = i18n::tr(
+        language,
+        match sim {
+            S::Simulating { .. } => "⏸ Pause",
+            S::Settled => "✓ Settled",
+            S::Stale => "▶ Simulate changes",
+            _ if sew_ready => "▶ Sew and simulate",
+            _ => "▶ Simulate",
+        },
+    );
+    let text = if compact {
+        match sim {
+            S::Simulating { .. } => workspace::symbols::PAUSE,
+            S::Settled => workspace::symbols::SETTLED,
+            _ => workspace::symbols::PLAY,
+        }
+    } else {
+        label
+    };
+    let visuals = ui.visuals().clone();
+    let (fill, ink, stroke) = match sim {
+        S::Settled => (
+            Color32::TRANSPARENT,
+            workspace::ok_ink(&visuals),
+            Stroke::new(1.5, workspace::ok_ink(&visuals)),
+        ),
+        S::Empty => (
+            visuals.widgets.inactive.weak_bg_fill,
+            visuals.weak_text_color(),
+            Stroke::NONE,
+        ),
+        _ => (
+            workspace::accent(&visuals),
+            workspace::on_accent(&visuals),
+            Stroke::NONE,
+        ),
+    };
+    let button = egui::Button::new(egui::RichText::new(text).strong().color(ink))
+        .fill(fill)
+        .stroke(stroke)
+        .min_size(Vec2::new(0., 26.));
+    let space = i18n::tr(language, "Space");
+    let response = ui.add_enabled(sim != S::Empty, button);
+    if sim == S::Stale {
+        ui.painter().circle_filled(
+            response.rect.right_top() + Vec2::new(-4., 4.),
+            3.5,
+            workspace::warn_ink(&visuals),
+        );
+    }
+    let tip = match sim {
+        S::Settled => format!(
+            "{} · {space}",
+            i18n::tr(
+                language,
+                "At rest · the simulation carries on at the next change; click to pause"
+            )
+        ),
+        S::Stale => format!(
+            "{} · {space}",
+            i18n::tr(
+                language,
+                "The pattern changed since the last drape; simulate to update it"
+            )
+        ),
+        _ => format!("{label} · {space}"),
+    };
+    response.on_hover_text(tip).on_disabled_hover_text(i18n::tr(
+        language,
+        "Add or draft at least one piece to simulate",
+    ))
 }
 
 fn show_toolbar(
@@ -1753,7 +1888,13 @@ fn show_toolbar(
                 )
                 .on_hover_text("Early alpha · built on ClothCraft by erythrofr and contributors");
             let language = state.language;
-            let compact = ui.ctx().content_rect().width() < 1140.;
+            // Spanish labels run about a fifth longer: the bar turns to symbols sooner.
+            let compact = ui.ctx().content_rect().width()
+                < if language == i18n::Language::Spanish {
+                    1260.
+                } else {
+                    1140.
+                };
             ui.add_space(12.);
             // Design or Animation, as cloth tools switch between the two ways of working.
             let mode = ui.scope(|ui| {
@@ -1769,39 +1910,7 @@ fn show_toolbar(
             });
             let brand_end_x = brand.rect.right().max(alpha.rect.right()).max(mode.response.rect.right());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let play_label = i18n::tr(
-                    language,
-                    if state.playing {
-                        "⏸ Pause"
-                    } else if state.sew_ready {
-                        "▶ Sew and simulate"
-                    } else {
-                        "▶ Simulate"
-                    },
-                );
-                // The one primary action of the bar: filled with FashionCraft's colour.
-                let play_text = if compact {
-                    if state.playing {
-                        workspace::symbols::PAUSE
-                    } else {
-                        workspace::symbols::PLAY
-                    }
-                } else {
-                    play_label
-                };
-                let play_ink = if ui.visuals().dark_mode {
-                    Color32::from_rgb(0x1b, 0x1b, 0x1f)
-                } else {
-                    Color32::WHITE
-                };
-                let play = ui
-                    .add(
-                        egui::Button::new(egui::RichText::new(play_text).strong().color(play_ink))
-                            .fill(workspace::accent(ui.visuals()))
-                            .stroke(Stroke::NONE)
-                            .min_size(Vec2::new(0., 26.)),
-                    )
-                    .on_hover_text(format!("{play_label} · {}", i18n::tr(language, "Space")));
+                let play = sim_button(ui, state.sim, state.sew_ready, compact, language);
                 if play.clicked() {
                     action = Some(ToolbarAction::Run(commands::CommandId::ToggleSimulation));
                 }
@@ -1853,6 +1962,14 @@ fn show_toolbar(
                             )
                         })
                         .inner
+                        .on_disabled_hover_text(i18n::tr(
+                            language,
+                            if id == commands::CommandId::Undo {
+                                "Nothing to undo"
+                            } else {
+                                "Nothing to redo"
+                            },
+                        ))
                         .clicked();
                     if clicked {
                         action = Some(ToolbarAction::Run(id));
@@ -1909,7 +2026,7 @@ struct StatusBarRects {
 
 struct StatusBarState<'a> {
     language: i18n::Language,
-    playing: bool,
+    sim: rest::SimUiState,
     time_s: f64,
     dt_s: f64,
     speed: Option<f64>,
@@ -1924,7 +2041,7 @@ fn show_status_bar(
 ) -> StatusBarRects {
     let StatusBarState {
         language,
-        playing,
+        sim,
         time_s,
         dt_s,
         speed,
@@ -1934,17 +2051,41 @@ fn show_status_bar(
     let mut version_rect = egui::Rect::NOTHING;
     let panel = egui::Panel::bottom("status").show(ui, |ui| {
         ui.horizontal(|ui| {
-            // The state as a dot (green at rest, fuchsia while simulating) and a word.
+            // The state as a dot and a word: grey with no pieces, amber when the pattern changed
+            // while paused, fuchsia while simulating, green at rest, light grey when paused.
+            use rest::SimUiState as S;
+            let visuals = ui.visuals().clone();
+            let (dot, word) = match sim {
+                S::Empty => (visuals.weak_text_color().gamma_multiply(0.6), "No pieces"),
+                S::Stale => (workspace::warn_ink(&visuals), "Pattern edited"),
+                S::Simulating { .. } => (workspace::accent(&visuals), "Settling…"),
+                S::Settled => (workspace::ok_ink(&visuals), "At rest"),
+                S::Paused => (visuals.weak_text_color(), "Paused"),
+            };
             let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(10.), egui::Sense::hover());
-            ui.painter().circle_filled(
-                dot_rect.center(),
-                3.5,
-                if playing {
-                    workspace::accent(ui.visuals())
-                } else {
-                    Color32::from_rgb(0x57, 0xab, 0x5a)
+            ui.painter().circle_filled(dot_rect.center(), 3.5, dot);
+            let word = match sim {
+                S::Simulating { progress } => {
+                    format!("{} {:.0} %", i18n::tr(language, word), progress * 100.)
+                }
+                _ => i18n::tr(language, word).to_owned(),
+            };
+            ui.add(
+                egui::Label::new(egui::RichText::new(word).small().color(dot))
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .selectable(false),
+            )
+            .on_hover_text(i18n::tr(
+                language,
+                match sim {
+                    S::Stale => "Pattern edited · press Space to simulate",
+                    S::Simulating { .. } => {
+                        "A UI estimate from the cloth's settling speed, not a convergence proof"
+                    }
+                    S::Empty => "Add or draft at least one piece to simulate",
+                    _ => "Simulation state",
                 },
-            );
+            ));
             ui.add_space(2.);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let version = ui.add(
@@ -1995,9 +2136,10 @@ fn show_status_bar(
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .selectable(false),
                     )
-                    .on_hover_text(
+                    .on_hover_text(i18n::tr(
+                        language,
                         "Actual physical time advanced per wall-clock second. Independent of render FPS.",
-                    );
+                    ));
                 }
                 // Simulated time and where the solver runs, at rest as while simulating.
                 ui.add_space(8.);
@@ -2101,6 +2243,7 @@ impl eframe::App for Atelier {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.begin_demo_frame(&ctx);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new(i18n::LANGUAGE_KEY), self.prefs.language));
         // Size and center the startup window inside ~90% of the active monitor's work area
         // (capped at 1500 × 940) so it never starts cramped or overflows under the taskbar/dock.
         // A demo or smoke run keeps the exact size it asked for.
@@ -2238,7 +2381,7 @@ impl eframe::App for Atelier {
             }
         }
         self.frames += 1;
-        self.authoring.hover_edge = None;
+        self.authoring.hover.promote(&ctx);
         self.take_simulation_result();
         self.run_native_menu(&ctx, palette_blocked);
         if self.native_menu.is_none() {
@@ -2261,7 +2404,7 @@ impl eframe::App for Atelier {
             ToolbarState {
                 language,
                 keymap: self.prefs.keymap,
-                playing: self.playing,
+                sim: self.sim_ui_state(),
                 sew_ready,
                 animation: self.authoring.animation.open,
                 undo_available,
@@ -2292,19 +2435,15 @@ impl eframe::App for Atelier {
         let mut changed = false;
         if !palette_blocked {
             settings::window(&ctx, &mut self.settings_open, &mut self.prefs, &mut changed);
-            self.library_window(&ctx);
-            self.pose_window(&ctx);
             self.scene_window(&ctx);
             self.obj_export_window(&ctx);
             self.print_window(&ctx);
             self.shortcuts_window(&ctx);
-            self.avatar_shape_window(&ctx);
             self.avatar_maker_window(&ctx);
             self.avatar_library_window(&ctx);
             self.draft_window(&ctx);
             self.skirt_draft_window(&ctx);
             self.trousers_draft_window(&ctx);
-            self.history_window(&ctx);
             self.assistant_window(&ctx);
             self.camera_props_window(&ctx);
             self.pleats_window(&ctx);
@@ -2316,7 +2455,6 @@ impl eframe::App for Atelier {
             self.fabric_kit_window(&ctx);
             self.render_window(&ctx);
             self.grading_window(&ctx);
-            self.object_browser_window(&ctx);
             self.native_menu_windows(&ctx, palette_idle);
         }
         if changed {
@@ -2339,7 +2477,7 @@ impl eframe::App for Atelier {
             ui,
             StatusBarState {
                 language: self.prefs.language,
-                playing: self.playing,
+                sim: self.sim_ui_state(),
                 time_s: self.scene.state.time,
                 dt_s: self.settings.dt,
                 speed: self.cadence.speed,
@@ -2359,34 +2497,48 @@ impl eframe::App for Atelier {
                     egui::ScrollArea::vertical().show(ui, |ui| self.authoring_toolbar(ui));
                 });
         }
+        if !palette_blocked {
+            self.dock_tick(&ctx);
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
             .show(ui, |ui| {
                 let area = ui.available_rect_before_wrap();
-                let panes = layout::arrange(ui, area, &mut self.prefs.workspace);
+                let may_fold = !self.dock.keep_drawer;
+                let panes = layout::arrange_with(ui, area, &mut self.prefs.workspace, may_fold);
                 self.authoring.selection.board_rect = None;
                 self.authoring.selection.garment_rect = None;
-                for (id, rect) in [
-                    ("garment", panes.garment),
-                    ("patterns", panes.patterns),
-                    ("inspector", panes.inspector),
-                ] {
+                self.dock.rail = panes.rail;
+                self.dock.drawer = panes.inspector;
+                self.dock.area = Some(area);
+                for (id, rect) in [("garment", panes.garment), ("patterns", panes.patterns)] {
                     let Some(rect) = rect else { continue };
                     ui.painter().rect_filled(rect, 0., ui.visuals().panel_fill);
                     let mut pane = ui.new_child(
                         egui::UiBuilder::new()
                             .id_salt(id)
-                            .max_rect(rect.shrink(7.))
+                            .max_rect(rect.shrink(2.))
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
                     pane.set_clip_rect(rect);
                     match id {
                         "garment" => self.garment_view(&mut pane),
-                        "patterns" => self.patterns(&mut pane),
-                        _ => self.inspector(&mut pane),
+                        _ => self.patterns(&mut pane),
                     }
                 }
+                if let Some(drawer) = panes.inspector {
+                    ui.painter()
+                        .rect_filled(drawer, 0., ui.visuals().panel_fill);
+                    self.dock_drawer(ui, drawer.shrink2(Vec2::new(2., 0.)));
+                }
+                if let Some(rail) = panes.rail {
+                    self.dock_rail(ui, rail, panes.inspector.is_none(), panes.auto_folded);
+                }
             });
+        if !palette_blocked {
+            self.dock_floating(&ctx);
+            self.object_browser_window(&ctx);
+        }
         self.drive_media3d(&ctx);
         self.home_window(&ctx);
         self.prefs_dirty |= self.prefs != previous_preferences;
@@ -2603,7 +2755,20 @@ mod command_action_tests {
 
     #[test]
     fn toolbar_and_status_bar_do_not_clip_at_laptop_widths() {
-        for language in [i18n::Language::English, i18n::Language::Spanish] {
+        use rest::SimUiState as S;
+        for (language, sim) in [i18n::Language::English, i18n::Language::Spanish]
+            .into_iter()
+            .flat_map(|l| {
+                [
+                    S::Empty,
+                    S::Stale,
+                    S::Simulating { progress: 0.72 },
+                    S::Settled,
+                    S::Paused,
+                ]
+                .map(move |s| (l, s))
+            })
+        {
             for width in [1040., 1140., 1280., 1360., 1440., 1512.] {
                 let ctx = egui::Context::default();
                 let mut view_mode = layout::ViewMode::Split;
@@ -2622,7 +2787,7 @@ mod command_action_tests {
                         ToolbarState {
                             language,
                             keymap: keymap::KeymapName::Compatible,
-                            playing: false,
+                            sim,
                             sew_ready: true,
                             animation: false,
                             undo_available: true,
@@ -2644,7 +2809,7 @@ mod command_action_tests {
                         ui,
                         StatusBarState {
                             language,
-                            playing: true,
+                            sim,
                             time_s: 12.34,
                             dt_s: 1. / 120.,
                             speed: Some(0.85),
@@ -2662,7 +2827,7 @@ mod command_action_tests {
                 let sb = status_rects.unwrap();
                 assert!(
                     tb.brand_end_x < tb.assistant.left(),
-                    "{language:?} {width}: left={} assistant={:?}",
+                    "{language:?} {sim:?} {width}: left={} assistant={:?}",
                     tb.brand_end_x,
                     tb.assistant
                 );

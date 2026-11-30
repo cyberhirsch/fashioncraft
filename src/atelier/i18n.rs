@@ -23,6 +23,16 @@ impl Language {
     }
 }
 
+/// Where [`super::settings::apply`] leaves the interface language in the egui context, for
+/// widgets drawn without the preferences at hand.
+pub(super) const LANGUAGE_KEY: &str = "fashioncraft.language";
+
+/// The interface language as last applied to `ctx`.
+pub(super) fn ui_language(ctx: &eframe::egui::Context) -> Language {
+    ctx.data(|d| d.get_temp::<Language>(eframe::egui::Id::new(LANGUAGE_KEY)))
+        .unwrap_or_default()
+}
+
 /// `text` in `language`; English text when there is no translation.
 pub(super) fn tr(language: Language, text: &'static str) -> &'static str {
     match language {
@@ -292,6 +302,9 @@ fn spanish(text: &str) -> Option<&'static str> {
         return Some(es);
     }
     if let Some(es) = super::home::spanish(text) {
+        return Some(es);
+    }
+    if let Some(es) = ux_spanish(text) {
         return Some(es);
     }
     Some(match text {
@@ -4036,6 +4049,314 @@ fn spanish(text: &str) -> Option<&'static str> {
     })
 }
 
+/// The Spanish of the dock, the welcome card, the numeric pill, the simulation states and the
+/// other labels of the UX preview.
+fn ux_spanish(text: &str) -> Option<&'static str> {
+    Some(match text {
+        "Preferences" => "Preferencias",
+        "Appearance" => "Apariencia",
+        "Theme" => "Tema",
+        "Light" => "Claro",
+        "Dark" => "Oscuro",
+        "Viewport appearance: use the gear above the 3D view. Pane sizes: drag a divider; double-click to reset." => {
+            "Apariencia del visor: usa el engranaje sobre la vista 3D. Tamaño de los paneles: arrastra un divisor; doble clic para restablecer."
+        }
+        "Language of the menus and the tool rows of the views" => {
+            "Idioma de los menús y de las filas de herramientas de las vistas"
+        }
+        "Compatible: the single keys garment designers know (S rectangle, H polygon, Cmd+K freeze…). FashionCraft classic: this editor's earlier keys (G, R, M, K, D)" => {
+            "Compatible: las teclas sueltas que conocen los patronistas (S rectángulo, H polígono, Cmd+K congelar…). FashionCraft clásico: las teclas anteriores de este editor (G, R, M, K, D)"
+        }
+        "Snap step (mm)" => "Paso de imán (mm)",
+        "Seam links enabled at startup" => "Enlaces de costura activos al iniciar",
+        "Wireframe enabled at startup" => "Malla de alambre activa al iniciar",
+        "Dock" => "Panel lateral",
+        "Fold the dock to its icon rail when the 2D view gets narrow" => {
+            "Plegar el panel lateral a su barra de iconos cuando la vista 2D se estrecha"
+        }
+        "Floating panel opacity" => "Opacidad de los paneles flotantes",
+        "Simulation defaults for next launch" => "Valores de simulación para el próximo inicio",
+        "Time step (s)" => "Paso de tiempo (s)",
+        "Restore defaults" => "Restablecer valores",
+        "Stored in the session folder as" => "Guardado en la carpeta de sesión como",
+        "Drag to resize · double-click to reset" => {
+            "Arrastra para redimensionar · doble clic para restablecer"
+        }
+        "Pose" => "Pose",
+        "Close the flyout" => "Cerrar el desplegable",
+        "Minimize to pill" => "Minimizar a píldora",
+        "Re-pin · drop on dock" => "Volver a fijar · soltar en el panel",
+        "Unpin · drag anywhere" => "Desfijar · arrastrar a cualquier lugar",
+        "Keep docked" => "Mantener acoplado",
+        "Show the dock" => "Mostrar el panel lateral",
+        "Collapse the dock to the icon rail" => "Plegar el panel lateral a la barra de iconos",
+        "Drop to dock" => "Soltar para acoplar",
+        "Pinned" => "Fijado",
+        "Floating" => "Flotante",
+        "Re-pin" => "Volver a fijar",
+        "Drag anywhere" => "Arrastrar a cualquier lugar",
+        "Icon rail" => "Barra de iconos",
+        "VIEWPORT DISPLAY" => "PANTALLA DEL VISOR",
+        "Anti-aliasing" => "Suavizado de bordes",
+        "Off" => "No",
+        "Smooth silhouette edges; uses more graphics memory" => {
+            "Suaviza los bordes de la silueta; usa más memoria gráfica"
+        }
+        "4× MSAA is unavailable on this adapter." => {
+            "4× MSAA no está disponible en este adaptador."
+        }
+        "Background" => "Fondo",
+        "Neutral" => "Neutro",
+        "Top color" => "Color superior",
+        "Background color" => "Color de fondo",
+        "Bottom color" => "Color inferior",
+        "Ground plane" => "Plano de suelo",
+        "Ground color" => "Color del suelo",
+        "Ground grid" => "Rejilla del suelo",
+        "Soft contact-style preview under the model. Does not affect simulation." => {
+            "Vista previa suave de contacto bajo el modelo. No afecta a la simulación."
+        }
+        "Turn on the ground plane first" => "Activa primero el plano de suelo",
+        "Reset display" => "Restablecer pantalla",
+        "vertices" => "vértices",
+        "triangles" => "triángulos",
+        "Run the solver's heavy passes on the graphics card" => {
+            "Ejecutar las pasadas pesadas del solver en la tarjeta gráfica"
+        }
+        "No pieces yet" => "Aún no hay piezas",
+        "point" => "punto",
+        "Bézier handle" => "Asa Bézier",
+        "Comfort hotspot" => "Hotspot de confort",
+        "Industrial patterns: DXF-AAMA / ASTM export · 1:1 PDF and SVG print tiles" => {
+            "Patrones industriales: exportación DXF-AAMA / ASTM · impresión 1:1 en PDF y SVG"
+        }
+        "Paste a key first" => "Pega primero una clave",
+        "Turn on pausing first" => "Activa primero las pausas",
+        "Only providers paid by API key have a spend cap" => {
+            "Solo los proveedores de pago por clave API tienen tope de gasto"
+        }
+        "Write a message first" => "Escribe primero un mensaje",
+        "Write a message or attach a file first" => {
+            "Escribe un mensaje o adjunta un archivo primero"
+        }
+        "Nothing to undo" => "Nada que deshacer",
+        "Nothing to redo" => "Nada que rehacer",
+        "✓ Settled" => "✓ En reposo",
+        "▶ Simulate changes" => "▶ Simular cambios",
+        "At rest · the simulation carries on at the next change; click to pause" => {
+            "En reposo · la simulación sigue con el próximo cambio; clic para pausar"
+        }
+        "The pattern changed since the last drape; simulate to update it" => {
+            "El patrón cambió desde el último drapeado; simula para actualizarlo"
+        }
+        "Add or draft at least one piece to simulate" => {
+            "Añade o traza al menos una pieza para simular"
+        }
+        "No pieces" => "Sin piezas",
+        "Pattern edited" => "Patrón editado",
+        "Settling…" => "Asentando…",
+        "At rest" => "En reposo",
+        "Paused" => "Pausado",
+        "Pattern edited · press Space to simulate" => {
+            "Patrón editado · pulsa Espacio para simular"
+        }
+        "A UI estimate from the cloth's settling speed, not a convergence proof" => {
+            "Estimación de la interfaz a partir de la velocidad de asentamiento de la tela, no una prueba de convergencia"
+        }
+        "Actual physical time advanced per wall-clock second. Independent of render FPS." => {
+            "Tiempo físico real avanzado por segundo de reloj. Independiente de los FPS de dibujo."
+        }
+        "Open the avatar's pose and measurements" => "Abrir la pose y las medidas del avatar",
+        "Open the scene's objects" => "Abrir los objetos de la escena",
+        "Choose or create avatar…" => "Elegir o crear avatar…",
+        "Ready-made avatars, or a new one from measurements" => {
+            "Avatares listos, o uno nuevo a partir de medidas"
+        }
+        "The dock folded itself to give the 2D view room; click to keep it open" => {
+            "El panel lateral se plegó para dar espacio a la vista 2D; haz clic para mantenerlo abierto"
+        }
+        "Select a saved profile first" => "Selecciona primero un perfil guardado",
+        "Type a new name (1–48 characters) first" => {
+            "Escribe primero un nombre nuevo (1–48 caracteres)"
+        }
+        "Type a new name first; at most 32 profiles are kept" => {
+            "Escribe primero un nombre nuevo; se guardan como máximo 32 perfiles"
+        }
+        "Workspace profiles" => "Perfiles del espacio de trabajo",
+        "Layout, viewport, tool rail and overlay visibility. Garment and simulation settings stay unchanged." => {
+            "Disposición, visor, barra de herramientas y superposiciones visibles. La prenda y la simulación no cambian."
+        }
+        "Reload saved profiles" => "Recargar los perfiles guardados",
+        "The existing file is preserved. Fix it or move it aside, then retry." => {
+            "El archivo existente se conserva. Corrígelo o apártalo y vuelve a intentarlo."
+        }
+        "Retry loading" => "Reintentar la carga",
+        "Replace this saved profile with the current presentation:" => {
+            "Sustituir este perfil guardado por la presentación actual:"
+        }
+        "Remove saved profile" => "Quitar el perfil guardado",
+        "Confirm" => "Confirmar",
+        "Cancel change" => "Cancelar el cambio",
+        "No saved profiles yet" => "Aún no hay perfiles guardados",
+        "Name for new or renamed profile" => "Nombre del perfil nuevo o renombrado",
+        "Save current as new" => "Guardar el actual como nuevo",
+        "Rename selected" => "Renombrar el seleccionado",
+        "Duplicate selected" => "Duplicar el seleccionado",
+        "Remove…" => "Quitar…",
+        "Make the base size one of the sizes first" => {
+            "Haz primero que la talla base sea una de las tallas"
+        }
+        "Type a name first" => "Escribe primero un nombre",
+        "The base size is always shown" => "La talla base siempre se muestra",
+        "Show this size first" => "Muestra primero esta talla",
+        "The base size cannot be removed" => "La talla base no se puede quitar",
+        "Select a point on the board and show a size other than the base" => {
+            "Selecciona un punto en el tablero y muestra una talla distinta de la base"
+        }
+        "The last size has no next one to step from" => {
+            "La última talla no tiene una siguiente desde la que escalonar"
+        }
+        "Select a boundary not yet in the measurement" => {
+            "Selecciona un borde que aún no esté en la medida"
+        }
+        "Name the measurement and add at least one boundary" => {
+            "Pon nombre a la medida y añade al menos un borde"
+        }
+        "Name it and choose two different points" => "Ponle nombre y elige dos puntos distintos",
+        "Add a measurement first" => "Añade primero una medida",
+        "Select cloth points first" => "Selecciona primero puntos de la tela",
+        "Move the playhead onto a key first" => {
+            "Lleva primero el cursor de reproducción a una clave"
+        }
+        "Stop recording first" => "Detén primero la grabación",
+        "Turn on Retopology first" => "Activa primero la retopología",
+        "Retopology keeps pieces apart" => "La retopología mantiene las piezas separadas",
+        "Welded pieces share vertices: they stay in one object" => {
+            "Las piezas soldadas comparten vértices: quedan en un solo objeto"
+        }
+        "Retopology already makes quads" => "La retopología ya genera cuadriláteros",
+        "Select points in two or more groups, or focus a point for this alignment" => {
+            "Selecciona puntos en dos o más grupos, o enfoca un punto para esta alineación"
+        }
+        "Select at least two pieces" => "Selecciona al menos dos piezas",
+        "Select exactly one piece" => "Selecciona exactamente una pieza",
+        "Select the pieces to align and a reference piece" => {
+            "Selecciona las piezas a alinear y una pieza de referencia"
+        }
+        "Finish the current drag, text entry or dialog first" => {
+            "Termina primero el arrastre, la escritura o el diálogo en curso"
+        }
+        "Draft base pattern" => "Trazar patrón base",
+        "A T-shirt, skirt or trousers made to the avatar" => {
+            "Camiseta, falda o pantalón a la medida del avatar"
+        }
+        "Ask Vicu" => "Pedir a Vicu",
+        "Describe a garment or paste a photo" => "Describe una prenda o pega una foto",
+        "Import DXF / SVG" => "Importar DXF / SVG",
+        "Bring in pattern outlines at their real size" => {
+            "Trae contornos de patrón a su tamaño real"
+        }
+        "Choose or create avatar" => "Elegir o crear avatar",
+        "Ready-made bodies, or one from measurements" => {
+            "Cuerpos listos, o uno a partir de medidas"
+        }
+        "Pick a start; everything can be undone." => "Elige un comienzo; todo se puede deshacer.",
+        "Right-click for the skirt or the trousers" => "Clic derecho para la falda o el pantalón",
+        "Or draw by hand:" => "O dibuja a mano:",
+        "Pen" => "Pluma",
+        "SVG…" => "SVG…",
+        "Import an SVG pattern" => "Importar un patrón SVG",
+        "Change" => "Cambiar",
+        "stored target(s) ignored" => "objetivo(s) guardado(s) ignorado(s)",
+        "Stored targets are ignored until corrected." => {
+            "Los objetivos guardados se ignoran hasta que se corrijan."
+        }
+        "Nudge X" => "Desplazar X",
+        "Nudge Y" => "Desplazar Y",
+        "Type a length above zero and an angle" => {
+            "Escribe una longitud mayor que cero y un ángulo"
+        }
+        "Type a width and a height of at least 1 mm" => {
+            "Escribe un ancho y un alto de al menos 1 mm"
+        }
+        "Tab locks and moves on · Enter places · Esc cancels" => {
+            "Tab fija y avanza · Enter coloca · Esc cancela"
+        }
+        "Time, length and frame" => "Tiempo, duración y fotograma",
+        "+ Key ▾" => "+ Clave ▾",
+        "A named marker at this time" => "Un marcador con nombre en este instante",
+        "Clear wind and gravity keys" => "Borrar claves de viento y gravedad",
+        "Clear fabric keys" => "Borrar claves de tela",
+        "Pose, wind, gravity and fabric keys, and markers" => {
+            "Claves de pose, viento, gravedad y tela, y marcadores"
+        }
+        "Take ▾" => "Toma ▾",
+        "Refresh audit" => "Actualizar auditoría",
+        "Run audit" => "Ejecutar auditoría",
+        "Material rest lengths · not draped gaps or simulation stress." => {
+            "Longitudes de reposo del material · no huecos drapeados ni tensión de simulación."
+        }
+        "Check authored sewing without changing the garment." => {
+            "Revisa las costuras definidas sin cambiar la prenda."
+        }
+        "Out of date — refresh before inspecting seams." => {
+            "Desactualizada: actualiza antes de inspeccionar costuras."
+        }
+        "Audit unavailable" => "Auditoría no disponible",
+        "shared material endpoints" => "extremos de material compartidos",
+        "Snapshot: no authored-sewing errors" => "Instantánea: sin errores de costura definida",
+        "Snapshot: authored-sewing errors" => "Instantánea: errores de costura definida",
+        "Positive B − A means extra material on side B. Easing may be intentional." => {
+            "Un B − A positivo indica material de más en el lado B. El embebido puede ser intencionado."
+        }
+        "unresolved" => "sin resolver",
+        "Easing" => "Embebido",
+        "allowed" => "permitido",
+        "not allowed" => "no permitido",
+        "B direction" => "Dirección de B",
+        "reversed" => "invertida",
+        "forward" => "directa",
+        "easing required" => "embebido necesario",
+        "Inspect seam" => "Inspeccionar costura",
+        "Open the existing sewing draft. The document changes only on Apply." => {
+            "Abre el borrador de costura existente. El documento cambia solo al Aplicar."
+        }
+        "Several seams share this id: rename one first" => {
+            "Varias costuras comparten este id: renombra una primero"
+        }
+        "Refresh the audit first" => "Actualiza primero la auditoría",
+        "Sew these edges" => "Coser estos bordes",
+        "Sew with easing" => "Coser con embebido",
+        "Apply seam changes" => "Aplicar cambios de costura",
+        "Apply with easing" => "Aplicar con embebido",
+        "Add notch" => "Añadir piquete",
+        "Apply allowance" => "Aplicar margen",
+        "Apply construction" => "Aplicar construcción",
+        "Apply dart" => "Aplicar pinza",
+        "At" => "En",
+        "Cancel dart" => "Cancelar pinza",
+        "Clear allowance" => "Quitar margen",
+        "Cut-and-sewn dart…" => "Pinza cortada y cosida…",
+        "Marks the sewing line; the cut edge is drawn unmarked." => {
+            "Marca la línea de costura; el borde de corte se dibuja sin marcar."
+        }
+        "No notches on this boundary." => "No hay piquetes en este borde.",
+        "Offset this boundary outward to make the cutting line" => {
+            "Desplaza este borde hacia fuera para crear la línea de corte"
+        }
+        "Preview on the 2D board. Apply cuts away the triangle and sews its legs; the full contour is validated on Apply." => {
+            "Vista previa en el tablero 2D. Aplicar recorta el triángulo y cose sus lados; el contorno completo se valida al Aplicar."
+        }
+        "Slit: 1 mm from each end; V: its full span stays inside" => {
+            "Ranura: a 1 mm de cada extremo; V: todo su ancho queda dentro"
+        }
+        "Center from edge start" => "Centro desde el inicio del borde",
+        "Intake width" => "Ancho de la pinza",
+        "Inward depth" => "Profundidad hacia dentro",
+        _ => return None,
+    })
+}
+
 /// "Menu coverage" line of the Help menu.
 pub(super) fn coverage_line(language: Language, done: usize, all: usize) -> String {
     let percent = done * 100 / all.max(1);
@@ -4147,5 +4468,122 @@ mod tests {
         }
         assert_eq!(tr(Language::Spanish, "Relaxed"), "Relajada");
         assert_eq!(tr(Language::Spanish, "Arms down"), "Brazos abajo");
+    }
+
+    /// Every label of the Preferences window, the viewport display menu, the dock, the
+    /// simulation states and the welcome card has its Spanish.
+    #[test]
+    fn no_untranslated_strings_in_settings_and_chrome() {
+        let labels = [
+            // Preferences.
+            "Preferences",
+            "Appearance",
+            "Theme",
+            "Light",
+            "Dark",
+            "Language",
+            "Keyboard map",
+            "Compatible",
+            "FashionCraft classic",
+            "Navigation",
+            "Board",
+            "Snap step (mm)",
+            "Overlays",
+            "Seam links enabled at startup",
+            "Wireframe enabled at startup",
+            "Dock",
+            "Fold the dock to its icon rail when the 2D view gets narrow",
+            "Floating panel opacity",
+            "Simulation defaults for next launch",
+            "Time step (s)",
+            "Iterations",
+            "AI agents",
+            "Restore defaults",
+            "Stored in the session folder as",
+            "Language of the menus and the tool rows of the views",
+            "Viewport appearance: use the gear above the 3D view. Pane sizes: drag a divider; double-click to reset.",
+            // Viewport display.
+            "VIEWPORT DISPLAY",
+            "Anti-aliasing",
+            "Off",
+            "Background",
+            "Neutral",
+            "Studio",
+            "Gradient",
+            "Top color",
+            "Background color",
+            "Bottom color",
+            "Ground plane",
+            "Ground color",
+            "Ground grid",
+            "Soft ground shadow",
+            "Opacity",
+            "Reset display",
+            // Chrome and dock.
+            "X-ray comfort",
+            "Object browser",
+            "Property editor",
+            "Body comfort",
+            "Assistant",
+            "Avatar",
+            "Library",
+            "History",
+            "Pose",
+            "Measurements",
+            "Close",
+            "Minimize to pill",
+            "Re-pin · drop on dock",
+            "Unpin · drag anywhere",
+            "Keep docked",
+            "Show the dock",
+            "Collapse the dock to the icon rail",
+            "Drop to dock",
+            "Pinned",
+            "Floating",
+            "Re-pin",
+            "Drag anywhere",
+            "Icon rail",
+            "No contact",
+            "Drag to resize · double-click to reset",
+            // Simulation states.
+            "▶ Simulate",
+            "▶ Simulate changes",
+            "✓ Settled",
+            "⏸ Pause",
+            "▶ Sew and simulate",
+            "Add or draft at least one piece to simulate",
+            "No pieces",
+            "Pattern edited",
+            "Settling…",
+            "At rest",
+            "Paused",
+            "Nothing to undo",
+            "Nothing to redo",
+            // Selection context.
+            "New project",
+            "No pieces yet",
+            "Garment",
+            "Piece",
+            "Segment",
+            "Bézier handle",
+            "Seam",
+            "Internal line",
+            "Trim",
+            "Comfort hotspot",
+            // Workspace profiles.
+            "Workspace profiles",
+            "Save current as new",
+            "Rename selected",
+            "Duplicate selected",
+            "Select a saved profile first",
+        ];
+        let missing: Vec<_> = labels.iter().filter(|l| spanish(l).is_none()).collect();
+        assert!(missing.is_empty(), "no Spanish for {missing:?}");
+        assert_eq!(
+            tr(Language::Spanish, "▶ Simulate changes"),
+            "▶ Simular cambios"
+        );
+        assert_eq!(tr(Language::Spanish, "✓ Settled"), "✓ En reposo");
+        assert_eq!(tr(Language::Spanish, "X-ray comfort"), "Rayos-X confort");
     }
 }

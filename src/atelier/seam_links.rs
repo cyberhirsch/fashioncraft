@@ -155,8 +155,8 @@ impl Atelier {
             };
             let hover = self
                 .authoring
-                .hover_edge
-                .as_ref()
+                .hover
+                .edge()
                 .is_some_and(|e| spec.references().any(|r| same_edge(e, r)));
             // On the board the chips pair the edges; the dashed guides are an option there,
             // and the chosen or hovered seam always shows them.

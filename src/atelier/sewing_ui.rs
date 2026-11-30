@@ -36,40 +36,46 @@ impl SewingAuditUi {
     }
 
     fn show(&self, ui: &mut egui::Ui, generation: u64) -> Option<AuditAction> {
+        let lang = i18n::ui_language(ui.ctx());
+        let t = |text| i18n::tr(lang, text);
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         let warning = ui.visuals().warn_fg_color;
         let error_color = ui.visuals().error_fg_color;
         let mut action = None;
-        let refresh = ui.button(if self.result.is_some() {
+        let refresh = ui.button(t(if self.result.is_some() {
             "Refresh audit"
         } else {
             "Run audit"
-        });
+        }));
         #[cfg(test)]
         super::authoring_smoke::widget_harness::named(ui, &refresh, "audit.refresh");
         if refresh.clicked() {
             action = Some(AuditAction::Refresh);
         }
-        ui.small("Material rest lengths · not draped gaps or simulation stress.");
+        ui.small(t(
+            "Material rest lengths · not draped gaps or simulation stress.",
+        ));
         let Some(result) = &self.result else {
-            ui.small("Check authored sewing without changing the garment.");
+            ui.small(t("Check authored sewing without changing the garment."));
             return action;
         };
         let current = self.is_current(generation);
         if !current {
-            ui.colored_label(warning, "Out of date — refresh before inspecting seams.");
+            ui.colored_label(warning, t("Out of date — refresh before inspecting seams."));
         }
         let report = match result {
             Ok(report) => report,
             Err(error) => {
-                ui.colored_label(error_color, format!("Audit unavailable: {error}"));
+                ui.colored_label(error_color, format!("{}: {error}", t("Audit unavailable")));
                 return action;
             }
         };
         ui.label(format!(
-            "{} seams · {} shared material endpoints",
+            "{} {} · {} {}",
             report.seams.len(),
-            report.junctions.len()
+            t("seams"),
+            report.junctions.len(),
+            t("shared material endpoints")
         ));
         ui.colored_label(
             if !current {
@@ -83,23 +89,25 @@ impl SewingAuditUi {
             } else {
                 error_color
             },
-            if report.valid {
+            t(if report.valid {
                 "Snapshot: no authored-sewing errors"
             } else {
                 "Snapshot: authored-sewing errors"
-            },
+            }),
         );
-        ui.small("Positive B − A means extra material on side B. Easing may be intentional.");
+        ui.small(t(
+            "Positive B − A means extra material on side B. Easing may be intentional.",
+        ));
         egui::ScrollArea::vertical().id_salt("sewing_audit_rows").max_height(300.).show(ui, |ui| {
             for seam in &report.seams {
                 ui.push_id(seam.seam_index, |ui| {
-                    let mismatch = seam.difference_m.map_or_else(|| "unresolved".into(), |d| format!("{:+.2} mm", d * 1000.));
+                    let mismatch = seam.difference_m.map_or_else(|| t("unresolved").into(), |d| format!("{:+.2} mm", d * 1000.));
                     let _header = egui::CollapsingHeader::new(super::workspace::section(format!("{} · B − A {mismatch}", seam.seam_id))).show(ui, |ui| {
                         if let Some([a, b]) = seam.lengths_m {
                             ui.label(format!("A {:.2} mm · B {:.2} mm", a * 1000., b * 1000.));
                         }
-                        ui.label(format!("Easing: {}", if seam.allow_ease { "allowed" } else { "not allowed" }));
-                        ui.label(format!("B direction: {}", if seam.reverse_b { "reversed" } else { "forward" }));
+                        ui.label(format!("{}: {}", t("Easing"), t(if seam.allow_ease { "allowed" } else { "not allowed" })));
+                        ui.label(format!("{}: {}", t("B direction"), t(if seam.reverse_b { "reversed" } else { "forward" })));
                         for error in &seam.errors {
                             ui.colored_label(error_color, &error.message);
                         }
@@ -113,14 +121,15 @@ impl SewingAuditUi {
                             }
                         }
                         for (i, interval) in seam.intervals.iter().enumerate() {
-                            ui.label(format!("Interval {}: A {:.2} / B {:.2} mm · B − A {:+.2} mm{}", i + 1,
+                            ui.label(format!("{} {}: A {:.2} / B {:.2} mm · B − A {:+.2} mm{}", t("Interval"), i + 1,
                                 interval.lengths_m[0] * 1000., interval.lengths_m[1] * 1000., interval.difference_m * 1000.,
-                                if interval.requires_easing { " · easing required" } else { "" }));
+                                if interval.requires_easing { format!(" · {}", t("easing required")) } else { String::new() }));
                         }
                         // Duplicate IDs cannot navigate unambiguously through the existing editor.
                         let unique = report.seams.iter().filter(|s| s.seam_id == seam.seam_id).count() == 1;
-                        let inspect = ui.add_enabled(current && unique, egui::Button::new("Inspect seam"))
-                            .on_hover_text("Open the existing sewing draft. The document changes only on Apply.");
+                        let inspect = ui.add_enabled(current && unique, egui::Button::new(t("Inspect seam")))
+                            .on_hover_text(t("Open the existing sewing draft. The document changes only on Apply."))
+                            .on_disabled_hover_text(t(if current { "Several seams share this id: rename one first" } else { "Refresh the audit first" }));
                         #[cfg(test)]
                         super::authoring_smoke::widget_harness::named(ui, &inspect, format!("audit.seam.{}.inspect", seam.seam_id));
                         if inspect.clicked() {
@@ -168,12 +177,16 @@ fn needs_easing(lengths: [f64; 2]) -> bool {
 /// The primary action deliberately includes consent to unequal-length sewing.
 /// Return whether that consent was given; unrelated clicks do not change it.
 fn sewing_primary_action(ui: &mut egui::Ui, editing: bool, easing_needed: bool) -> Option<bool> {
-    let label = match (editing, easing_needed) {
-        (false, false) => "Sew these edges",
-        (false, true) => "Sew with easing",
-        (true, false) => "Apply seam changes",
-        (true, true) => "Apply with easing",
-    };
+    let lang = i18n::ui_language(ui.ctx());
+    let label = i18n::tr(
+        lang,
+        match (editing, easing_needed) {
+            (false, false) => "Sew these edges",
+            (false, true) => "Sew with easing",
+            (true, false) => "Apply seam changes",
+            (true, true) => "Apply with easing",
+        },
+    );
     let button = ui.add_sized(
         [ui.available_width(), 34.],
         egui::Button::new(egui::RichText::new(label).strong())
@@ -227,7 +240,7 @@ impl Atelier {
         let audit = &mut self.authoring.sewing_audit;
         audit.refresh(&self.project.template, self.generation);
         audit.reveal = true;
-        self.prefs.workspace.inspector_open = true;
+        self.prefs.workspace.show_inspector();
         self.inspector_tab = super::chrome::InspectorTab::Piece;
         let report = match &self.authoring.sewing_audit.result {
             Some(Ok(report)) => report,
@@ -1010,7 +1023,7 @@ impl Atelier {
         self.authoring.ease = s.allow_ease;
         self.authoring.ends = vec![s.a.clone(), s.b.clone()];
         self.authoring.sewing = SewingDraft::from_spec(&s);
-        self.prefs.workspace.inspector_open = true;
+        self.prefs.workspace.show_inspector();
     }
     /// Open the Sew tool in one of its modes: several segments per side (`chain`, the M:N
     /// sewing) and/or two clicks per segment for a part of it (`partial`, the free sewing).

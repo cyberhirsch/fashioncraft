@@ -1885,6 +1885,7 @@ impl Atelier {
                         !self.assistant.key_input.trim().is_empty(),
                         egui::Button::new(tr("Save")),
                     )
+                    .on_disabled_hover_text(tr("Paste a key first"))
                     .clicked()
                 {
                     self.assistant.key_message =
@@ -2234,7 +2235,8 @@ impl Atelier {
             }
             // Off keeps 0: the field then shows what turning it on gives.
             let mut every = if on { self.prefs.ai.pause_every } else { 10 };
-            ui.add_enabled(on, egui::DragValue::new(&mut every).range(1..=500));
+            ui.add_enabled(on, egui::DragValue::new(&mut every).range(1..=500))
+                .on_disabled_hover_text(tr("Turn on pausing first"));
             if on {
                 self.prefs.ai.pause_every = every;
             }
@@ -2269,7 +2271,8 @@ impl Atelier {
                     .speed(0.1)
                     .fixed_decimals(2)
                     .prefix("$ "),
-            );
+            )
+            .on_disabled_hover_text(tr("Only providers paid by API key have a spend cap"));
             ui.label(
                 egui::RichText::new(tr("per conversation · API key only"))
                     .size(11.5)
@@ -2740,6 +2743,11 @@ impl Atelier {
         )
     }
 
+    /// Whether the Assistant has what it needs to answer (a model, a key when one is needed).
+    pub(super) fn assistant_ready(&mut self) -> bool {
+        self.assistant_settings().missing().is_none()
+    }
+
     pub(super) fn assistant_busy(&self) -> bool {
         self.assistant.worker.is_some()
     }
@@ -2785,7 +2793,23 @@ impl Atelier {
         // Read every frame, so a ⌘V made elsewhere is not taken for one in the chat later.
         let paste_key = super::native_menu::take_paste_key();
         // A screenshot of the 3D view shows the garment, not this chat over it.
-        let shooting = matches!(
+        let shooting = self.assistant_shooting();
+        if !shooting {
+            self.assistant_settings_window(ctx);
+        }
+        if !self.assistant.open || shooting {
+            return;
+        }
+        let input_id = egui::Id::new("assistant.input");
+        self.assistant_take_files(ctx, input_id, paste_key);
+        // The chat itself is the dock's Assistant panel (`assistant_panel`): pinned in the
+        // drawer, floating, or a flyout from the rail.
+    }
+
+    /// Whether an agent is taking a screenshot of the 3D view, which shows the garment and
+    /// not the chat over it.
+    fn assistant_shooting(&self) -> bool {
+        matches!(
             self.agent.running,
             Some((
                 _,
@@ -2794,37 +2818,26 @@ impl Atelier {
                     ..
                 }
             ))
-        );
-        if !shooting {
-            self.assistant_settings_window(ctx);
-        }
-        if !self.assistant.open || shooting {
+        )
+    }
+
+    /// The Assistant's chat: header, conversation, message box and send button.
+    pub(super) fn assistant_panel(&mut self, ui: &mut egui::Ui) {
+        if self.assistant_shooting() {
             return;
         }
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
         let lang = self.prefs.language;
         let tr = |text| i18n::tr(lang, text);
-        let mut open = true;
         let busy = self.assistant.worker.is_some();
         let asking = self.assistant.asking.is_some();
         let waiting = self.assistant_waiting();
         let input_id = egui::Id::new("assistant.input");
-        self.assistant_take_files(ctx, input_id, paste_key);
         let dragging_files = ctx.input(|i| !i.raw.hovered_files.is_empty());
-        // First shown at the right, over the properties rather than the 3D view, and always
-        // below the toolbar: its Assistant and Simulate buttons stay in reach.
-        let room = below_toolbar(ctx);
-        egui::Window::new(tr("Assistant"))
-            .open(&mut open)
-            .constrain_to(room)
-            .default_pos(egui::pos2(
-                (room.right() - 428.).max(room.left()),
-                room.top() + 8.,
-            ))
-            .default_size([420., (room.height() - 16.).clamp(320., 860.)])
-            .max_height(room.height() - 4.)
-            .min_width(320.)
-            .resizable(true)
-            .show(ctx, |ui| {
+        {
+            let ui: &mut egui::Ui = ui;
+            {
                 // Every text in the chat can be selected and copied.
                 ui.style_mut().interaction.selectable_labels = true;
                 let settings = self.assistant_settings();
@@ -2922,7 +2935,7 @@ impl Atelier {
                             self.assistant.queued = Some(
                                 tr("Do it the simpler way: start from the drafted garment, \
                                     simulate it and show it to me; we add the details after.")
-                                    .to_owned(),
+                                .to_owned(),
                             );
                         }
                     }
@@ -3074,13 +3087,16 @@ impl Atelier {
                                             egui::Button::new(
                                                 egui::RichText::new(tr("Send"))
                                                     .strong()
-                                                    .color(Color32::from_rgb(0x1b, 0x1b, 0x1f)),
+                                                    .color(super::workspace::on_accent(
+                                                        ui.visuals(),
+                                                    )),
                                             )
                                             .fill(accent)
                                             .stroke(egui::Stroke::NONE)
                                             .corner_radius(3.)
                                             .min_size(egui::vec2(0., 28.)),
-                                        );
+                                        )
+                                        .on_disabled_hover_text(tr("Write a message first"));
                                         if (send.clicked() || enter) && !next.is_empty() {
                                             if let Some(worker) = &self.assistant.worker {
                                                 worker.stop.store(true, Ordering::Relaxed);
@@ -3117,13 +3133,18 @@ impl Atelier {
                                             egui::Button::new(
                                                 egui::RichText::new(tr("Send"))
                                                     .strong()
-                                                    .color(Color32::from_rgb(0x1b, 0x1b, 0x1f)),
+                                                    .color(super::workspace::on_accent(
+                                                        ui.visuals(),
+                                                    )),
                                             )
                                             .fill(accent)
                                             .stroke(egui::Stroke::NONE)
                                             .corner_radius(3.)
                                             .min_size(egui::vec2(0., 28.)),
-                                        );
+                                        )
+                                        .on_disabled_hover_text(tr(
+                                            "Write a message or attach a file first",
+                                        ));
                                         super::demo::mark(ui.ctx(), "assistant.send", send.rect);
                                         if (send.clicked() || enter) && ready {
                                             self.assistant_send(ctx);
@@ -3157,8 +3178,8 @@ impl Atelier {
                     ui.ctx().data_mut(|d| d.insert_temp(input_height_id, used));
                     ui.ctx().request_repaint();
                 }
-            });
-        self.assistant.open &= open;
+            }
+        }
     }
 
     /// The chat turn by turn: the person's messages as they are; each answer under the
@@ -4080,9 +4101,12 @@ fn card_button(ui: &mut egui::Ui, label: &str, filled: bool) -> egui::Response {
     let accent = super::workspace::accent(ui.visuals());
     let text = egui::RichText::new(label).size(12.5);
     let button = if filled {
-        egui::Button::new(text.strong().color(Color32::from_rgb(0x1b, 0x1b, 0x1f)))
-            .fill(accent)
-            .stroke(egui::Stroke::NONE)
+        egui::Button::new(
+            text.strong()
+                .color(super::workspace::on_accent(ui.visuals())),
+        )
+        .fill(accent)
+        .stroke(egui::Stroke::NONE)
     } else {
         egui::Button::new(text)
             .fill(Color32::TRANSPARENT)

@@ -104,88 +104,81 @@ impl Atelier {
             .unwrap_or_else(|| self.output.join("library"))
     }
 
-    pub(super) fn library_window(&mut self, ctx: &egui::Context) {
+    /// The Library panel of the dock.
+    pub(super) fn library_panel(&mut self, ui: &mut egui::Ui) {
         let ui_lang = self.prefs.language;
-        if !self.authoring.library.open {
-            return;
-        }
         let root = self.library_dir();
-        let mut open = true;
         let mut action: Option<(Shelf, PathBuf)> = None;
         let mut apply_fabric: Option<PathBuf> = None;
         let mut rescan = false;
-        egui::Window::new(i18n::tr(ui_lang, "Library"))
-            .open(&mut open)
-            .default_width(300.)
-            .default_height(380.)
-            .resizable(true)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.small(root.display().to_string());
-                });
-                ui.horizontal(|ui| {
-                    if ui
-                        .small_button(i18n::tr(ui_lang, "Choose folder…"))
-                        .clicked()
-                        && let Some(dir) = rfd::FileDialog::new().set_directory(&root).pick_folder()
-                    {
-                        self.prefs.library_dir = Some(dir);
-                        self.prefs_dirty = true;
-                        rescan = true;
-                    }
-                    if ui.small_button(i18n::tr(ui_lang, "Refresh")).clicked() {
-                        rescan = true;
-                    }
-                    if !root.is_dir()
-                        && ui
-                            .small_button(i18n::tr(ui_lang, "Create folder"))
-                            .on_hover_text(i18n::tr(
-                                ui_lang,
-                                "Make the library folder so you can drop files in it",
-                            ))
-                            .clicked()
-                    {
-                        self.status = match std::fs::create_dir_all(&root) {
-                            Ok(()) => "Library folder created".into(),
-                            Err(e) => format!("Cannot create the library folder: {e}"),
-                        };
-                        rescan = true;
-                    }
-                });
-                ui.horizontal(|ui| {
-                    for shelf in Shelf::ALL {
-                        if ui
-                            .selectable_label(
-                                self.authoring.library.shelf == shelf,
-                                i18n::tr(ui_lang, shelf.label()),
-                            )
-                            .clicked()
-                        {
-                            self.authoring.library.shelf = shelf;
-                        }
-                    }
-                });
-                ui.separator();
-                let shelf = self.authoring.library.shelf;
-                let stale = self
-                    .authoring
-                    .library
-                    .listing
-                    .as_ref()
-                    .is_none_or(|(dir, s, _)| dir != &root || *s != shelf);
-                if stale || rescan {
-                    self.authoring.library.listing =
-                        Some((root.clone(), shelf, scan(&root, shelf.extensions())));
+        {
+            let ui: &mut egui::Ui = ui;
+            ui.horizontal(|ui| {
+                ui.small(root.display().to_string());
+            });
+            ui.horizontal(|ui| {
+                if ui
+                    .small_button(i18n::tr(ui_lang, "Choose folder…"))
+                    .clicked()
+                    && let Some(dir) = rfd::FileDialog::new().set_directory(&root).pick_folder()
+                {
+                    self.prefs.library_dir = Some(dir);
+                    self.prefs_dirty = true;
+                    rescan = true;
                 }
-                let files = self
-                    .authoring
-                    .library
-                    .listing
-                    .as_ref()
-                    .map(|(_, _, f)| f.clone())
-                    .unwrap_or_default();
-                if files.is_empty() {
-                    ui.small(match shelf {
+                if ui.small_button(i18n::tr(ui_lang, "Refresh")).clicked() {
+                    rescan = true;
+                }
+                if !root.is_dir()
+                    && ui
+                        .small_button(i18n::tr(ui_lang, "Create folder"))
+                        .on_hover_text(i18n::tr(
+                            ui_lang,
+                            "Make the library folder so you can drop files in it",
+                        ))
+                        .clicked()
+                {
+                    self.status = match std::fs::create_dir_all(&root) {
+                        Ok(()) => "Library folder created".into(),
+                        Err(e) => format!("Cannot create the library folder: {e}"),
+                    };
+                    rescan = true;
+                }
+            });
+            ui.horizontal(|ui| {
+                for shelf in Shelf::ALL {
+                    if ui
+                        .selectable_label(
+                            self.authoring.library.shelf == shelf,
+                            i18n::tr(ui_lang, shelf.label()),
+                        )
+                        .clicked()
+                    {
+                        self.authoring.library.shelf = shelf;
+                    }
+                }
+            });
+            ui.separator();
+            let shelf = self.authoring.library.shelf;
+            let stale = self
+                .authoring
+                .library
+                .listing
+                .as_ref()
+                .is_none_or(|(dir, s, _)| dir != &root || *s != shelf);
+            if stale || rescan {
+                self.authoring.library.listing =
+                    Some((root.clone(), shelf, scan(&root, shelf.extensions())));
+            }
+            let files = self
+                .authoring
+                .library
+                .listing
+                .as_ref()
+                .map(|(_, _, f)| f.clone())
+                .unwrap_or_default();
+            if files.is_empty() {
+                ui.small(match shelf {
                         Shelf::Garments => {
                             i18n::tr(ui_lang, "No project files (.json) in this folder yet.")
                         }
@@ -199,41 +192,42 @@ impl Atelier {
                             "No measured fabrics in this folder yet: make one with Materials › Measure fabric…",
                         ),
                     });
+            }
+            let verb = match shelf {
+                Shelf::Garments => "Open",
+                Shelf::Avatars => "Import",
+                Shelf::Images => "Add to piece",
+                Shelf::Fabrics => "Open",
+            };
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for file in &files {
+                    ui.horizontal(|ui| {
+                        let name = file.display().to_string();
+                        let row = ui
+                            .selectable_label(false, &name)
+                            .on_hover_text(format!("Double-click: {}", verb.to_lowercase()));
+                        if ui.small_button(i18n::tr(ui_lang, verb)).clicked()
+                            || row.double_clicked()
+                        {
+                            action = Some((shelf, root.join(file)));
+                        }
+                        if shelf == Shelf::Fabrics
+                            && ui
+                                .small_button(i18n::tr(ui_lang, "Apply to piece"))
+                                .on_hover_text(i18n::tr(
+                                    ui_lang,
+                                    "Cut the selected piece from this fabric",
+                                ))
+                                .clicked()
+                        {
+                            apply_fabric = Some(root.join(file));
+                        }
+                    });
                 }
-                let verb = match shelf {
-                    Shelf::Garments => "Open",
-                    Shelf::Avatars => "Import",
-                    Shelf::Images => "Add to piece",
-                    Shelf::Fabrics => "Open",
-                };
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for file in &files {
-                        ui.horizontal(|ui| {
-                            let name = file.display().to_string();
-                            let row = ui
-                                .selectable_label(false, &name)
-                                .on_hover_text(format!("Double-click: {}", verb.to_lowercase()));
-                            if ui.small_button(i18n::tr(ui_lang, verb)).clicked()
-                                || row.double_clicked()
-                            {
-                                action = Some((shelf, root.join(file)));
-                            }
-                            if shelf == Shelf::Fabrics
-                                && ui
-                                    .small_button(i18n::tr(ui_lang, "Apply to piece"))
-                                    .on_hover_text(i18n::tr(
-                                        ui_lang,
-                                        "Cut the selected piece from this fabric",
-                                    ))
-                                    .clicked()
-                            {
-                                apply_fabric = Some(root.join(file));
-                            }
-                        });
-                    }
-                });
             });
-        self.authoring.library.open &= open;
+        }
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
         match action {
             Some((Shelf::Garments, path)) => {
                 if self.can_replace_document(ctx) {

@@ -1,5 +1,17 @@
 # Repository handoff
 
+## UX preview: dock, rail, hover sync, numeric pill and simulation states — 30 November 2026
+
+Read [ux-dock.md](ux-dock.md). Presentation only. The right column is a dock (`dock.rs`): a
+drawer of pinned panels, a 36 px icon rail, flyouts and floating windows; Body comfort, the
+Assistant, Avatar (pose and measurements), Library and History moved from loose windows into
+it. The 2D → 3D hover now reaches 3D (`hover.rs`), comfort hotspots on seams select the seam,
+`Tab` opens a numeric pill while drawing (`board_hud.rs`), the simulate button and status bar
+follow five states (`rest::SimUiState`), an empty board offers four starts
+(`board_welcome.rs`), and light-theme text on accent, selection and warnings reaches 4.5:1.
+`FASHIONCRAFT_UX_PREVIEW` (or "UX Preview" in the program's path) keeps a separate session
+folder. Verified on CPU only (unit tests); the GPU smoke and demos were not run for this change.
+
 ## Straight-arm draping A-pose and wrist-length sleeves (B15) — 29 November 2026
 
 Read [garment-spec.md](garment-spec.md#the-straight-arm-draping-a-pose). Every MakeHuman body
