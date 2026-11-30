@@ -1,5 +1,42 @@
 # Repository handoff
 
+## Underwear and swimwear (GarmentSpec `underwear`) — 29 November 2026
+
+Read [garment-spec.md](garment-spec.md#underwear-and-swimwear). `Kind::Underwear` builds boxer
+briefs, briefs, a bralette or a bikini (`src/garment_spec/underwear.rs`), adapted from the MIT
+FreeSewing designs `bruce`, `uma`, `umbra` and `bee` (part structure and proportions re-expressed;
+`THIRD_PARTY_NOTICES.md`). `GarmentSpec` gained `underwear` (`UnderwearStyle`: `boxer_briefs`,
+`briefs`, `bralette`, `bikini`) and `pouch` (`Pouch`: `flat`, `contoured`, `full`), both
+skipped when absent, so earlier specs read and write as before; `resolve_style` reads
+`underwear`, `boxer_briefs`/`boxers`/`trunks`, `briefs`/`panties`/`bikini_bottom`,
+`bralette`/`bra`/`bikini_top` and `bikini`/`underwear_set`, all cut from `stretch`. `pouch` or
+`underwear` on another kind is an error; jacket fields, `slit` and `style_cuts` on underwear are
+errors, the dress fields are left out with a note. No document format changed.
+
+Boxer briefs have a back with the backs of the legs, two side fronts with the fronts, a gusset
+sewn along its sides to the side fronts (bruce's inset seam) and an interfaced waistband; `flat`
+sews the side fronts down a centre seam, `contoured` (default) and `full` set in a pouch whose
+convex sides and the side fronts' mirror-image edges are exactly as long and hold a dome. Briefs
+are a front, a gusset and a back with `leg_cut`; the bralette is two cups whose sagging bases are
+sewn to an underbust band, straps cut on at the cups and sewn at the shoulders to back straps,
+which are sewn to the back band. Pieces start wrapped round the pelvis or ribcage (2 cm clear of
+the avatar and, in front of the groin, of a 2.5 cm bulge), the bottoms 8 cm above their waist
+line: nothing hangs underwear from the shoulders, so it falls while its seams close (within a
+tenth of a second), and a waistband cut from the knit then slid steadily down over the hip; the
+interfaced band stops within 3 cm of its line. `carries_weight` now also stiffens `elastic-end-*` seams (the
+underwear waistband's ends); `src/garment_spec/style.rs` and `src/atelier/avatar_shape_ui.rs`
+only gained the `Kind::Underwear` arm their exhaustive matches need.
+
+On the release `spec-bench` (CPU, 8 s cap) `boxer-briefs-pouch` and `bikini-set` close every seam
+with no cloth in the body and pass the check (16/16 seams, widest 2.9 mm, at rest 2.25 s, 63.8 s
+wall; 12/12, 1.7 mm, 2.75 s, 48.7 s). `tests/garment_spec_underwear.rs`
+(CPU) compiles every style on the mannequin and the 161 cm avatar, audits the seams, checks the
+start against both avatars and a 2.5 cm groin bulge, and drapes flat and contoured boxer briefs
+on the mannequin given a 2.6 cm groin dome: both close every seam under 6 mm with nothing inside
+the body, and the contoured pouch's peak strain over the dome is lower (2.5 % against the flat
+front's 7.1 %). Not yet
+done: leg bands, the GPU bench, the petite avatar on the bench, a measured elastic.
+
 ## Outerwear drape polish (B5.4) — 29 November 2026
 
 Read [garment-spec.md](garment-spec.md#v3-on-the-cpu-29-november-2026). The v3 jackets, jumpsuit

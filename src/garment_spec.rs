@@ -27,7 +27,10 @@
 //!   negative ease from a stretch knit, its leg openings curved from the outer hip down to a
 //!   narrow crotch sewn front to back (see `bodysuit`);
 //! - style lines: a piece cut in two along a line between two of its edges and sewn back
-//!   together, the cut-off part optionally in a contrast colour or fabric (see `style`).
+//!   together, the cut-off part optionally in a contrast colour or fabric (see `style`);
+//! - underwear and swimwear: boxer briefs with a flat front or a contoured pouch, briefs, a
+//!   bralette and a bikini, cut from a stretch knit with negative ease (see `underwear`,
+//!   adapted from FreeSewing's `bruce`, `uma`, `umbra` and `bee`, MIT).
 //!
 //! "Left" and "right" in piece and segment names are as one looks at the pattern from the
 //! front, as in every drafted base: the wearer's left is "right". A slit's side in the spec
@@ -36,7 +39,8 @@
 //! Provenance: the vocabulary (necklines, skirt types, slits by height, tiers) is inspired by the
 //! design parameters of GarmentCode (ETH Zürich, MIT licence) and the idea of a model filling
 //! a garment description that code then builds follows ChatGarment (Apache-2.0); the drafting
-//! is textbook pattern making. No code or data was taken from either, nor from FreeSewing.
+//! is textbook pattern making. No code or data was taken from either, nor from FreeSewing (whose
+//! MIT designs the v3 and underwear blocks adapt; see `THIRD_PARTY_NOTICES.md`).
 use crate::avatar::SurfaceMesh;
 use crate::garment::{
     GarmentTemplate,
@@ -56,6 +60,7 @@ mod bodysuit;
 mod lower;
 mod outerwear;
 mod style;
+mod underwear;
 
 /// What garment it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +88,9 @@ pub enum Kind {
     /// A cape hanging from the shoulders, open at the front.
     #[serde(alias = "cloak")]
     Cape,
+    /// Underwear and swimwear in a stretch knit: boxer briefs, briefs, a bralette or a bikini
+    /// (see [`UnderwearStyle`]).
+    Underwear,
 }
 
 impl Kind {
@@ -97,6 +105,7 @@ impl Kind {
             Kind::Trousers => "trousers",
             Kind::Jumpsuit => "jumpsuit",
             Kind::Cape => "cape",
+            Kind::Underwear => "underwear",
         }
     }
 
@@ -202,6 +211,35 @@ pub enum LegCut {
     Classic,
     /// Raised from the hip more than halfway to the waist.
     High,
+}
+
+/// Which underwear [`Kind::Underwear`] is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnderwearStyle {
+    /// Boxer briefs (trunks): short legs, a gusset, a waistband and a front `pouch`.
+    BoxerBriefs,
+    /// Briefs (panties, a bikini bottom): a front, a gusset and a back between leg openings.
+    #[default]
+    Briefs,
+    /// A bralette (a bikini top): cups on an underbust band, straps to the back band.
+    Bralette,
+    /// A bralette and briefs, drafted as one set.
+    Bikini,
+}
+
+/// How the front of boxer briefs or briefs takes the groin's shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pouch {
+    /// No extra fullness: boxer briefs' two fronts meet down a straight centre seam; briefs
+    /// have one front.
+    #[default]
+    Flat,
+    /// A pouch set in between two side fronts along curved seams, standing out in a dome.
+    Contoured,
+    /// A pouch with more fullness than the contoured one.
+    Full,
 }
 
 /// Which pieces a style cut is drawn on.
@@ -472,6 +510,13 @@ pub struct GarmentSpec {
     pub front_opening: Option<FrontOpening>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pockets: Option<Pockets>,
+    /// Which underwear a `kind: underwear` is: briefs when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underwear: Option<UnderwearStyle>,
+    /// The front of boxer briefs or briefs: contoured for boxer briefs, flat for briefs when
+    /// absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pouch: Option<Pouch>,
 }
 
 impl<'de> Deserialize<'de> for GarmentSpec {
@@ -503,7 +548,11 @@ impl Serialize for GarmentSpec {
 /// - `shorts`: trousers to mid-thigh; `cargo`: trousers with cargo pockets; `pants`:
 ///   trousers;
 /// - `overalls`: a jumpsuit, bib overalls unless sleeves or wide straps are asked for;
-/// - `cloak`: a cape.
+/// - `cloak`: a cape;
+/// - `underwear`: briefs unless `underwear` says otherwise; `boxer_briefs`, `boxers`,
+///   `trunks`: boxer briefs with a contoured pouch; `briefs`, `panties`, `bikini_bottom`:
+///   briefs with a flat front; `bralette`, `bra`, `bikini_top`: a bralette; `bikini`,
+///   `underwear_set`: a bralette and briefs. All of them are cut from stretch.
 ///
 /// An explicit `straps: sleeveless` on a jacket omits its sleeves.
 pub fn resolve_style(map: &mut serde_json::Map<String, Value>) {
@@ -545,6 +594,55 @@ pub fn resolve_style(map: &mut serde_json::Map<String, Value>) {
         "pants" => ("trousers", vec![]),
         "overalls" => ("jumpsuit", vec![]),
         "cloak" => ("cape", vec![]),
+        "underwear" => {
+            let style = map
+                .get("underwear")
+                .and_then(Value::as_str)
+                .unwrap_or("briefs")
+                .to_owned();
+            let pouch = if style == "boxer_briefs" {
+                "contoured"
+            } else {
+                "flat"
+            };
+            let mut defaults = vec![("underwear", style.as_str()), ("fabric", "stretch")];
+            if matches!(style.as_str(), "boxer_briefs" | "briefs" | "bikini") {
+                defaults.push(("pouch", pouch));
+            }
+            for (field, value) in defaults {
+                map.entry(field)
+                    .or_insert_with(|| Value::String(value.into()));
+            }
+            return;
+        }
+        "boxer_briefs" | "boxers" | "trunks" => (
+            "underwear",
+            vec![
+                ("underwear", "boxer_briefs"),
+                ("fabric", "stretch"),
+                ("pouch", "contoured"),
+            ],
+        ),
+        "briefs" | "panties" | "bikini_bottom" => (
+            "underwear",
+            vec![
+                ("underwear", "briefs"),
+                ("fabric", "stretch"),
+                ("pouch", "flat"),
+            ],
+        ),
+        "bralette" | "bra" | "bikini_top" => (
+            "underwear",
+            vec![("underwear", "bralette"), ("fabric", "stretch")],
+        ),
+        "bikini" | "underwear_set" => (
+            "underwear",
+            vec![
+                ("underwear", "bikini"),
+                ("fabric", "stretch"),
+                ("pouch", "flat"),
+            ],
+        ),
         _ => return,
     };
     map.insert("kind".into(), Value::String(kind.into()));
@@ -558,7 +656,7 @@ pub fn resolve_style(map: &mut serde_json::Map<String, Value>) {
 /// tool's).
 pub fn schema_properties() -> Value {
     json!({
-        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit", "jacket", "bomber", "hoodie", "coat", "blazer", "trousers", "pants", "cargo", "shorts", "jumpsuit", "overalls", "cape", "cloak"], "description": "bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given. jacket: split front, set-in or raglan sleeves; bomber (cropped, zip, ribbed neck band, cuffs and hem), hoodie (hood, ribbed cuffs and hem, jersey), coat and blazer (knee length, zip) fill in their usual fields where the spec says nothing. trousers: four leg panels; shorts (mini length), cargo (cargo pockets). jumpsuit: an upper body sewn to trousers at the waist (with sleeves or wide_straps), bib overalls otherwise. cape: hangs from the shoulders, open at the front"},
+        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit", "jacket", "bomber", "hoodie", "coat", "blazer", "trousers", "pants", "cargo", "shorts", "jumpsuit", "overalls", "cape", "cloak", "underwear", "boxer_briefs", "boxers", "trunks", "briefs", "panties", "bikini_bottom", "bralette", "bra", "bikini_top", "bikini", "underwear_set"], "description": "underwear (stretch knit): boxer_briefs (boxers, trunks: short legs, gusset, waistband, a contoured pouch unless pouch flat), briefs (panties, bikini_bottom: leg_cut low, classic or high), bralette (bra, bikini_top: cups on an underbust band, straps to the back band), bikini (underwear_set: bralette and briefs). bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given. jacket: split front, set-in or raglan sleeves; bomber (cropped, zip, ribbed neck band, cuffs and hem), hoodie (hood, ribbed cuffs and hem, jersey), coat and blazer (knee length, zip) fill in their usual fields where the spec says nothing. trousers: four leg panels; shorts (mini length), cargo (cargo pockets). jumpsuit: an upper body sewn to trousers at the waist (with sleeves or wide_straps), bib overalls otherwise. cape: hangs from the shoulders, open at the front"},
         "silhouette": {"type": "string", "enum": ["fitted", "a_line", "fit_and_flare", "shift"], "description": "fitted: close, straight skirt; a_line (default); fit_and_flare: full skirt; shift: loose"},
         "length": {"type": "string", "enum": ["crop", "waist", "hip", "mini", "knee", "midi", "ankle", "floor"], "description": "crop/waist/hip for tops and jackets (hip by default); knee by default for dresses and skirts; trousers: mini (shorts), knee, midi or ankle (default)"},
         "length_cm": {"type": "number", "description": "Instead of length: the skirt or trousers from the waist down, or a top, jacket or cape from the shoulder"},
@@ -607,7 +705,9 @@ pub fn schema_properties() -> Value {
         "cuffs": {"type": "string", "enum": ["none", "rib"], "description": "Ribbed cuffs on a jacket's or jumpsuit's sleeves"},
         "hem_band": {"type": "string", "enum": ["none", "rib", "waistband"], "description": "A jacket's hem: rib (eased in) or waistband (straight); trousers: waistband"},
         "front_opening": {"type": "string", "enum": ["closed", "zip", "open"], "description": "Jackets, jumpsuits, capes: closed (a pullover), zip (sewn shut, the zipper drawn), open. Capes are open by default"},
-        "pockets": {"type": "string", "enum": ["none", "patch", "cargo"], "description": "patch: on a jacket's fronts or the trousers' back; cargo: larger, on a jacket's fronts or over the trousers' thighs"}
+        "pockets": {"type": "string", "enum": ["none", "patch", "cargo"], "description": "patch: on a jacket's fronts or the trousers' back; cargo: larger, on a jacket's fronts or over the trousers' thighs"},
+        "underwear": {"type": "string", "enum": ["boxer_briefs", "briefs", "bralette", "bikini"], "description": "Which underwear kind underwear is (briefs by default); the kind's own words (boxer_briefs, briefs, bralette, bikini...) set it"},
+        "pouch": {"type": "string", "enum": ["flat", "contoured", "full"], "description": "Boxer briefs and briefs: flat (a plain front; boxer briefs' two fronts meet down a centre seam), contoured (a pouch set in along curved seams, standing out over the groin; boxer briefs' default) or full (more room)"}
     })
 }
 
@@ -995,9 +1095,10 @@ const SEAM_STIFFER: f64 = 2.;
 const SHOULDER_STIFFER: f64 = 4.;
 
 /// Whether a seam carries the garment's weight (shoulders, straps sewn there, a bodysuit's
-/// crotch, which holds it down against the shoulders) and is sewn the stiffest.
+/// crotch, which holds it down against the shoulders, the ends of underwear's elastic waistband,
+/// which close the ring it hangs from) and is sewn the stiffest.
 fn carries_weight(seam: &str) -> bool {
-    seam.starts_with("shoulder") || seam == "crotch"
+    seam.starts_with("shoulder") || seam == "crotch" || seam.starts_with("elastic-end")
 }
 
 #[derive(Default)]
@@ -1106,6 +1207,21 @@ pub fn compile(
     body: &Body,
     vertices: Option<&[DVec3]>,
 ) -> Result<Compiled, String> {
+    for (given, field) in [
+        (spec.underwear.is_some(), "underwear"),
+        (spec.pouch.is_some(), "pouch"),
+    ] {
+        if given && spec.kind != Kind::Underwear {
+            return Err(format!(
+                "{field} is for underwear (boxer briefs, briefs, bralette, bikini): leave it out \
+                 of a {}",
+                spec.kind.word()
+            ));
+        }
+    }
+    if spec.kind == Kind::Underwear {
+        return compile_underwear(spec, body, vertices);
+    }
     if spec.kind.is_v3() {
         return compile_v3(spec, body, vertices);
     }
@@ -1413,6 +1529,58 @@ fn compile_v3(
     finish(d, spec, body, preset)
 }
 
+/// Builds underwear (boxer briefs, briefs, a bralette, a bikini): its own blocks, then the
+/// same finish. A field of the dresses' or the jackets' is left out with a note, or refused
+/// when it would build something else.
+fn compile_underwear(
+    spec: &GarmentSpec,
+    body: &Body,
+    vertices: Option<&[DVec3]>,
+) -> Result<Compiled, String> {
+    for (given, field) in [
+        (spec.sleeve_style.is_some(), "sleeve_style"),
+        (spec.collar.is_some(), "collar"),
+        (spec.cuffs.is_some(), "cuffs"),
+        (spec.hem_band.is_some(), "hem_band"),
+        (spec.front_opening.is_some(), "front_opening"),
+        (spec.pockets.is_some(), "pockets"),
+        (spec.slit.is_some(), "slit"),
+    ] {
+        if given {
+            return Err(format!("{field} is not built on underwear: leave it out"));
+        }
+    }
+    let mut d = Draft::default();
+    let defaults = GarmentSpec::default();
+    let unused: Vec<&str> = [
+        (spec.silhouette != defaults.silhouette, "silhouette"),
+        (spec.length.is_some() || spec.length_cm.is_some(), "length"),
+        (
+            spec.neckline != defaults.neckline || spec.neckline_depth_cm.is_some(),
+            "neckline",
+        ),
+        (spec.straps != defaults.straps, "straps"),
+        (spec.bodice.is_some() || spec.ruching.is_some(), "bodice"),
+        (
+            spec.skirt != defaults.skirt || spec.tiers.is_some() || spec.high_low_cm.is_some(),
+            "skirt",
+        ),
+        (spec.closure != defaults.closure, "closure"),
+    ]
+    .into_iter()
+    .filter_map(|(given, field)| given.then_some(field))
+    .collect();
+    if !unused.is_empty() {
+        d.notes.push(format!(
+            "Underwear is drafted from its own blocks: {} left out",
+            unused.join(", ")
+        ));
+    }
+    let preset = preset_named(spec.fabric.as_deref().unwrap_or("stretch"))?;
+    underwear::draft(&mut d, spec, body, vertices, preset.id)?;
+    finish(d, spec, body, preset)
+}
+
 /// Style cuts, fabrics and colours, the template, its pockets and zippers, and what to say
 /// about it.
 fn finish(
@@ -1454,7 +1622,7 @@ fn finish(
         }
     }
     let kind = spec.kind.word();
-    let what = if spec.kind == Kind::Bodysuit || spec.kind.is_v3() {
+    let what = if matches!(spec.kind, Kind::Bodysuit | Kind::Underwear) || spec.kind.is_v3() {
         let mut w = kind.to_owned();
         w[..1].make_ascii_uppercase();
         w
@@ -1477,7 +1645,11 @@ fn finish(
     );
     let summary = format!(
         "Built {}{kind}: {}. Fabric {} (approx., id {}){}. Pieces: {}",
-        if kind == "trousers" { "" } else { "a " },
+        if matches!(kind, "trousers" | "underwear") {
+            ""
+        } else {
+            "a "
+        },
         d.built.join("; "),
         preset.name,
         preset.id,

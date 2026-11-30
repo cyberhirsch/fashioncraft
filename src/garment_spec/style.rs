@@ -181,8 +181,8 @@ fn bases(spec: &GarmentSpec, side: &str) -> Vec<String> {
         Kind::Skirt => vec![format!("skirt-{side}")],
         Kind::Dress => vec![format!("bodice-{side}"), format!("skirt-{side}")],
         Kind::Top | Kind::Bodysuit => vec![format!("bodice-{side}")],
-        // Refused before drafting (outerwear::draft): not cut here yet.
-        Kind::Jacket | Kind::Trousers | Kind::Jumpsuit | Kind::Cape => vec![],
+        // Refused before drafting (outerwear::draft, underwear::draft): not cut here yet.
+        Kind::Jacket | Kind::Trousers | Kind::Jumpsuit | Kind::Cape | Kind::Underwear => vec![],
     }
 }
 

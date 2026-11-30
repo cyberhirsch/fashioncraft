@@ -16,7 +16,7 @@ Every field is optional; a spec says only what it knows.
 
 | Field | Values | Default |
 |---|---|---|
-| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`), `jacket` (`bomber`, `hoodie`, `coat`, `blazer`), `trousers` (`pants`, `cargo`, `shorts`), `jumpsuit` (`overalls`), `cape` (`cloak`) | `dress` |
+| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`), `jacket` (`bomber`, `hoodie`, `coat`, `blazer`), `trousers` (`pants`, `cargo`, `shorts`), `jumpsuit` (`overalls`), `cape` (`cloak`), `underwear` (`boxer_briefs`, `boxers`, `trunks`, `briefs`, `panties`, `bikini_bottom`, `bralette`, `bra`, `bikini_top`, `bikini`, `underwear_set`) | `dress` |
 | `silhouette` | `fitted` (close, straight skirt), `a_line`, `fit_and_flare` (full skirt), `shift` (loose) | `a_line` |
 | `length` | tops: `crop`, `waist`, `hip`; dresses and skirts: `mini`, `knee`, `midi`, `ankle`, `floor` | `hip` for tops, `knee` otherwise |
 | `length_cm` | instead of `length`: the skirt from the waist down, or a top from the shoulder | |
@@ -30,9 +30,9 @@ Every field is optional; a spec says only what it knows.
 | `high_low_cm` | how much shorter the front is at the centre | 35 % of the skirt below the hip |
 | `slit` | `{position, height_cm}`: `left`, `right` (side seams), `front`, `back`, `front_left`, `front_right` (over a leg); the wearer's side. `side` is read as `position`; any other field gets an error that lists the positions | |
 | `closure` | `none`, `back_zip`, `side_zip`, `front_buttons` (drawn closed) | `none` |
-| `fabric` | a preset (`cotton`, `jersey`, `wool`, `denim`, `leather`, `silk`, `linen`, `nylon`, `stretch`); satin, charmeuse, chiffon, crepe, georgette and organza are cut from silk, a knit from jersey, Lycra, spandex and elastane from stretch | light woven cotton; stretch knit for a bodysuit |
+| `fabric` | a preset (`cotton`, `jersey`, `wool`, `denim`, `leather`, `silk`, `linen`, `nylon`, `stretch`); satin, charmeuse, chiffon, crepe, georgette and organza are cut from silk, a knit from jersey, Lycra, spandex and elastane from stretch | light woven cotton; stretch knit for a bodysuit and underwear |
 | `color_rgb` | `[r, g, b]` | off-white |
-| `leg_cut` | a bodysuit's leg openings at the side: `low`, `classic`, `high` | `classic` |
+| `leg_cut` | a bodysuit's or briefs' leg openings at the side: `low`, `classic`, `high` | `classic` |
 | `style_cuts` | style lines and colour blocks, up to 8, applied in order (see below); dresses, tops, skirts and bodysuits only | none |
 | `sleeve_style` | jackets and jumpsuits: `set_in`, `raglan` | `set_in` |
 | `collar` | jackets, jumpsuits, capes: `none`, `band_rib`, `hood`, `stand` | `none` |
@@ -40,6 +40,8 @@ Every field is optional; a spec says only what it knows.
 | `hem_band` | jackets: `none`, `rib`, `waistband`; trousers: `waistband` | `none` |
 | `front_opening` | jackets, jumpsuits, capes: `closed`, `zip`, `open` | `closed`; `open` for a cape |
 | `pockets` | `none`, `patch`, `cargo` (see below) | `none` |
+| `underwear` | which underwear `kind: underwear` is: `boxer_briefs`, `briefs`, `bralette`, `bikini` (see below) | `briefs` |
+| `pouch` | boxer briefs and briefs: `flat`, `contoured`, `full` | `contoured` for boxer briefs, `flat` for briefs |
 
 The tool also takes `mode` (`add` or `replace`), as `draft_garment` does.
 
@@ -58,6 +60,11 @@ canonical kind with those fields:
 | `pants` | `trousers` |
 | `overalls` | `jumpsuit` (bib overalls unless `straps` asks for sleeves or wide straps) |
 | `cloak` | `cape` |
+| `underwear` | `underwear: briefs` unless given, `fabric: stretch`, `pouch` (`contoured` for boxer briefs, `flat` otherwise) |
+| `boxer_briefs`, `boxers`, `trunks` | `underwear`, `underwear: boxer_briefs`, `fabric: stretch`, `pouch: contoured` |
+| `briefs`, `panties`, `bikini_bottom` | `underwear`, `underwear: briefs`, `fabric: stretch`, `pouch: flat` |
+| `bralette`, `bra`, `bikini_top` | `underwear`, `underwear: bralette`, `fabric: stretch` |
+| `bikini`, `underwear_set` | `underwear`, `underwear: bikini`, `fabric: stretch`, `pouch: flat` |
 
 So `{"kind": "bomber", "front_opening": "open"}` is an open cropped bomber, and
 `{"kind": "bomber", "straps": "sleeveless"}` a sleeveless one. Values the schema reserves for
@@ -455,6 +462,120 @@ Bowing it 5 cm toward the middle widened that angle; a 1.5 cm deeper armhole and
 crotch (6 cm before) took the remaining armpit strain in the small panels from 40–48 % to 28–32 %
 and the crotch out of the most strained spots (32.6 % before, now under 25 %).
 
+## Underwear and swimwear
+
+`kind: underwear` (or one of its words, see the style table above) builds boxer briefs, briefs,
+a bralette or a bikini (`src/garment_spec/underwear.rs`), each compiled to named polygon pieces in
+a `GarmentTemplate` v2 as the other kinds are; no document format changed. They are cut from
+`stretch` unless `fabric` says otherwise, 6 % under the body's girths (a jersey to them, a woven
+4 % over them), with no darts. The constructions adapt the part structure and proportions of
+four MIT FreeSewing designs (see `THIRD_PARTY_NOTICES.md`); no FreeSewing code or file is
+included.
+
+- **Boxer briefs** (`bruce`): `back` (the seat and the backs of both legs in one), `front-right`
+  and `front-left` (side fronts with the fronts of the legs), `gusset`, `waistband-front` and
+  `waistband-back`. The waist line is low, as bruce's: 35 % of the way from the hip up to the
+  waist, its girth the torso's own there. The legs end 9 cm below the crotch, 0.56 of the hip
+  round with ease. The gusset (6.5 cm across at the front, 7.5 cm at the back, 10 cm long) is
+  sewn to the front's crotch edge, to the back's (`crotch`) and along its sides to the side
+  fronts' inner edges (`gusset-right`, `gusset-left`), which run on down the inner thigh as the
+  inseams: bruce's inset seam. `pouch: flat` sews the two side fronts down a straight
+  `centre-front` seam. `pouch: contoured` (the default) or `full` sets a `pouch` piece between
+  them (`pouch-right`, `pouch-left`): its sides bow out by 1.8 cm (3 cm for `full`), widest 70 %
+  of the way down, and the side fronts' edges are their mirror image across the chord, bowing
+  the other way, so both seams are exactly as long and the two convex edges stand out in a dome
+  over the groin, as a cup is made from gores. The waistband is interfaced, as a trousers' is:
+  waistband elastic is much stiffer than the knit (see below).
+- **Briefs** (`uma`, `umbra`): `front`, `gusset`, `back`, from a waist line 45 % of the way up
+  from the hip. The side seams are short; `leg_cut` sets how high the leg openings rise at the
+  side as a bodysuit's do (`classic` at the hip, `high` halfway to the waist line, `low` a third
+  of the way down to the crotch), and the openings curve down to the gusset, scooped along the
+  crease of the leg in front and fuller over the seat behind. The gusset's sides are part of the
+  leg openings. `pouch: contoured` or `full` (umbra's bulge) splits the front into a pouch and
+  two side fronts as on boxer briefs.
+- **Bralette** (`bee`): `cup-right` and `cup-left` on `band-front` (an underbust band 7.5 cm under
+  the bust, 3.5 cm deep), `band-back`, and `strap-right` and `strap-left`. Each cup's base sags
+  2 cm under the straight band edge it is sewn to, its chord as much narrower than the band's half
+  as it takes for the curve to be as long (the band's half is then set to the curve's flattened
+  length, so the seam is exact); the neckline rises steeply from the band and runs across to a
+  2.2 cm strap cut on at the apex, 9 cm over the bust point. The strap is sewn at the shoulder
+  (`shoulder-right`, `shoulder-left`, weight-bearing) to a back strap, which is sewn to the back
+  band (`strap-right-back`). bee ties its triangles with cords; this one is sewn.
+- **Bikini**: the bralette and the briefs in one template.
+
+Every piece starts bent half round the body on an elliptical cylinder about the centre line, as
+a jacket's shell does: the bottoms' front and back about the pelvis (the sides 2.5 cm beside
+the widest of thighs and hips, the hands left out), the bralette's about the ribcage (the sides
+beside the shoulder joints). Each half is deepened until a quarter of it is 2 cm longer than its
+pieces reach from the centre line and every point of them is 2 cm clear of the avatar's
+vertices; in front of the groin the vertices count 2.5 cm further forward (`GROIN_BULGE`), so the
+bottoms also start clear of a male body's bulge, which neither avatar models. Neighbouring pieces
+in one wrap start 4 mm apart; a pouch's side fronts start apart by twice its bow.
+
+Underwear hangs from nothing but its waist, which made the bottoms' drafting a question of where
+the waist comes to rest. On the CPU (release `spec-bench`), every seam closes within a tenth of a
+simulated second while the garment falls; then the closed waist settles where friction holds it.
+
+- Started at its waist line, boxer briefs (then mid-rise, a waistband cut from the knit) landed
+  5–9 cm lower, on the hip's widest girth, the waist strained 35 %. Briefs fell 5–6 cm. Both
+  bottoms now start 8 cm (on a 1.75 m body) above the line they are drafted for (`START_LIFT`);
+  15 cm made boxer briefs fall faster and further.
+- A longer way under the crotch (20 cm instead of 15) did not raise them: the whole garment
+  fell, the gusset 8–13 cm under the crotch. The bottoms take 17.5 cm (2.5 cm of the front, 10
+  of the gusset, 5 of the back).
+- With the band cut from the knit, traced every 0.05 s, the closed waist slid steadily down at
+  about 17 cm/s, over the hip's widest girth and on toward the crotch: the knit's hoop tension is
+  too small for friction to hold even this light a garment. Cut 12 % under the body it slid all
+  the same; at bruce's low rise, 6 % under the body (88 % of the hip's girth), it reached the
+  crotch. Interfaced (ten times stiffer), the band stops where the body's girth is its length,
+  within 3 cm of the line it was drafted for.
+- The bralette's first neckline curved from the band straight in to the strap and covered the
+  bust only 1 cm above its point 3 cm toward the middle (the check wants 5 cm); rising steeply
+  first and with the apex 9 cm over the point instead of 7, it covers 6.5 cm.
+
+### Underwear on the CPU (29 November 2026)
+
+`spec-bench` without `--gpu` (CPU VBD, release build, two Rayon threads, at most 8 simulated
+seconds, 1.75 m mannequin):
+
+| Spec | Pieces | Seams closed | Widest gap, mm | At rest, s | Inside body | Wall, s | Check |
+|---|---|---|---|---|---|---|---|
+| boxer-briefs-pouch | 7 | 16/16 | 2.9 | 2.25 | 0 | 63.8 | ok |
+| bikini-set | 9 | 12/12 | 1.7 | 2.75 | 0 | 48.7 | ok |
+
+The boxer briefs' only strain spots are three single-triangle small spots where the gusset,
+inseam and crotch seams meet (42.9 % beside the front left's gusset side, 36.6 % at the front
+right's inseam, 35.1 % at the back's crotch), each under 1 % of its piece and under twice the
+stretch knit's 25 % limit; their waistband rests at 0.96–1.02 m, within 3 cm of the line it was
+drafted for (0.99 m). The bikini's only one is 25.6 % at the briefs' front by the left leg
+opening; the cups cover the bust 6.5 cm over its points, and the briefs' waist rests at 0.96 m,
+4.6 cm under its line and above the hip's widest girth.
+
+`tests/garment_spec_underwear.rs` builds boxer briefs (flat, contoured, full), briefs (classic,
+high with a pouch, low), the bralette, the bikini and both bench specs on the 1.75 m mannequin
+and on the mannequin reshaped to 161 cm: each compiles, its sewing audit is valid with every seam
+exactly as long on both sides and none eased, and it starts clear of the avatar, and of the
+avatar given a 2.5 cm groin bulge. It checks the pieces and seams against bruce, uma and bee, that
+a full pouch has more cloth than a contoured one and a contoured one more than a flat front, and
+that a higher leg cut has a shorter side seam.
+
+**A falsifiable pouch.** The same test file gives a copy of the mannequin a smooth 2.6 cm dome
+over the front of the groin (a raised cosine 8 cm across and up, centred 6 cm over the crotch,
+front-facing vertices only, `avatar_maker` untouched), builds boxer briefs with `pouch: flat` and
+`pouch: contoured` for that body and drapes both on the CPU until they rest (at most 4 simulated
+seconds). Both close every seam to 6 mm or less with no cloth inside the body; the largest
+membrane strain (the larger fibre stretch) is measured over the dome where it stands at least
+5 mm proud of the body. With `pouch: flat` it is 7.1 % (mean 2.8 %), at rest after 1.25 s, widest
+seam gap 2.9 mm; with `pouch: contoured` 2.5 % (mean 0.4 %), at rest after 2.5 s, 2.8 mm; both
+pass the check. The test asserts that the contoured pouch's peak is at least a point lower: were
+the pouch only a style line, the two would strain alike. The dome's rim reaches the crotch, where
+one triangle at the corner of the pouch, gusset and side-front seams strained 18 % while the dome
+above it strained under 1 %; the measure leaves that seam corner out.
+
+Not yet measured: the GPU bench, the petite avatar on the bench, leg bands (the legs are cut
+straight and left unfinished), a real elastic's stiffness (the band is the interfaced
+waistband's ten times the knit), and how the strain compares with a real Lycra garment's.
+
 ## End to end: the red gown
 
 The red gown's photo (an AI-made reference: cowl neck, spaghetti straps, a ruched waist, a high
@@ -515,7 +636,7 @@ below were read for ideas; no code or data was copied from any of them.
 |---|---|---|
 | [GarmentCode](https://github.com/maria-korosteleva/GarmentCode) (ETH Zürich) | MIT | Ideas only: describing a garment as a few design parameters over parametric components (neckline types, skirt types, slits by height, tiers). Its own parameter names and values were not copied. Its dataset (GarmentCodeData) states no licence: not used. |
 | [ChatGarment](https://github.com/biansy000/ChatGarment) | Apache-2.0 (code); weights and data state none | Ideas only: a vision-language model fills a structured garment description that a program then builds and simulates. |
-| [FreeSewing](https://github.com/freesewing/freesewing) | MIT (code); designs and docs state none | Nothing. Its blocks (Bella for darts, Diana for a draped neck) were read about but their drafting code was not read. |
+| [FreeSewing](https://github.com/freesewing/freesewing) | MIT | For the dresses: nothing; its blocks (Bella for darts, Diana for a draped neck) were read about but their drafting code was not read. For underwear (`underwear.rs`): the part structure and proportions of `bruce` (boxer briefs: pouch, insets, gusset), `uma` and `umbra` (briefs with a gusset; umbra's bulge) and `bee` (a bikini top's cups), read in their MIT source and re-expressed; no code, SVG or pattern file copied. |
 
 The drafting itself (blocks with ease, darts from the bust–waist difference, slash and spread for
 a cowl, ease-gathered seams for ruching) is textbook pattern making.

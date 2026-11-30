@@ -67,14 +67,20 @@ build. The pinned source and experimental limitations are recorded in
 ## Parametric pattern references (GarmentSpec)
 
 The parametric garment block constructions and drafting proportions in `src/garment_spec.rs`
-and `src/garment_spec/` (`outerwear.rs`, `lower.rs`) draw on pattern-making formulas adapted
+and `src/garment_spec/` (`outerwear.rs`, `lower.rs`, `underwear.rs`) draw on pattern-making formulas adapted
 in clean Rust from two MIT-licensed open-source projects, as planned in
 [docs/garment-archetypes-blueprint.md](docs/garment-archetypes-blueprint.md):
 
 - **FreeSewing** (`freesewing/freesewing`, MIT License, Copyright (c) 2022 Joost De Cock and
   contributors) — parametric block constructions studied for jackets/hoodies (`huey`), raglan
   sleeves (`hugo`), tailored coats (`jaeger`, `carlita`), trousers (`charlie`, `titan`),
-  overalls (`opal`), corsetry (`cathrin`) and capes (`lunetius`, `walburga`).
+  overalls (`opal`), corsetry (`cathrin`) and capes (`lunetius`, `walburga`); and, for
+  `src/garment_spec/underwear.rs`, underwear and swimwear: boxer briefs with a front pouch,
+  side-front insets and a crotch gusset (`bruce`, Joost De Cock), briefs with a crotch gusset
+  (`uma`, Joost De Cock) and with a bulge option for a pouch (`umbra`, Joost De Cock and
+  Jonathan Haas), and a bikini top's cups (`bee`, designed by PrudenceRabbit, coded by
+  bobgeorgethe3rd). Their part structure and proportions were read in the designs' MIT source
+  and re-expressed; no FreeSewing code, SVG or pattern file is included.
 - **GarmentCode** (`maria-korosteleva/GarmentCode`, MIT License, Copyright (c) 2024 Maria
   Korosteleva / ETH Zürich) — modular component interface and parametric garment program
   conventions (`bodice.py`, `sleeves.py`, `bands.py`, `collars.py`, `pants.py`, `godet.py`).

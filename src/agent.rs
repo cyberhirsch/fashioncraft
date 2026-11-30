@@ -327,7 +327,11 @@ pub fn tools() -> Vec<Tool> {
              band_rib, hood or stand, rib cuffs, hem_band rib or waistband and patch or cargo \
              pockets; trousers (pants, shorts, cargo) are four leg panels; jumpsuit is an \
              upper body on trousers (sleeves or wide_straps) or bib overalls (sleeveless); cape \
-             (cloak) hangs from the shoulders, open in front. Lapels, shirt collars, welt \
+             (cloak) hangs from the shoulders, open in front. kind underwear (stretch knit): \
+             boxer_briefs (boxers, trunks) with a gusset, waistband and pouch contoured (a \
+             pouch set in, standing out over the groin; default), full or flat (a centre-front \
+             seam); briefs (panties, bikini_bottom) with leg_cut and an optional pouch; \
+             bralette (bra, bikini_top); bikini (underwear_set: bralette and briefs). Lapels, shirt collars, welt \
              pockets, button fronts and two-piece sleeves are not built yet. FashionCraft \
              drafts every piece from the avatar's measurements with real \
              pattern-making (darts, a cowl cut on the bias, straps, ruching, tiers, a slit left \
