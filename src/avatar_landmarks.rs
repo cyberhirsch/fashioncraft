@@ -1,10 +1,11 @@
 //! Joint landmarks estimated from an avatar's shape, for avatars that ship none.
 //!
 //! The bundled MakeHuman mannequin's joints serve as a template. They are scaled to the
-//! avatar's height and centred on its hips; each arm is aimed at its farthest point; then
+//! avatar's height and centred on its hips; each arm is aimed at its fingertip; then
 //! every joint moves to the centre of the body's cross-section through it, cut across the
 //! bone (horizontally on the torso and legs, across the arm on the arms). The avatar must
-//! stand Y up, facing +Z, arms away from the body (A or T pose), like the template. The
+//! stand Y up, facing +Z, arms away from the body (A or T pose), like the template (the
+//! straight-arm draping A-pose). The
 //! estimate is refused when the body does not look like one: no hips, no two legs, or arms
 //! that do not reach out sideways.
 use crate::avatar::SurfaceMesh;
@@ -221,16 +222,35 @@ pub fn estimate(mesh: &SurfaceMesh) -> Result<BTreeMap<String, DVec3>, String> {
         out.insert(id("clavicle"), from_neck(&id("clavicle")));
         let shoulder = from_neck(&id("shoulder"));
         out.insert(id("shoulder"), shoulder);
-        // The arm reaches its farthest point sideways, above the hips.
+        // The arm reaches its farthest point sideways above mid-thigh (straight arms hang
+        // their hands below the hips).
+        let above = (hips.centre.y + level(&id("knee"))) / 2.;
         let tip = mesh
             .vertices
             .iter()
-            .filter(|v| v.y > hips.centre.y)
+            .filter(|v| v.y > above)
             .copied()
             .max_by(|a, b| (sign * a.x).total_cmp(&(sign * b.x)))
             .ok_or_else(|| not_a_body("no arms"))?;
         if sign * (tip.x - shoulder.x) < 0.15 * s {
             return Err(not_a_body("the arms do not reach out sideways"));
+        }
+        // A straight arm hanging out at an angle reaches farthest sideways at the hand's outer
+        // edge: the fingertip is the farthest point along the arm.
+        let mut tip = tip;
+        for _ in 0..2 {
+            let along = (tip - shoulder).normalize();
+            tip = mesh
+                .vertices
+                .iter()
+                .filter(|v| v.y > above && sign * (v.x - shoulder.x) > 0.)
+                .copied()
+                .max_by(|a, b| {
+                    (*a - shoulder)
+                        .dot(along)
+                        .total_cmp(&(*b - shoulder).dot(along))
+                })
+                .unwrap_or(tip);
         }
         // The template's arm, bend and all, turned and scaled to reach the tip.
         let (t_shoulder, t_tip) = (at(&id("shoulder")), at(&id("finger-3-4")));

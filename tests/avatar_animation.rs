@@ -191,8 +191,10 @@ fn recording_raises_the_arm_into_a_cloth_and_carries_it_up() {
         .filter(|p| (p.x - near.x).abs() < 0.06 && (p.z - near.z).abs() < 0.06)
         .map(|p| p.y)
         .fold(f64::NEG_INFINITY, f64::max);
+    // The straight forearm slopes down and out at 40° in the draping A-pose: across the square
+    // it rises up to ~13 cm above the point, and nothing but the arm is under it.
     assert!(
-        top.is_finite() && top < near.y + 0.1,
+        top.is_finite() && top < near.y + 0.15,
         "top {top} near {near}"
     );
 

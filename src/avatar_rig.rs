@@ -179,12 +179,16 @@ enum Endpoint {
         offset: [f64; 3],
     },
     /// Midpoint of two body vertices, with a landmark interpolation fallback when surface-less.
+    /// With `joint_line` the landmark interpolation always places it: the forearm's twist joint,
+    /// whose two vertices (one on the upper arm, one on a finger) bracket mid-forearm only in
+    /// MakeHuman's bent source pose, not in the straight-arm draping A-pose bodies rest in.
     MeanBody {
         v0: usize,
         v1: usize,
         lm_a: String,
         lm_b: String,
         t: f64,
+        joint_line: bool,
     },
     /// Midpoint of one body vertex and one non-body helper vertex tracked via a local body
     /// triangle frame `(u, v, h)`, with a landmark interpolation fallback when surface-less.
@@ -266,8 +270,10 @@ impl Endpoint {
                 lm_a,
                 lm_b,
                 t,
+                joint_line,
             } => {
-                if let Some(verts) = surface
+                if !joint_line
+                    && let Some(verts) = surface
                     && *v0 < verts.len()
                     && *v1 < verts.len()
                 {
@@ -383,12 +389,16 @@ impl<'a> Reader<'a> {
                 let lm_a = self.name()?;
                 let lm_b = self.name()?;
                 let t = self.f32()? as f64;
+                let joint_line = ["l", "r"].iter().any(|s| {
+                    lm_a == format!("joint-{s}-elbow") && lm_b == format!("joint-{s}-hand")
+                });
                 Ok(Endpoint::MeanBody {
                     v0,
                     v1,
                     lm_a,
                     lm_b,
                     t,
+                    joint_line,
                 })
             }
             3 => {
@@ -1321,35 +1331,45 @@ impl Rig {
     }
 }
 
-/// Ready-made poses: rotations that bring the arms down or out, or bend the knees a little.
+/// Ready-made poses from the straight-arm draping A-pose every MakeHuman body rests in (upper
+/// arms about 40° out from the sides, forearms continuing them): the arms lowered beside the
+/// body, raised level, lowered with the elbows gently bent, or a step.
 pub fn preset(name: &str) -> Option<Pose> {
     let p = |entries: &[(&str, [f64; 3])]| {
         Pose(entries.iter().map(|(b, a)| (b.to_string(), *a)).collect())
     };
     Some(match name {
         "Rest" => Pose::default(),
+        // Straight arms about 12° out from the sides, the hands clear of the thighs.
         "Arms down" => p(&[
-            ("upper_arm.L", [0., 0., -30.]),
-            ("upper_arm.R", [0., 0., 30.]),
+            ("upper_arm.L", [0., 0., -27.5]),
+            ("upper_arm.R", [0., 0., 27.5]),
         ]),
+        // Straight arms level with the shoulders.
         "T-pose" => p(&[
             ("upper_arm.L", [0., 0., 50.]),
-            ("forearm.L", [0., 0., 10.]),
             ("upper_arm.R", [0., 0., -50.]),
-            ("forearm.R", [0., 0., -10.]),
         ]),
-        "Arms forward" => p(&[
-            ("upper_arm.L", [-60., 0., -20.]),
-            ("upper_arm.R", [-60., 0., 20.]),
+        // Arms lowered, the elbows bent forward a little.
+        "Relaxed" => p(&[
+            ("upper_arm.L", [0., 0., -25.]),
+            ("forearm.L", [-31., 0., 0.]),
+            ("upper_arm.R", [0., 0., 25.]),
+            ("forearm.R", [-31., 0., 0.]),
         ]),
         "Step" => p(&[
             ("thigh.L", [-25., 0., 0.]),
             ("shin.L", [30., 0., 0.]),
             ("thigh.R", [10., 0., 0.]),
         ]),
+        // No longer offered (see [`PRESETS`]); kept so projects and poses naming it still open.
+        "Arms forward" => p(&[
+            ("upper_arm.L", [-60., 0., -20.]),
+            ("upper_arm.R", [-60., 0., 20.]),
+        ]),
         _ => return None,
     })
 }
 
-/// Names of the ready-made poses.
-pub const PRESETS: [&str; 5] = ["Rest", "Arms down", "T-pose", "Arms forward", "Step"];
+/// Names of the ready-made poses offered.
+pub const PRESETS: [&str; 5] = ["Rest", "Arms down", "T-pose", "Relaxed", "Step"];

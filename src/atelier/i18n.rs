@@ -2894,6 +2894,7 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Arms down" => "Brazos abajo",
         "T-pose" => "Pose en T",
         "Arms forward" => "Brazos al frente",
+        "Relaxed" => "Relajada",
         "Step" => "Paso",
         "Key at" => "Clave en",
         "Keep this position and turn at the animation's current time; while recording, the object moves from key to key" => {
@@ -4137,5 +4138,14 @@ mod tests {
         assert_eq!(tr(Language::Spanish, "Freeze"), "Congelar");
         assert_eq!(tr(Language::English, "Freeze"), "Freeze");
         assert_eq!(tr(Language::Spanish, "Something new"), "Something new");
+    }
+
+    #[test]
+    fn every_pose_preset_has_a_spanish_name() {
+        for name in fashioncraft::avatar_rig::PRESETS {
+            assert!(spanish(name).is_some(), "no Spanish for the pose {name}");
+        }
+        assert_eq!(tr(Language::Spanish, "Relaxed"), "Relajada");
+        assert_eq!(tr(Language::Spanish, "Arms down"), "Brazos abajo");
     }
 }

@@ -257,6 +257,7 @@ fn wrap_bends_around_the_axis_and_keeps_arc_length() {
         radius_m: 0.2,
         max_angle_degrees: 60.0,
         half_width_m: None,
+        taper_per_m: None,
     };
     w.validate().unwrap();
     let centre = DVec3::new(0.5, -0.3, 0.0);
@@ -379,6 +380,7 @@ fn wrapped_tshirt_starts_separated_and_round_trips() {
         radius_m: f64::NAN,
         max_angle_degrees: 80.0,
         half_width_m: None,
+        taper_per_m: None,
     };
     assert!(
         authoring::apply(
@@ -400,9 +402,11 @@ fn an_elliptical_wrap_keeps_arc_length_and_matches_the_circle_when_round() {
         radius_m: 0.2,
         max_angle_degrees: 60.0,
         half_width_m: None,
+        taper_per_m: None,
     };
     let round = PanelWrap {
         half_width_m: Some(0.2),
+        taper_per_m: None,
         ..circle
     };
     round.validate().unwrap();
@@ -413,6 +417,7 @@ fn an_elliptical_wrap_keeps_arc_length_and_matches_the_circle_when_round() {
     // A wide ellipse: the bent panel is as long as the flat one, point by point.
     let wide = PanelWrap {
         half_width_m: Some(0.35),
+        taper_per_m: None,
         max_angle_degrees: 120.0,
         ..circle
     };
@@ -427,6 +432,7 @@ fn an_elliptical_wrap_keeps_arc_length_and_matches_the_circle_when_round() {
     assert!(
         PanelWrap {
             half_width_m: Some(0.001),
+            taper_per_m: None,
             ..wide
         }
         .validate()

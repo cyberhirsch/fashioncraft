@@ -247,6 +247,7 @@ fn wrap(d: &mut Draft, body: &Body, vertices: Option<&[DVec3]>, w: &Wrap) -> Res
             radius_m: sign * b,
             max_angle_degrees: 90.,
             half_width_m: Some(a),
+            taper_per_m: None,
         };
         let pieces: Vec<(DVec3, Vec<DVec2>)> = ids
             .iter()

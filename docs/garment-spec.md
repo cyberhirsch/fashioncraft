@@ -149,9 +149,19 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
   depth put the side seam 4 cm under the bust of the 161 cm avatar: it stood out in fins under the
   arms and the bust's side showed). The straps are as much shorter, so the waist stays put. `sleeveless` keeps the block's shoulders, and
   `wide_straps` narrows them to 6.5 cm. Sleeves are set in as `draft_garment`'s shirt sets them:
-  a cap eased into the armhole and wrapped round the arm to start. Long sleeves stop just above
-  the elbow for now (the answer says so): a straight tube runs into a bent forearm, and a sleeve
-  in two parts seamed at the elbow did not close on the mannequin.
+  a cap eased into the armhole and wrapped round the arm to start. Long sleeves run to the
+  wrist: every MakeHuman body rests in the straight-arm draping A-pose (the forearm continues the
+  upper arm with 4° of elbow flexion; see [avatar_maker](#the-straight-arm-draping-a-pose)), so a
+  tube along the shoulder → wrist line reaches the wrist. With its cuff a long sleeve ends
+  `WRIST_GAP` (2 cm) above the wrist joint, as long as the lower of the two caps' starts allows
+  (both sleeves are cut alike). Its hem is round the wrist with ease: `Body::wrist_girth` (the
+  forearm's section 2 cm above the wrist) + 8 cm, at least 23 cm on a 1.75 m body (what a hand
+  passes through) and at most 0.85 of the width. The tube narrows toward the hem
+  (`PanelWrap::taper_per_m`, a cone about the same axis) so the hem still starts wrapped 150°
+  each way round the forearm, its underarm edges below it, and never nearer the arm's axis than
+  the wrist's radius + 2.2 cm. Wrapped as wide at the wrist as at the cap, a narrow hem's edges
+  started above the forearm and its seam would have closed over it. (On MakeHuman's bent source
+  pose a straight tube ran into the forearm, and long sleeves stopped 4 cm above the elbow.)
 - **Strapless.** The edge runs 7 cm above the bust and closes a centimetre under the body's girth
   there (a tenth under it for a knit); the side seam curves out over the bust. A strapless top
   cut short closes the same way at its hem.
@@ -213,6 +223,37 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
 Right and left in piece and segment names are the pattern's as seen from the front, as in every
 drafted base: the wearer's left side seam is `side-right`. The spec's slit side is the wearer's.
 
+## The straight-arm draping A-pose
+
+Every MakeHuman body rests in the straight-arm draping A-pose: the bundled mannequin
+(`assets/makehuman/mannequin.obj`, `measurements.json`) and every body `MacroTargets::make`
+builds. MakeHuman's base mesh holds the upper arms 39.6° out from the sides (pitch −0.4°) but
+bends the forearms 46.9° forward at the elbow, the wrist 18.5 cm in front of the shoulder and the
+fingertips 31.7 cm. `avatar_maker::straighten_rest_forearms` builds Anny's 104-bone rig on the
+morphed body and skins it with `rest_forearm_rotations`: each forearm (`lowerarm01`) swings about
+its elbow hinge, in the plane it bends in, until 4° of flexion are left
+(`REST_ELBOW_FLEXION_DEG`); the wrist keeps at most 5° of its 14° palmar bend
+(`REST_WRIST_FLEXION_DEG`); and the forearm twists, shared by `lowerarm01` and `lowerarm02`, so
+the index knuckle leads the little finger's (thumbs forward, palms toward the thighs; under 1° on
+the base mesh). The upper arms do not move. Joint helpers move rigidly with the bone nearest
+their joint (as `Sidecar::posed` moves landmarks), other helpers with the bone nearest them, so
+the hair, eyes and other fitted parts follow; the floor is found after it, so the feet stay on
+y = 0 and the height is unchanged. On the mannequin the result is abduction 39.6°, elbow
+flexion 4.0° and the wrist 1.35 cm in front of the shoulder (`tests/straight_arm_pose.rs` checks
+these on the mannequin and on made women, men, a child and a heavy body). A rig built again on
+the straightened body has its bones where the straightening posed them (largest drift 0.0000 mm,
+`avatar_maker::tests`), and straightening twice changes nothing. One endpoint needed care: Anny's
+mid-forearm twist joint was the midpoint of an upper-arm vertex and a little-finger vertex,
+which bracket mid-forearm only in the bent source pose; it is now always placed on the elbow →
+wrist line at its stored fraction (0.497), 4.9 mm from the old midpoint on the source pose.
+`assets/makehuman/base.obj`, `macro-targets.bin` and `anny-rig.bin` are untouched; the mannequin
+is written by `cargo run --locked --no-default-features --example prepare_mannequin`
+(deterministic; only the 3,882 forearm and hand vertices differ from the source-pose extraction,
+and `measurements.json` gains `rest_pose`). The pose presets start from it: `Rest`, `Arms down`
+(straight arms 12° out, 5.6 cm clear of torso and thighs), `T-pose` (89.6°, no forearm
+compensation), `Relaxed` (14.7° out, elbows bent 27.6°) and `Step`; `Arms forward` is no longer
+offered but still opens in older projects.
+
 ## Bench
 
 `leotard-colorblock` (the navy leotard above) was added with GarmentSpec v2; the table below is
@@ -238,7 +279,7 @@ came to rest, 21 passed the check, and all 310 seams closed. Wall time was 6–7
 | halter-v-ankle | 16/16 | 2.4 | 3.25 | 0 | 7.3 | ok |
 | boat-shift | 12/12 | 4.3 | 3.75 | 0 | 7.6 | ok |
 | short-sleeve-a-line | 22/22 | 3.8 | 6.0 | 2 | 14.7 | ok |
-| long-sleeve-flare-ankle | 22/22 | 3.3 | 5.25 | 1 | 13.7 | ok (sleeves to the elbow) |
+| long-sleeve-flare-ankle | 22/22 | 3.3 | 5.25 | 1 | 13.7 | ok (sleeves to the elbow; to the wrist since B15, see below) |
 | tiered-sundress | 24/24 | 3.2 | 5.75 | 0 | 12.8 | ok |
 | ruffle-hem-scoop | 20/20 | 3.3 | 6.0 | 0 | 15.0 | ok |
 | high-low-v | 16/16 | 2.6 | 5.75 | 0 | 13.9 | ok |
@@ -262,6 +303,18 @@ they came in, boat-shift and top-tee showed 3 cm fins under the arms: a shift's 
 to the hip from the underarm, and its full bust dart folded out at the side seam (see the bodice
 block); both pass since. The first run of the bench, before any of these fixes, simulated 18 of
 23 and passed 4.
+
+### Wrist-length sleeves on the CPU (29 November 2026)
+
+With the straight-arm draping A-pose and wrist-length sleeves (release `spec-bench`, CPU, 8 s
+cap): `long-sleeve-flare-ankle` 22/22, 2.9 mm, at rest 5.0 s, ok; `hoodie-raglan` 22/22, 3.2 mm,
+5.0 s, ok; `jumpsuit-zip` 25/25, 5.0 mm, 1.75 s, ok; `cape-stand` 10/10, 3.3 mm, 3.5 s, ok;
+`boxer-briefs-pouch` 16/16, 2.9 mm, 2.25 s, ok; `bikini-set` 12/12, 1.7 mm, 1.5 s, ok.
+`bomber-cropped-leather` closes 27/27 (4.1 mm, at rest 2.25 s) but its stand collar is strained
+9.4 % at the attach, over leather's 8 % (borderline: with the same 25 cm woven cuffs it passed in
+an earlier run). `leotard-colorblock` closes 11/11 with nothing inside but is still moving at the
+cap (1.0 cm/s on average, up to 10 cm/s at the back); its pattern is unchanged and nothing of it
+comes within 7.3 cm of the moved forearms and hands.
 
 ### Bodysuit on the CPU (2026-11-29)
 
@@ -310,7 +363,7 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   behind the body, the shell's underarm corners lay over the slanting upper arms and front and
   back closed through them.
 - **Set-in sleeves** are the dress's: a cap eased into each armhole, wrapped round the arm, long
-  ones stopping above the elbow (said in a note). A jacket's or jumpsuit's sleeve is 0.34 × the
+  ones running to 2 cm above the wrist with their cuff and narrowing to it. A jacket's or jumpsuit's sleeve is 0.34 × the
   height scale + 6 cm across (40 cm on the 1.75 m mannequin): at 36 cm the tube wrapped over the
   slanting upper arm closed under it on one side only. With rib cuffs the sleeve is shortened by
   the cuff (on a short arm the cuff gives up depth, down to 2 cm) and the cuff starts in the
@@ -321,10 +374,15 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   neck portions cut away (`neck-front`, `neck-back`), and its diagonals reach underarm points
   placed so each is exactly as long as the shell's (`allow_ease: false`, equal to 1e-8). The
   sleeve is as wide as a set-in jacket sleeve at the underarm (and at least a third of the bust),
-  its hem 0.85 of that (0.9 short) as a set-in sleeve's: it stops above the elbow, where the
-  blueprint's 23 cm wrist taper is smaller than the arm. Below the underarm, sleeve and cuff stop
-  4 cm above the elbow measured from where the underarm corner sits on the arm (level with the
-  shell's), the cuff giving up depth down to 2 cm first; short ones stop sooner. The sleeve
+  its hem round the wrist with ease as a long set-in sleeve's but at least 0.70 of the width
+  (at most 0.85; 0.9 short): started over the arm, the hem's front and back edges must hang
+  below the forearm for the underarm seam to close under it. Cut 23 cm round (0.58 of the
+  hoodie's 40 cm) they started level with the forearm on either side of it and the seam stayed
+  7 cm open there; at 0.65 and 0.75 it closed within a tenth of a second. Below the underarm, a long sleeve and its cuff run down the straight arm to 2 cm above
+  the wrist, measured from where the underarm corner sits on the arm (level with the shell's),
+  the cuff giving up depth down to 2 cm first; short ones stop by the upper arm, as before. A
+  long sleeve's ellipse narrows down the sleeve (`taper_per_m`) so that at the cuff's foot the
+  hem's half still takes the quarter ellipse with 3 cm to hang below the forearm's sides. The sleeve
   starts wrapped over the upper arm (`raglan_placement`): its frame's y down the arm, half an
   ellipse about the centre of its width over the arm and the rest of the width hanging straight
   down in front of and behind it, its underarm corners level with the shell's; of the ellipses
@@ -388,8 +446,8 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
 - **Cape.** The shell without sleeves or armholes, its shoulder line raised 2.5 cm over the
   avatar's and running on 8 cm past the shoulder point, then straight down the side to a hem
   wide enough that the line stays 3 cm outside every vertex of the arms and hands all the way
-  down (the mannequin's bent forearms reach forward to the hands: with the hem only as wide as
-  the arms' widest, front and back closed round a forearm and snagged on it). Front and back are
+  down (on MakeHuman's source pose the bent forearms reached forward to the hands: with the hem
+  only as wide as the arms' widest, front and back closed round a forearm and snagged on it). Front and back are
   sewn along the shoulder and down the side to the hem; the front is left open (`closed` or
   `zip` sew it) below a clasp at the throat, its front edges' top 3 cm sewn (`front-clasp`):
   open to the neck, a cape whose sides close outside the arms slid back off the shoulders to the
@@ -399,7 +457,7 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
 
 What is not built yet: tailored two-piece sleeves, shirt collars, lapels and their roll, button
 and double-breasted fronts with overlapping plackets, welt pockets, kimono sleeves and the corset
-the blueprint describes; long sleeves still stop above the elbow; trouser darts, a fly, belt loops
+the blueprint describes; cuffed shirt sleeves with plackets; trouser darts, a fly, belt loops
 and a separate jumpsuit waistband; style cuts on the v3 kinds. Rib bands are the garment's fabric,
 not a calibrated rib knit. The hood's height and the raglan's width are proportions of the
 body's height, not head or arm measurements, which `Body` does not have. The starting wraps
@@ -438,7 +496,7 @@ arm's thickness apart. Probed seam by seam, every open seam of the bomber and th
 the underarm corner, which started at the chest's width a few centimetres under the armpit,
 inside the outline of the mannequin's slanting upper arm; front and back closed through the arm
 and snagged on it (a v1 top with long denim sleeves did the same on one side, so it was the
-geometry, not the fabric). The cape's side seams closed round the bent forearms. Each fix above
+geometry, not the fabric). The cape's side seams closed round the (then bent) forearms. Each fix above
 was tried on the bench before it was kept; the outcome of a sleeve's underarm is decided in the
 first tenth of a simulated second, so short runs told them apart. With 36 cm sleeves the
 jumpsuit closed one underarm and not the other, the solver's order choosing which; with 40 cm

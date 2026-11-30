@@ -736,6 +736,13 @@ pub struct Body {
     pub leg: [DVec2; 3],
     /// Shoulder and elbow joints of each arm, the +x arm (the avatar's left) first.
     pub arms: [[DVec3; 2]; 2],
+    /// The wrist joint of each arm, the +x arm first. In the straight-arm draping A-pose the
+    /// forearm continues the upper arm (4° of elbow flexion), so a long sleeve's straight tube
+    /// along shoulder → wrist wraps the whole arm.
+    pub wrists: [DVec3; 2],
+    /// Round the forearm just above the wrist (the narrower arm's), where a full-length
+    /// sleeve's hem ends.
+    pub wrist_girth: f64,
     /// The torso's girth by height, (y, girth), every 2 cm from the hip to below the
     /// shoulders.
     pub torso: Vec<(f64, f64)>,
@@ -787,6 +794,28 @@ impl Body {
             }
             y += 0.02;
         }
+        let wrists = [joint("joint-l-hand")?, joint("joint-r-hand")?];
+        // Round each forearm WRIST_GAP above its wrist, across the forearm; the narrower arm.
+        let wrist_girth = [("joint-l-elbow", wrists[0]), ("joint-r-elbow", wrists[1])]
+            .into_iter()
+            .map(|(elbow, wrist)| -> Result<Option<f64>, String> {
+                let up = (joint(elbow)? - wrist).normalize_or_zero();
+                let at = wrist + up * WRIST_GAP;
+                Ok(crate::avatar_landmarks::sections(surface, at, up)
+                    .into_iter()
+                    .filter(|c| c.centre.distance(at) < 0.05)
+                    .min_by(|a, b| a.centre.distance(at).total_cmp(&b.centre.distance(at)))
+                    .map(|c| c.length))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .fold(f64::INFINITY, f64::min);
+        let wrist_girth = if wrist_girth.is_finite() && wrist_girth > 0.08 {
+            wrist_girth
+        } else {
+            0.16 * (m.height_m / 1.75)
+        };
         let mut profile = Vec::new();
         let mut y = floor_y;
         while y < top {
@@ -822,6 +851,8 @@ impl Body {
                 xy(joint("joint-l-ankle")?),
             ],
             arms: [[l, joint("joint-l-elbow")?], [r, joint("joint-r-elbow")?]],
+            wrists,
+            wrist_girth,
             torso,
             torso_z,
             profile,
@@ -867,6 +898,12 @@ impl Body {
         (self.height / 1.75).clamp(0.5, 1.5)
     }
 
+    /// The hem of a full-length sleeve, round: the wrist with ease, and at least what a hand
+    /// passes through.
+    pub fn wrist_hem(&self) -> f64 {
+        (self.wrist_girth + WRIST_EASE).max(HAND_PASS * self.scale())
+    }
+
     /// Height of the hem above the floor's origin for `length`.
     fn hem_y(&self, length: Length) -> f64 {
         let [_, knee, ankle] = self.leg;
@@ -905,6 +942,13 @@ pub struct Compiled {
     /// Choices the compiler made that the spec did not say, or could not follow exactly.
     pub notes: Vec<String>,
 }
+
+/// How far above the wrist joint a full-length sleeve (with its cuff) ends, metres.
+pub const WRIST_GAP: f64 = 0.02;
+/// Ease round the wrist of a full-length sleeve's hem, metres.
+const WRIST_EASE: f64 = 0.08;
+/// Least round a sleeve's hem a 1.75 m body's hand passes through, metres.
+const HAND_PASS: f64 = 0.23;
 
 /// Mesh fineness of a compiled garment (draft_garment's).
 const SUBDIVISIONS: u32 = 2;
@@ -1466,7 +1510,7 @@ pub fn compile(
             bodice_pieces(&mut d, spec, body, &block, bodice, ruching, hem_y)?;
         }
         if sleeves {
-            add_sleeves(&mut d, spec, body, &block, sleeve_width, vertices, 0.)?;
+            add_sleeves(&mut d, spec, body, &block, sleeve_width, vertices, 0., 0.)?;
         }
     }
     if matches!(spec.kind, Kind::Dress | Kind::Skirt) {
@@ -2193,7 +2237,7 @@ fn straps_word(straps: Straps) -> &'static str {
         Straps::Halter => "halter straps rising to the neck",
         Straps::Strapless => "strapless",
         Straps::ShortSleeves => "short sleeves",
-        Straps::LongSleeves => "sleeves to the elbow",
+        Straps::LongSleeves => "sleeves to the wrist",
     }
 }
 
@@ -2376,7 +2420,9 @@ fn crossed_fronts(
 /// Set-in sleeves, as draft_garment's shirt: a cap eased into each armhole, the underarm
 /// closed, wrapped round the arm to start. With `cuff` (a depth, metres) the sleeve is that
 /// much and a centimetre shorter, and a ribbed cuff fills the rest of its length (see
-/// `outerwear::cuff_on`). Returns the sleeve's length, its hem's width and the cuff's depth.
+/// `outerwear::cuff_on`). A long sleeve's hem is at least `hem_least` round. Returns the
+/// sleeve's length, its hem's width and the cuff's depth.
+#[allow(clippy::too_many_arguments)]
 fn add_sleeves(
     d: &mut Draft,
     spec: &GarmentSpec,
@@ -2385,6 +2431,7 @@ fn add_sleeves(
     width: f64,
     vertices: Option<&[DVec3]>,
     cuff: f64,
+    hem_least: f64,
 ) -> Result<(f64, f64, f64), String> {
     let long = spec.straps == Straps::LongSleeves;
     let reach = (b.chest - b.shoulder).abs();
@@ -2393,31 +2440,70 @@ fn add_sleeves(
     let cap = (cap_edge * cap_edge - width * width / 4.)
         .max(0.0001)
         .sqrt();
-    // A sleeve is a tube wrapped round the upper arm: a long one would run into a bent
-    // forearm, so long sleeves stop just above the elbow for now (and say so).
-    let elbow = body.arms[0][0].distance(body.arms[0][1]);
-    let length = if long {
-        d.notes.push(
-            "Long sleeves stop just above the elbow: a sleeve does not yet start clear of a \
-             bent forearm. Lengthen it with move_points on its hem once draped"
-                .into(),
-        );
-        (elbow - 0.04).max(cap + 0.05)
-    } else {
-        (0.2 * body.scale()).max(cap + 0.05)
+    let short = (0.2 * body.scale()).max(cap + 0.05);
+    // A long sleeve runs down the arm's straight line, shoulder to wrist (the forearm continues
+    // the upper arm in the straight-arm draping A-pose), and with its cuff ends WRIST_GAP above
+    // the wrist: the lower its cap starts on the arm, the shorter it is.
+    let axis = |k: usize| {
+        if long {
+            [body.arms[k][0], body.wrists[k]]
+        } else {
+            body.arms[k]
+        }
     };
+    let whole = |k: usize, start: f64| {
+        if long {
+            (body.arms[k][0].distance(body.wrists[k]) - WRIST_GAP - start).max(cap + 0.05)
+        } else {
+            short
+        }
+    };
+    // The hem: round the wrist with ease (and what a hand passes through) on a long sleeve,
+    // tapering from the cap; nine tenths of the width on a short one.
+    let hem = if long {
+        body.wrist_hem().max(hem_least).min(width * 0.85)
+    } else {
+        width * 0.9
+    };
+    // A long sleeve's tube narrows toward its hem round the forearm, kept clear of the wrist.
+    let taper = long.then_some((hem, body.wrist_girth / std::f64::consts::TAU + 0.022));
+    // Where each sleeve starts and how long that leaves it; both are cut as long as the
+    // shorter, which starts as clear on the other arm (a shorter tube clears more).
+    let mut placed = Vec::new();
+    for k in 0..2 {
+        placed.push(presets::sleeve_on_arm_reaching(
+            axis(k),
+            k == 0,
+            width,
+            taper,
+            &|start| whole(k, start),
+            vertices,
+        )?);
+    }
+    let length = placed[0].2.min(placed[1].2);
+    for (k, p) in placed.iter_mut().enumerate() {
+        if p.2 > length + 1e-9 {
+            *p = presets::sleeve_on_arm_reaching(
+                axis(k),
+                k == 0,
+                width,
+                taper,
+                &|_| length,
+                vertices,
+            )?;
+        }
+    }
     // The sleeve's own length, and the whole length it and its cuff take on the arm (checked
     // clear of the arm all along).
     // On a short arm the cuff gives up depth (to 2 cm) before the sleeve goes past the arm's
     // clear length.
-    let (length, full, cuff) = if cuff > 0. {
+    let (length, cuff) = if cuff > 0. {
         let own = (length - cuff - 0.01).max(cap + 0.02);
         let cuff = cuff.min(length - own - 0.01).max(0.02);
-        (own, own + 0.01 + cuff, cuff)
+        (own, cuff)
     } else {
-        (length, length, 0.)
+        (length, 0.)
     };
-    let hem = width * if long { 0.85 } else { 0.9 };
     let cuff_depth = cuff;
     let cuff = hem;
     let outline = vec![
@@ -2427,9 +2513,7 @@ fn add_sleeves(
         seg(width / 2. - cuff / 2., length, "underarm-left"),
         seg(0., cap, "cap-left"),
     ];
-    for (k, side) in ["right", "left"].into_iter().enumerate() {
-        let (placement, wrap) =
-            presets::sleeve_on_arm(body.arms[k], k == 0, width, full, vertices)?;
+    for (side, (placement, wrap, _)) in ["right", "left"].into_iter().zip(placed) {
         let id = format!("sleeve-{side}");
         let world = |u: f64, v: f64| placement.transform(wrap.bend(DVec3::new(u, -v, 0.)));
         let right_in_front = world(width * 0.75, cap / 2.).z > world(width * 0.25, cap / 2.).z;

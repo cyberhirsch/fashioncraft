@@ -349,6 +349,11 @@ pub struct PanelWrap {
     /// Semi-axis across the panel of an elliptical section; absent for a circle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub half_width_m: Option<f64>,
+    /// A cone rather than a cylinder: the fraction of its radius (and half width) the section
+    /// loses per metre down the panel (local −y), about the same axis, so a sleeve narrows from
+    /// its cap toward the wrist round the arm; absent for none. Clamped to keep a tenth of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taper_per_m: Option<f64>,
 }
 
 impl PanelWrap {
@@ -365,7 +370,19 @@ impl PanelWrap {
         {
             return Err("An elliptical panel wrap needs a half width of at least 10 mm".into());
         }
+        if self
+            .taper_per_m
+            .is_some_and(|k| !k.is_finite() || !(0.0..=10.0).contains(&k))
+        {
+            return Err("A panel wrap's taper must be between 0 and 10 per metre".into());
+        }
         Ok(())
+    }
+
+    /// How much of its radius the section keeps at local `y` (down the panel is −y).
+    fn taper_scale(&self, y: f64) -> f64 {
+        self.taper_per_m
+            .map_or(1., |k| (1. + k * y.min(0.)).clamp(0.1, 1.))
     }
 
     /// Bend a local point `(u, −v, 0)` around the wrap axis.
@@ -373,7 +390,8 @@ impl PanelWrap {
         if let Some(a) = self.half_width_m {
             return self.bend_ellipse(p, a);
         }
-        let r = self.radius_m.abs();
+        let r0 = self.radius_m.abs();
+        let r = r0 * self.taper_scale(p.y);
         let s = self.radius_m.signum();
         let dx = p.x - self.axis_x_m;
         let max = self.max_angle_degrees.to_radians();
@@ -383,7 +401,13 @@ impl PanelWrap {
         } else {
             (max * theta.signum(), (theta.abs() - max) * r)
         };
-        let on_arc = DVec3::new(self.axis_x_m + r * t.sin(), p.y, -s * r * (1.0 - t.cos()));
+        // Round the same axis (r0 below the panel's top line) whatever the taper leaves; without
+        // a taper `r0 - r` is exactly zero and this is the plain cylinder, bit for bit.
+        let on_arc = DVec3::new(
+            self.axis_x_m + r * t.sin(),
+            p.y,
+            -s * ((r0 - r) + r * (1.0 - t.cos())),
+        );
         let tangent = DVec3::new(t.cos(), 0.0, -s * t.sin()) * dx.signum();
         on_arc + tangent * rest + DVec3::Z * p.z
     }
@@ -391,7 +415,9 @@ impl PanelWrap {
     /// The ellipse `(a sin t, −s b (1 − cos t))`, walked by arc length from the axis.
     fn bend_ellipse(&self, p: DVec3, a: f64) -> DVec3 {
         const STEPS: usize = 256;
-        let b = self.radius_m.abs();
+        let k = self.taper_scale(p.y);
+        let b0 = self.radius_m.abs();
+        let (a, b) = (a * k, b0 * k);
         let s = self.radius_m.signum();
         let dx = p.x - self.axis_x_m;
         let target = dx.abs();
@@ -419,7 +445,7 @@ impl PanelWrap {
         let on_arc = DVec3::new(
             self.axis_x_m + side * a * t.sin(),
             p.y,
-            -s * b * (1.0 - t.cos()),
+            -s * ((b0 - b) + b * (1.0 - t.cos())),
         );
         let tangent = DVec3::new(side * a * t.cos(), 0.0, -s * b * t.sin()).normalize_or_zero();
         on_arc + tangent * rest.max(0.) + DVec3::Z * p.z

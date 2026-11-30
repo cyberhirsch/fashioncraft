@@ -12,7 +12,7 @@
 //! weight, muscle and proportions by age and sex, calibrated on WHO growth data
 //! (`assets/makehuman/anny-calibration.json`).
 use crate::avatar::SurfaceMesh;
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use std::{
     collections::BTreeMap,
     sync::{Arc, OnceLock},
@@ -720,6 +720,8 @@ impl MacroTargets {
                 }
             }
         }
+        // Every body stands in the straight-arm draping A-pose: forearms along the upper arms.
+        straighten_rest_forearms(&mut positions, &self.joints)?;
         let floor = positions[..BODY_VERTICES]
             .iter()
             .map(|p| p.y)
@@ -751,6 +753,168 @@ impl MacroTargets {
     }
 }
 
+/// Elbow flexion left in a straightened rest forearm, degrees: a relaxed arm hangs nearly, not
+/// perfectly, straight.
+pub const REST_ELBOW_FLEXION_DEG: f64 = 4.0;
+/// Wrist flexion toward the palm left in a straightened rest hand, degrees.
+pub const REST_WRIST_FLEXION_DEG: f64 = 5.0;
+/// Largest forearm twist the straightening applies to turn the thumbs forward, degrees.
+const MAX_REST_TWIST_DEG: f64 = 45.0;
+
+/// The bone rotations (Anny bone names, local, about each bone's head) that bring a MakeHuman
+/// rest pose to the straight-arm draping A-pose: each forearm swings about its elbow hinge, in
+/// the plane it bends in, until it continues the upper arm with [`REST_ELBOW_FLEXION_DEG`] of
+/// flexion; the wrist keeps at most [`REST_WRIST_FLEXION_DEG`] of its own bend, in the direction
+/// it bends; and the forearm twists (shared evenly by its two halves) so the thumb points
+/// forward and the palm faces the thigh. The upper arms do not move. A rest pose already
+/// straight is left as it is, so straightening twice changes nothing more.
+pub fn rest_forearm_rotations(
+    rig: &crate::avatar_rig::Rig,
+    landmarks: &BTreeMap<String, DVec3>,
+) -> Result<BTreeMap<String, DQuat>, String> {
+    let mut out = BTreeMap::new();
+    for (side, s) in [("L", "l"), ("R", "r")] {
+        let bone = |name: &str| {
+            rig.bones
+                .iter()
+                .position(|b| b.name == format!("{name}.{side}"))
+                .ok_or_else(|| format!("The skeleton has no {name}.{side} bone"))
+        };
+        let at = |name: &str| {
+            landmarks
+                .get(&format!("joint-{s}-{name}"))
+                .copied()
+                .ok_or_else(|| format!("The body has no joint-{s}-{name} landmark"))
+        };
+        let (upper, lower1, lower2) = (
+            bone("upperarm01")?,
+            bone("lowerarm01")?,
+            bone("lowerarm02")?,
+        );
+        let shoulder = rig.bones[upper].head;
+        let elbow = rig.bones[lower1].head;
+        let wrist = rig.bones[lower2].tail;
+        let u = (elbow - shoulder).normalize_or_zero();
+        let f = (wrist - elbow).normalize_or_zero();
+        let hinge = u.cross(f);
+        if u == DVec3::ZERO || f == DVec3::ZERO {
+            return Err("The arm bones have no length".into());
+        }
+        // The elbow: swing about its hinge until REST_ELBOW_FLEXION_DEG are left.
+        let flexion = u.dot(f).clamp(-1., 1.).acos();
+        let keep = REST_ELBOW_FLEXION_DEG.to_radians();
+        let swing = if flexion > keep && hinge.length() > 1e-9 {
+            let axis = hinge.normalize();
+            DQuat::from_rotation_arc(f, DQuat::from_axis_angle(axis, keep) * u)
+        } else {
+            DQuat::IDENTITY
+        };
+        let forearm = swing * f;
+        // The wrist: the hand's bend from the forearm, kept up to REST_WRIST_FLEXION_DEG.
+        let hand = (at("finger-3-1")? - wrist).normalize_or_zero();
+        let bend = f.dot(hand).clamp(-1., 1.).acos();
+        let keep = REST_WRIST_FLEXION_DEG.to_radians();
+        let wrist_turn = if bend > keep && f.cross(hand).length() > 1e-9 {
+            let axis = f.cross(hand).normalize();
+            DQuat::from_rotation_arc(hand, DQuat::from_axis_angle(axis, keep) * f)
+        } else {
+            DQuat::IDENTITY
+        };
+        // The twist: the thumb side of the hand (little finger's knuckle to the index's) to
+        // the front, across the straightened forearm.
+        let thumb = swing * (wrist_turn * (at("finger-2-1")? - at("finger-5-1")?));
+        let across = |v: DVec3| (v - forearm * v.dot(forearm)).normalize_or_zero();
+        let (from, to) = (across(thumb), across(DVec3::Z));
+        let twist_angle = if from == DVec3::ZERO || to == DVec3::ZERO {
+            0.
+        } else {
+            from.cross(to).dot(forearm).atan2(from.dot(to)).clamp(
+                -MAX_REST_TWIST_DEG.to_radians(),
+                MAX_REST_TWIST_DEG.to_radians(),
+            )
+        };
+        // Twist about the rest forearm, half on each half of it (as split long bones share it).
+        let half = DQuat::from_axis_angle(f, twist_angle / 2.);
+        out.insert(rig.bones[lower1].name.clone(), (swing * half).normalize());
+        out.insert(rig.bones[lower2].name.clone(), half);
+        out.insert(format!("wrist.{side}"), wrist_turn);
+    }
+    Ok(out)
+}
+
+/// Straighten the rest forearms of a MakeHuman body in place: `positions` holds the base mesh's
+/// body vertices ([`BODY_VERTICES`] of them, first) and then any helper points, in any one unit;
+/// `joints` names the joint landmarks by the helper points they are the mean of. The body is
+/// skinned by Anny's rig with [`rest_forearm_rotations`]; each joint's helpers move rigidly with
+/// the bone nearest the joint (as posed landmarks do, [`crate::garment::arrangement::Sidecar::posed`]),
+/// and every other helper with the bone nearest it. A skeleton built again from the moved body
+/// and landmarks has its bones where the posed skeleton put them.
+pub fn straighten_rest_forearms(
+    positions: &mut [DVec3],
+    joints: &[(String, Vec<usize>)],
+) -> Result<(), String> {
+    use crate::avatar_rig::{Rig, segment_distance_to};
+    if positions.len() < BODY_VERTICES {
+        return Err("The body has fewer vertices than MakeHuman's base mesh".into());
+    }
+    let landmarks: BTreeMap<String, DVec3> = joints
+        .iter()
+        .map(|(name, index)| {
+            let sum: DVec3 = index.iter().map(|i| positions[*i]).sum();
+            (name.clone(), sum / index.len().max(1) as f64)
+        })
+        .collect();
+    let surface = SurfaceMesh {
+        vertices: positions[..BODY_VERTICES].to_vec(),
+        triangles: mannequin_triangles()?.to_vec(),
+    };
+    let rig = Rig::new(&landmarks, &surface)?;
+    if !rig.is_anny() {
+        return Err("The body lacks the joints of Anny's skeleton".into());
+    }
+    let rotations = rest_forearm_rotations(&rig, &landmarks)?;
+    let t = rig.transforms(|b| rotations.get(b).copied().unwrap_or(DQuat::IDENTITY));
+    let moved: Vec<bool> = t.iter().map(|m| *m != glam::DAffine3::IDENTITY).collect();
+    let nearest = |p: DVec3| {
+        rig.bones
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                segment_distance_to(p, a.head, a.tail)
+                    .total_cmp(&segment_distance_to(p, b.head, b.tail))
+            })
+            .map_or(0, |(k, _)| k)
+    };
+    // Only the vertices that follow a moved bone are skinned: the rest stay exactly as made.
+    for (p, w) in positions[..BODY_VERTICES].iter_mut().zip(&rig.weights) {
+        if w.iter().any(|(b, _)| moved[*b]) {
+            *p = w.iter().map(|(b, x)| t[*b].transform_point3(*p) * *x).sum();
+        }
+    }
+    let mut done = vec![false; positions.len()];
+    done[..BODY_VERTICES].fill(true);
+    for (name, index) in joints {
+        let k = nearest(landmarks[name]);
+        for &i in index {
+            if !done[i] {
+                if moved[k] {
+                    positions[i] = t[k].transform_point3(positions[i]);
+                }
+                done[i] = true;
+            }
+        }
+    }
+    for (p, done) in positions.iter_mut().zip(&done) {
+        if !done {
+            let k = nearest(*p);
+            if moved[k] {
+                *p = t[k].transform_point3(*p);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The mannequin's triangles, over the base mesh's body vertices.
 fn mannequin_triangles() -> Result<&'static [[usize; 3]], String> {
     static TRIANGLES: OnceLock<Result<Vec<[usize; 3]>, String>> = OnceLock::new();
@@ -771,4 +935,106 @@ fn mannequin_triangles() -> Result<&'static [[usize; 3]], String> {
 pub fn is_makehuman_body(surface: &SurfaceMesh) -> bool {
     surface.vertices.len() == BODY_VERTICES
         && mannequin_triangles().is_ok_and(|t| t == surface.triangles.as_slice())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::avatar_rig::Rig;
+
+    /// The base mesh as MakeHuman holds it (forearms bent 47° forward), its joint landmarks and
+    /// the skeleton built on it.
+    fn source_pose() -> (Vec<DVec3>, &'static [(String, Vec<usize>)]) {
+        let t = MacroTargets::bundled().unwrap();
+        (t.base.clone(), &t.joints)
+    }
+
+    fn landmarks(positions: &[DVec3], joints: &[(String, Vec<usize>)]) -> BTreeMap<String, DVec3> {
+        joints
+            .iter()
+            .map(|(n, idx)| {
+                let sum: DVec3 = idx.iter().map(|i| positions[*i]).sum();
+                (n.clone(), sum / idx.len() as f64)
+            })
+            .collect()
+    }
+
+    fn surface(positions: &[DVec3]) -> SurfaceMesh {
+        SurfaceMesh {
+            vertices: positions[..BODY_VERTICES].to_vec(),
+            triangles: mannequin_triangles().unwrap().to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_skeleton_built_again_on_the_straightened_body_has_no_bind_pose_drift() {
+        let (mut positions, joints) = source_pose();
+        let before = landmarks(&positions, joints);
+        let rig = Rig::new(&before, &surface(&positions)).unwrap();
+        let rotations = rest_forearm_rotations(&rig, &before).unwrap();
+        // The source pose's elbows bend ~47°: the swing takes ~43° of it.
+        let swing = rotations["lowerarm01.L"]
+            .angle_between(DQuat::IDENTITY)
+            .to_degrees();
+        assert!((38.0..48.0).contains(&swing), "swing {swing:.1}°");
+        let posed = rig.posed_bones(&crate::avatar_rig::Pose::default());
+        let t = rig.transforms(|b| rotations.get(b).copied().unwrap_or(DQuat::IDENTITY));
+        let expected: Vec<(DVec3, DVec3)> = rig
+            .bones
+            .iter()
+            .zip(&t)
+            .map(|(b, m)| (m.transform_point3(b.head), m.transform_point3(b.tail)))
+            .collect();
+        assert_eq!(posed.len(), expected.len());
+
+        let source = positions.clone();
+        straighten_rest_forearms(&mut positions, joints).unwrap();
+        let after = landmarks(&positions, joints);
+        // Only the forearms and hands move (|x| past 1.8 dm; the shoulders are at 1.68 dm);
+        // every other body vertex stays bit for bit as it was.
+        let changed: Vec<usize> = (0..BODY_VERTICES)
+            .filter(|i| positions[*i] != source[*i])
+            .collect();
+        assert!(
+            (2000..6000).contains(&changed.len()),
+            "{} vertices moved",
+            changed.len()
+        );
+        assert!(changed.iter().all(|i| source[*i].x.abs() > 1.8));
+        let rebuilt = Rig::new(&after, &surface(&positions)).unwrap();
+        // Decimetres: every bone end within 0.1 mm of where the straightening posed it.
+        let drift = rebuilt
+            .bones
+            .iter()
+            .zip(&expected)
+            .map(|(b, (h, t))| b.head.distance(*h).max(b.tail.distance(*t)))
+            .fold(0., f64::max);
+        eprintln!("largest bone-end drift {:.4} mm", drift * 100.);
+        assert!(drift < 0.001, "bones drift {:.3} mm", drift * 100.);
+        // Nothing but the forearms and hands moves.
+        let moved = before
+            .iter()
+            .filter(|(n, p)| after[*n].distance(**p) > 1e-9)
+            .map(|(n, _)| n.as_str())
+            .collect::<Vec<_>>();
+        assert!(!moved.is_empty());
+        assert!(
+            moved
+                .iter()
+                .all(|n| n.contains("finger") || n.contains("hand")),
+            "{moved:?}"
+        );
+        // Straightening again changes nothing (to a micrometre).
+        let again = {
+            let mut p = positions.clone();
+            straighten_rest_forearms(&mut p, joints).unwrap();
+            p
+        };
+        let most = again
+            .iter()
+            .zip(&positions)
+            .map(|(a, b)| a.distance(*b))
+            .fold(0., f64::max);
+        assert!(most < 1e-5, "a second straightening moves {most} dm");
+    }
 }
