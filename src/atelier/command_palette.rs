@@ -136,6 +136,9 @@ fn aliases(id: CommandId) -> &'static str {
         OpenAvatarLibrary => {
             "avatar library presets ready made bodies skin hair eyes woman man child makehuman"
         }
+        ToggleAvatarUnderwear => {
+            "show hide avatar underwear modesty painted ropa interior avatar mostrar ocultar"
+        }
         DraftTshirt => "tshirt t-shirt draft pattern measurements bust hip sleeve size",
         ToggleHistory => "history undo redo edits list go back",
         ToggleAssistant => "assistant ai agent chat claude chatgpt gemini model help ask",
