@@ -21,8 +21,8 @@
 //! sleeves, flat beside them.
 use super::{
     BACK_Z, Block, Body, Collar, Cuffs, Draft, FRONT_Z, FrontOpening, GarmentSpec, HemBand, Kind,
-    Length, Neckline, Piece, Pocket, Pockets, Seg, SleeveStyle, Straps, add_sleeves, curved,
-    lengthen_top, mirror_path, seg, style, symmetric, top_right,
+    Length, Neckline, Piece, Pocket, Pockets, Seg, SleeveStyle, Straps, WRIST_GAP, add_sleeves,
+    curved, lengthen_top, mirror_path, seg, style, symmetric, top_right,
 };
 use crate::garment::template::{PanelWrap, Placement};
 use glam::{DVec2, DVec3};
@@ -38,6 +38,16 @@ const STAND: (f64, f64) = (1.0, 0.036);
 const WAISTBAND: (f64, f64) = (1.0, 0.040);
 /// How far a band starts from its edge, metres.
 const BAND_GAP: f64 = 0.01;
+/// How far a long raglan sleeve's hem hangs below the sides of its tapered wrap, metres (on a
+/// 1.75 m body).
+const RAGLAN_HEM_HANG: f64 = 0.03;
+/// Round a long set-in sleeve's woven cuff (the garment's own fabric) at the least, metres on a
+/// 1.75 m body. On the release bench the leather bomber passed at 25 cm; at 23 cm its cuffs were
+/// strained 11 %, and at 27 and 29 cm its stand collar 8.4 to 8.6 % (leather's limit is 8 %).
+const WOVEN_CUFF_ROUND: f64 = 0.25;
+/// A long raglan sleeve's hem round, at the least, as a fraction of its width (see
+/// `raglan_sleeves`).
+const RAGLAN_LONG_HEM: f64 = 0.70;
 /// How far beside the avatar a piece starts, metres.
 const CLEARANCE: f64 = 0.03;
 /// How far down from the neckline an open cape's fronts are fastened to each other. Open to
@@ -279,6 +289,7 @@ impl TorsoWrap {
             radius_m: sign * b,
             max_angle_degrees: 90.,
             half_width_m: Some(self.a),
+            taper_per_m: None,
         };
         // The piece's outline and a grid over its inside, in its frame.
         let ring = style::ring(outline);
@@ -878,8 +889,16 @@ pub(super) fn finish_upper(
     match sleeves {
         Some((long, width)) => match rag {
             None => {
+                // A woven cuff cannot stretch: it is cut round a hand's base with ease, as a
+                // jacket's is (at the wrist's 23 cm a leather bomber's cuffs slid onto the
+                // hands and were strained 11 %, past leather's 8 % limit).
+                let least = if cuff.is_some() && !o.knit {
+                    WOVEN_CUFF_ROUND * s
+                } else {
+                    0.
+                };
                 let (length, hem, depth) =
-                    add_sleeves(d, top, body, b, width, vertices, cuff.unwrap_or(0.))?;
+                    add_sleeves(d, top, body, b, width, vertices, cuff.unwrap_or(0.), least)?;
                 if cuff.is_some() {
                     for id in ["sleeve-right", "sleeve-left"] {
                         let x = width / 2.;
@@ -897,14 +916,14 @@ pub(super) fn finish_upper(
                 }
                 d.built.push(format!(
                     "set-in sleeves {}",
-                    if long { "to the elbow" } else { "short" }
+                    if long { "to the wrist" } else { "short" }
                 ));
             }
             Some(rag) => {
                 raglan_sleeves(d, body, rag, long, cuff.map(|c| (c, cuff_ratio)), vertices)?;
                 d.built.push(format!(
                     "raglan sleeves {}",
-                    if long { "to the elbow" } else { "short" }
+                    if long { "to the wrist" } else { "short" }
                 ));
             }
         },
@@ -1156,11 +1175,18 @@ fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64, ratio: 
 /// seams followed it and stayed 6 cm open). Started flat over the arm, its underarm seam closed
 /// straight across the top of the arm. Its edges must start below the arm's axis, so the seam
 /// pulls them under it.
+///
+/// With `hem` (a long sleeve's hem width) the ellipse narrows down the sleeve (a cone, see
+/// [`PanelWrap::taper_per_m`]) so that at the cuff's foot the hem still reaches round past the
+/// sides of the forearm and its edges hang below it: wrapped as wide at the wrist as at the
+/// shoulder, a narrow hem's edges started above the forearm and its seam would close over it.
+#[allow(clippy::too_many_arguments)]
 fn raglan_placement(
     arm: [DVec3; 2],
     plus_x: bool,
     outline: &[Seg],
     (width, lowest, t_top): (f64, f64, f64),
+    hem: Option<f64>,
     vertices: Option<&[DVec3]>,
     scale: f64,
 ) -> (Placement, PanelWrap) {
@@ -1186,6 +1212,16 @@ fn raglan_placement(
                 radius_m: depth,
                 max_angle_degrees: 90.,
                 half_width_m: Some(half),
+                taper_per_m: hem.and_then(|hem| {
+                    // A quarter of the ellipse (Ramanujan's perimeter), and what of it the hem's
+                    // half takes with RAGLAN_HEM_HANG left to hang below the sides.
+                    let (a, b) = (half, depth);
+                    let h = ((a - b) / (a + b)).powi(2);
+                    let quarter = std::f64::consts::PI * (a + b) / 4.
+                        * (1. + 3. * h / (10. + (4. - 3. * h).sqrt()));
+                    let keep = ((hem / 2. - RAGLAN_HEM_HANG * scale) / quarter).clamp(0.35, 1.);
+                    (keep < 1. && lowest > 0.05).then(|| (1. - keep) / lowest)
+                }),
             },
         )
     };
@@ -1283,22 +1319,38 @@ fn raglan_sleeves(
         let slant = ((joint.y - elbow.y) / joint.distance(elbow)).max(0.3);
         (joint.y - under) / slant
     };
-    // Below the underarm, sleeve and cuff stop 4 cm above the elbow (as set-in sleeves do,
-    // the cuff giving up depth down to 2 cm first), short ones sooner. Drafted as if the
-    // underarm were at the shoulder joint, they ran 5 cm on past the bent elbow.
-    let room = body
-        .arms
-        .iter()
-        .map(|a| a[0].distance(a[1]) - 0.04 - along(*a))
+    // Below the underarm, a long sleeve and its cuff run down the straight arm to WRIST_GAP
+    // above the wrist (as set-in sleeves do, the cuff giving up depth down to 2 cm first);
+    // short ones stop sooner, by the upper arm (measured, as before, from 4 cm above the
+    // elbow). Drafted as if the underarm were at the shoulder joint, they ran 5 cm on past the
+    // elbow.
+    let ends = |k: usize| {
+        let [joint, elbow] = body.arms[k];
+        if long {
+            joint.distance(body.wrists[k]) - WRIST_GAP
+        } else {
+            joint.distance(elbow) - 0.04
+        }
+    };
+    let room = (0..2)
+        .map(|k| ends(k) - along(body.arms[k]))
         .fold(f64::INFINITY, f64::min)
         - (df.y.max(db.y) - df.y);
     let want = cuff.map_or(0., |(c, _)| c + BAND_GAP);
     let m = if long { room } else { room.min(0.08 * s) } - want;
     let m = m.max(0.02 * s);
     let cuff = cuff.map(|(c, ratio)| ((room - m - BAND_GAP).min(c).max(0.02), ratio));
-    // The hem as a set-in sleeve's (0.85 of the width long, 0.9 short): the sleeve stops above
-    // the elbow, where a wrist's 23 cm (the blueprint's taper) is smaller than the arm.
-    let z = width * if long { 0.075 } else { 0.05 };
+    // The hem: round the wrist with ease on a long sleeve, but at least RAGLAN_LONG_HEM of the
+    // width (and at most 0.85); 0.9 of the width on a short one. Started over the arm, the
+    // hem's front and back edges must hang below the forearm for the underarm seam to close
+    // under it: cut 23 cm round (0.58 of the hoodie's width) they started level with the
+    // forearm on either side of it and the seam stayed 7 cm open there; at 0.65 and wider it
+    // closed within a tenth of a second.
+    let z = if long {
+        ((width - body.wrist_hem()) / 2.).clamp(width * 0.075, width * (1. - RAGLAN_LONG_HEM) / 2.)
+    } else {
+        width * 0.05
+    };
     let qf = df + DVec2::new(z, m);
     let qb = db + DVec2::new(-z, m);
     let shift = DVec2::new(q, 0.);
@@ -1332,6 +1384,7 @@ fn raglan_sleeves(
             k == 0,
             &outline,
             (width, lowest, t_top),
+            long.then_some(width - 2. * z),
             vertices,
             s,
         );
@@ -1717,8 +1770,8 @@ fn cape(
     };
     // The side seam runs straight from the shoulder's end to the hem's: it starts outside the
     // arms all the way down, the hands too. Hem as wide as the arms' widest only, the line
-    // crossed the bent forearms (they reach forward to the hands), and front and back closed
-    // round a forearm and snagged on it, the side seams left 7 to 8 cm open.
+    // crossed the forearms (then bent forward to the hands), and front and back closed round
+    // a forearm and snagged on it, the side seams left 7 to 8 cm open.
     let (x0, d0) = (b.chest, b.underarm);
     let clear = vertices.map_or(0., |v| {
         v.iter()

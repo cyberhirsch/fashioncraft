@@ -774,6 +774,7 @@ fn arrange_with(
                 let wrap = crate::garment::template::PanelWrap {
                     radius_m: w.radius_m * grow,
                     half_width_m: w.half_width_m.map(|h| h * grow),
+                    taper_per_m: None,
                     ..w
                 };
                 let placement = placement_for(rest_points, &moved, a.radius_m * grow)?;
@@ -915,6 +916,7 @@ fn fit(
                 radius_m: toward_body * radius,
                 max_angle_degrees: max.to_degrees(),
                 half_width_m: None,
+                taper_per_m: None,
             })
         }
         Some(max) if surface.is_some() && radius > 0.01 => {
@@ -976,6 +978,7 @@ fn fit(
                 radius_m: toward_body * depth,
                 max_angle_degrees: max.to_degrees(),
                 half_width_m: Some(across),
+                taper_per_m: None,
             })
         }
         _ => None,

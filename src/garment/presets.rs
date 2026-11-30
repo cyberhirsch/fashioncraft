@@ -476,6 +476,7 @@ pub fn skirt(m: &SkirtMeasurements, subdivisions: u32) -> Result<GarmentTemplate
                 radius_m: side * depth,
                 max_angle_degrees: 90.,
                 half_width_m: Some(half_width),
+                taper_per_m: None,
             },
         );
     }
@@ -962,13 +963,38 @@ pub fn sleeve_on_arm(
     length: f64,
     body: Option<&[DVec3]>,
 ) -> Result<(Placement, super::template::PanelWrap), String> {
+    sleeve_on_arm_reaching(arm, plus_x, width, None, &|_| length, body).map(|(p, w, _)| (p, w))
+}
+
+/// How far round the arm a tapered sleeve's hem is wrapped when it starts, at the most.
+const SLEEVE_HEM_WRAP_DEGREES: f64 = 150.;
+
+/// [`sleeve_on_arm`] for a sleeve whose length depends on where it starts: `length(start)` is
+/// its length when its cap starts `start` down the arm from the shoulder joint (a sleeve that
+/// must end at a point on the arm, the wrist, is shorter the lower it starts). With `hem` (its
+/// hem's width and the least radius it may keep from the arm's axis there) the tube narrows
+/// toward the hem, so a hem narrower than the cap still starts wrapped most of the way round
+/// the forearm, its underarm edges below the arm. Returns the placement, the wrap and the
+/// length taken.
+pub fn sleeve_on_arm_reaching(
+    arm: [DVec3; 2],
+    plus_x: bool,
+    width: f64,
+    hem: Option<(f64, f64)>,
+    length: &dyn Fn(f64) -> f64,
+    body: Option<&[DVec3]>,
+) -> Result<(Placement, super::template::PanelWrap, f64), String> {
     use super::template::PanelWrap;
     let radius = (width / 2. / SLEEVE_WRAP_DEGREES.to_radians()).max(SLEEVE_RADIUS_M);
-    let wrapped = |radius: f64| PanelWrap {
+    let wrapped = |radius: f64, length: f64| PanelWrap {
         axis_x_m: width / 2.,
         radius_m: radius,
         max_angle_degrees: (width / 2. / radius).to_degrees().min(SLEEVE_WRAP_DEGREES),
         half_width_m: None,
+        taper_per_m: hem.and_then(|(hem, least)| {
+            let at_hem = (hem / 2. / SLEEVE_HEM_WRAP_DEGREES.to_radians()).max(least);
+            (at_hem < radius && length > 0.05).then(|| (1. - at_hem / radius) / length)
+        }),
     };
     let [joint, elbow] = arm;
     let down = (elbow - joint).normalize();
@@ -986,7 +1012,7 @@ pub fn sleeve_on_arm(
     // The wrap's axis, at the cap's level, lies on the arm below the joint: as close to the
     // shoulder as the body allows, the tube as narrow as it allows.
     let place = |start: f64, growth: f64| {
-        let wrap = wrapped(radius * growth);
+        let wrap = wrapped(radius * growth, length(start));
         let on_axis = placement.transform(DVec3::new(width / 2., 0., -wrap.radius_m));
         let placement = Placement {
             translation: joint + down * start - on_axis,
@@ -994,7 +1020,7 @@ pub fn sleeve_on_arm(
         };
         (placement, wrap)
     };
-    let clearance = |(placement, wrap): &(Placement, PanelWrap)| -> f64 {
+    let clearance = |(placement, wrap): &(Placement, PanelWrap), length: f64| -> f64 {
         let Some(body) = body else {
             return f64::INFINITY;
         };
@@ -1016,11 +1042,17 @@ pub fn sleeve_on_arm(
         .flat_map(|s| SLEEVE_GROWTH.iter().map(move |g| (*s, *g)));
     if body.is_some() {
         candidates
-            .map(|(s, g)| place(s, g))
-            .find(|c| clearance(c) >= SLEEVE_CLEARANCE_M)
+            .map(|(s, g)| {
+                let (placement, wrap) = place(s, g);
+                (placement, wrap, length(s))
+            })
+            .find(|(placement, wrap, length)| {
+                clearance(&(placement.clone(), *wrap), *length) >= SLEEVE_CLEARANCE_M
+            })
             .ok_or_else(|| "The sleeves cannot start clear of this avatar's arms".to_owned())
     } else {
-        Ok(place(SLEEVE_STARTS_M[0], SLEEVE_GROWTH[2]))
+        let (placement, wrap) = place(SLEEVE_STARTS_M[0], SLEEVE_GROWTH[2]);
+        Ok((placement, wrap, length(SLEEVE_STARTS_M[0])))
     }
 }
 

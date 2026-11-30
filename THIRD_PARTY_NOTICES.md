@@ -4,7 +4,7 @@
 
 `assets/makehuman/base.obj` comes from the MakeHuman community repository at revision `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. The base mesh is CC0, as distinguished from program code in the [upstream notice](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md).
 
-The asset notice is retained at [LICENSE.ASSETS.md](assets/makehuman/LICENSE.ASSETS.md), with [provenance](assets/makehuman/provenance.json). `scripts/prepare-avatar.py` extracts the body, removes helpers, triangulates and normalizes to 1.75 m; `mannequin.obj` and `measurements.json` are derived outputs. No MakeHuman program code is incorporated.
+The asset notice is retained at [LICENSE.ASSETS.md](assets/makehuman/LICENSE.ASSETS.md), with [provenance](assets/makehuman/provenance.json). `examples/prepare_mannequin.rs` extracts the body, removes helpers, triangulates, straightens the rest forearms and normalizes to 1.75 m (`scripts/prepare-avatar.py` keeps the source-pose extraction); `mannequin.obj` and `measurements.json` are derived outputs. No MakeHuman program code is incorporated.
 
 `assets/makehuman/macro-targets.bin` packs MakeHuman's CC0 body targets (`data/targets/macrodetails`, the bust's `female-…` targets of `breast` and `measure`, 604 files at the same revision; see [its provenance](assets/makehuman/macro-targets.provenance.json)) with the joint helpers of `base.obj`. `scripts/pack-macro-targets.py` makes it from those files; `src/avatar_maker.rs` blends them into new bodies. No MakeHuman or MPFB program code is incorporated.
 

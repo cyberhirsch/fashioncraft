@@ -345,7 +345,7 @@ goes away.
 | `set_fabric_parameters` | Weight, thickness, stretch along warp and weft, shear, bending and friction of one fabric. |
 | `set_color` | Colours fabrics. |
 | `set_avatar` | A body from the avatar library, or the current one reshaped to new measurements. The drape is reset; this is not on the Undo history, as in the menus. |
-| `set_pose` | A pose preset: Rest, Arms down, T-pose, Arms forward, Step. |
+| `set_pose` | A pose preset: Rest, Arms down, T-pose, Relaxed, Step. |
 | `grading` | Creates sizes, adds a size, grows an outline point by an equal step per size, shows a size in 3D. |
 
 **Result**
