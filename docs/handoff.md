@@ -1,5 +1,42 @@
 # Repository handoff
 
+## Body comfort view and clean adult avatars — 29 November 2026
+
+The 3D workspace now includes a **Body comfort (X-ray)** mode (`Alt+8`, the header `"X-ray comfort"`
+chip, and `Display › Fit maps › Body comfort (X-ray)` via `CommandId::BodyComfortMap`).
+
+- **Pure CPU contact-pressure field (`src/body_comfort.rs`):** accumulates the pressing normal
+  reaction `-dE/dx` of every active cloth–avatar OGC barrier contact using the same canonical
+  contacts, contact radius, stiffness and seam exclusions as `VbdSolver`, divides by vertex
+  tributary area (`A_i = (1/3) Σ A_T`), applies one-ring area-weighted smoothing rescaled to
+  preserve total normal force, and tracks an EMA across completed physical steps (`ComfortTracker`
+  on `render::Viewport`: seeds immediately on first evaluation, new drape or time jump backwards;
+  caches unchanged steps; caches failure states so bad inputs are not retried every frame).
+- **Zones, hotspots & cause attribution:** eight geometric body zones with design-default comfort
+  limits (`Neck & clavicle`, `Axilla`, `Anterior groin & inseam`: 1.0 kPa; `Bust / chest`: 1.5 kPa;
+  `Waistline`, `Iliac crest / hip`, `Upper thigh`: 2.0 kPa; `Glute`: 3.0 kPa; fallback `Other`:
+  2.0 kPa), connected hotspot clusters ranked by `p95` pressure and discomfort ratio `P95 / limit`,
+  cause attribution by persistent seam / panel / boundary / trim IDs (never vertex indices), and
+  membrane vs line (`seam`, `elastic`, `trim`, `edge`) load split.
+- **Renderer & overlays (`src/render.rs`, `src/atelier/garment_display.rs`, `src/atelier/chrome.rs`):**
+  9-stop linear-RGB thermal ramp on the avatar mesh plus an X-ray translucent wireframe shader for
+  the garment (opaque trims, construction lines with halo dimmed behind the body, prints hidden),
+  thermal legend (`kPa` + `mmHg` + 2 kPa reference line), up to 7 non-overlapping hotspot callouts,
+  live avatar hover probe and collapsible Comfort inspector card.
+- **Limits & verification:** model estimate from the solver's OGC contact barrier force, not a
+  calibrated lab interface pressure; zone thresholds are design defaults; elastic lines carry panel
+  attribution (`"{panel} · elastic"`), rectangle panels lack boundary IDs (all drafted garments use
+  polygon panels), and zone classification assumes meshes taller than 0.8 m. Verified in
+  `tests/body_comfort.rs` (8/8 pass on CPU: Laplace `P = T/R` `-2.14 %` and pin equilibrium
+  `6.3e-4`, settled cloth weight `+0.00 %`, rigid-motion objectivity `2.4e-14` relative, zero without
+  contact, EMA seeding/caching/convergence, denim vs jersey ordering, ID-only attribution).
+- **Clean adult avatars (`src/avatar_look.rs`, `src/atelier/avatar_library_ui.rs`, `avatar_maker_ui.rs`,
+  `tests/avatar_look.rs`):** adult (`18+`) avatars in `make_look`, `Avatar library`, thumbnails and
+  `Create avatar` now render clean bare skin with `look.underwear = None` (including legacy saved
+  adult `.look.json` files with `removable: true` skipped in rendering/thumbnails), while minor
+  presets (`< 18`: `Girl · 8`, `Boy · 8`) keep non-removable torso modesty coverage. Removed
+  `ToggleAvatarUnderwear` and `without_underwear` from menus/commands/palette/`agent_base`.
+
 ## Underwear and swimwear (GarmentSpec `underwear`) — 29 November 2026
 
 Read [garment-spec.md](garment-spec.md#underwear-and-swimwear). `Kind::Underwear` builds boxer

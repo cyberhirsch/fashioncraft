@@ -207,6 +207,9 @@ fn aliases(id: CommandId) -> &'static str {
         SelectAllSeams => "select all seams sewing every",
         ActivateAllSeams => "activate all seams sewing switch on inactive",
         PressureMap => "pressure map fit map tight contact kpa avatar",
+        BodyComfortMap => {
+            "body comfort xray x-ray pressure heatmap contact seam hotspot kpa mmhg confort rayos x presion calor"
+        }
         Reset2dArrangement => "reset 2d arrangement lay out flat board pieces",
         GraphicOn3dGarment => "graphic print logo image png place click garment",
         PleatSewing => "pleat sewing tack close pleats",

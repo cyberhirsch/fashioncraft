@@ -193,6 +193,7 @@ pub enum CommandId {
     SelectAllSeams,
     ActivateAllSeams,
     PressureMap,
+    BodyComfortMap,
     Reset2dArrangement,
     GraphicOn3dGarment,
     PleatSewing,
@@ -1961,6 +1962,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         NativeWorkspace
     ),
     entry!(
+        BodyComfortMap,
+        "display.body_comfort",
+        "Body comfort (X-ray): contact pressure on the avatar",
+        Workspace,
+        Some("Alt+8"),
+        Preference,
+        NativeWorkspace
+    ),
+    entry!(
         Reset2dArrangement,
         "garment.reset_2d",
         "Reset 2D arrangement: lay every piece out flat as on the board",
@@ -2638,6 +2648,7 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | SelectAllSeams
         | ActivateAllSeams
         | PressureMap
+        | BodyComfortMap
         | Reset2dArrangement
         | PleatSewing
         | Puckering

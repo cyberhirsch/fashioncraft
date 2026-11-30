@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn keys_shared_by_both_maps_are_not_rebound_here() {
-        // Views, Space, F, Shift+A/C/I, Alt+0/7 and the file and edit keys keep their own
+        // Views, Space, F, Shift+A/C/I, Alt+0/7/8 and the file and edit keys keep their own
         // handlers; a map binding them again would run the command twice.
         let shared = [
             (K::F, Mods::None),
@@ -348,6 +348,7 @@ mod tests {
             (K::I, Mods::Shift),
             (K::Num7, Mods::Alt),
             (K::Num0, Mods::Alt),
+            (K::Num8, Mods::Alt),
             (K::Z, Mods::Cmd),
             (K::S, Mods::Cmd),
             (K::O, Mods::Cmd),
@@ -403,6 +404,7 @@ mod tests {
             CommandId::IsolateSelection,
             CommandId::StrainMap,
             CommandId::TechnicalView,
+            CommandId::BodyComfortMap,
             CommandId::SelectAllPieces,
             CommandId::CopyPieces,
             CommandId::PastePieces,

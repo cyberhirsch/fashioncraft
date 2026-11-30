@@ -3962,6 +3962,75 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Switch to Rotate 3D" => "Cambiar a Girar en 3D",
         "Smaller 3D selection brush" => "Reducir pincel de selección 3D",
         "Larger 3D selection brush" => "Ampliar pincel de selección 3D",
+        "Body comfort (X-ray)" => "Vista de confort (Rayos-X)",
+        "Body comfort (X-ray): contact pressure on the avatar" => {
+            "Vista de confort (Rayos-X): presión de contacto sobre el avatar"
+        }
+        "Body comfort" => "Confort corporal",
+        "Body comfort (X-ray) · Alt+8" => "Confort corporal (Rayos-X) · Alt+8",
+        "X-ray comfort" => "Rayos-X confort",
+        "Body comfort view · pressure on the avatar as a thermal map, the garment as an X-ray wireframe · Alt+8" => {
+            "Vista de confort corporal · presión sobre el avatar en mapa térmico, prenda en malla rayos-X · Alt+8"
+        }
+        "Pressure the garment puts on the avatar, from the solver's contact forces, with the garment drawn as an X-ray wireframe" => {
+            "Presión que ejerce la prenda sobre el avatar, según las fuerzas de contacto del solver, con la prenda dibujada en malla rayos-X"
+        }
+        "X-ray wireframe opacity" => "Opacidad de malla rayos-X",
+        "Construction lines" => "Líneas de construcción",
+        "Seams, elastic and tape lines and free edges drawn over the X-ray garment" => {
+            "Costuras, líneas de elástico o cinta y bordes libres sobre la prenda en rayos-X"
+        }
+        "Max scale" => "Escala máxima",
+        "Pressure at the last colour of the map" => "Presión en el último color del mapa",
+        "Zone weighting" => "Ponderación por zona",
+        "Hotspot ratios against each body zone's comfort limit instead of 2 kPa everywhere" => {
+            "Relaciones de puntos críticos frente al límite de confort de cada zona corporal en lugar de 2 kPa en todas"
+        }
+        "Smoothing EMA α" => "Suavizado EMA α",
+        "Share of each completed step in the shown pressure; 1 shows every step as it is" => {
+            "Peso de cada paso completado en la presión mostrada; 1 muestra cada paso tal cual"
+        }
+        "Pressure on the body (kPa)" => "Presión sobre el cuerpo (kPa)",
+        "Model estimate from the contact barrier, not a measured interface pressure; zone limits are design defaults." => {
+            "Estimación del modelo a partir de la barrera de contacto, no una presión de interfaz medida; los límites por zona son valores de diseño predeterminados."
+        }
+        "Show the avatar and the garment to measure pressure on the body" => {
+            "Muestra el avatar y la prenda para medir la presión sobre el cuerpo"
+        }
+        "No pressure on the body" => "Sin presión sobre el cuerpo",
+        "No contact" => "Sin contacto",
+        "Contact" => "Contacto",
+        "Hotspots" => "Puntos críticos",
+        "Peak (95th percentile)" => "Pico (percentil 95)",
+        "Worst zone" => "Peor zona",
+        "body contacts" => "contactos corporales",
+        "fabric membrane" => "membrana de tejido",
+        "seam, elastic and edge lines" => "costuras, elásticos y bordes",
+        "limit" => "límite",
+        "over limit" => "sobre el límite",
+        "comfortable" => "cómodo",
+        "tight" => "ajustado",
+        "pinching" => "oprime",
+        "Neck & clavicle" => "Cuello y clavícula",
+        "Axilla" => "Axila",
+        "Anterior groin & inseam" => "Ingle anterior y entrepierna",
+        "Bust / chest" => "Busto / pecho",
+        "Waistline" => "Cintura",
+        "Iliac crest / hip" => "Cresta ilíaca / cadera",
+        "Upper thigh" => "Muslo superior",
+        "Glute" => "Glúteo",
+        "Other" => "Otra zona",
+        "Elastic / line" => "Elástico / línea",
+        "Trim / zipper" => "Avío / cremallera",
+        "Strap / edge" => "Tirante / borde",
+        "Fabric membrane" => "Membrana de tejido",
+        "No garment feature" => "Sin elemento de prenda",
+        "Discomfort-weighted load Σ max(0, P − limit)·A" => {
+            "Carga ponderada por incomodidad Σ max(0, P − límite)·A"
+        }
+        "Normal load Σ P·A (nothing over a limit)" => {
+            "Carga normal Σ P·A (nada supera un límite)"
+        }
         _ => return None,
     })
 }

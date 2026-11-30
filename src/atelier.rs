@@ -865,6 +865,9 @@ impl Atelier {
                     }
                 }
             }
+            Id::BodyComfortMap => {
+                self.prefs.garment_display.body_comfort = !self.prefs.garment_display.body_comfort;
+            }
             Id::ImportPointCache => self.import_point_cache()?,
             Id::AddSpiral => {
                 if !self.add_spiral() {
