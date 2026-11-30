@@ -47,6 +47,32 @@ impl GarmentStyle {
     }
 }
 
+/// The unit the body comfort view shows pressures in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum PressureUnit {
+    #[default]
+    Kpa,
+    MmHg,
+}
+
+impl PressureUnit {
+    /// `pa` in this unit, with the unit: "1.85 kPa", "13.9 mmHg".
+    pub(super) fn format(self, pa: f64) -> String {
+        let kpa = pa / fashioncraft::body_comfort::PA_PER_KPA;
+        match self {
+            PressureUnit::Kpa => format!("{kpa:.2} kPa"),
+            PressureUnit::MmHg => {
+                format!("{:.1} mmHg", kpa * fashioncraft::body_comfort::MMHG_PER_KPA)
+            }
+        }
+    }
+}
+
+/// X-ray wireframe opacities accepted.
+pub(super) const XRAY_OPACITY: std::ops::RangeInclusive<f32> = 0.0..=0.8;
+/// Comfort-map maxima accepted, kPa.
+pub(super) const COMFORT_MAX_KPA: std::ops::RangeInclusive<f64> = 0.5..=50.0;
+
 /// What the 3D view draws. Stored in the preferences file.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -101,6 +127,20 @@ pub(super) struct GarmentDisplay {
     pub(super) schematic_garment_color: [u8; 3],
     pub(super) schematic_silhouette: bool,
     pub(super) schematic_outlines: bool,
+    /// Body comfort view (Alt+8): the contact pressure on the avatar as a thermal map, the
+    /// garment as an X-ray wireframe over it.
+    pub(super) body_comfort: bool,
+    /// X-ray wireframe opacity, 0–0.8.
+    pub(super) xray_opacity: f32,
+    /// Seams, elastics and free edges drawn as construction lines in the X-ray view.
+    pub(super) xray_construction: bool,
+    /// Pressure at the comfort map's last colour, kPa.
+    pub(super) comfort_max_kpa: f64,
+    pub(super) comfort_unit: PressureUnit,
+    /// Hotspot ratios against each anatomical zone's limit instead of the 2 kPa reference.
+    pub(super) zone_weighting: bool,
+    /// EMA factor of the pressure field per completed step, 0–1.
+    pub(super) comfort_ema_alpha: f32,
 }
 
 /// Reference-tension limits of the fabric strain mode, in N/m.
@@ -137,6 +177,13 @@ impl Default for GarmentDisplay {
             schematic_garment_color: [0xF4, 0xF4, 0xF2],
             schematic_silhouette: true,
             schematic_outlines: true,
+            body_comfort: false,
+            xray_opacity: 0.28,
+            xray_construction: true,
+            comfort_max_kpa: 8.,
+            comfort_unit: PressureUnit::Kpa,
+            zone_weighting: true,
+            comfort_ema_alpha: fashioncraft::body_comfort::DEFAULT_EMA_ALPHA as f32,
         }
     }
 }
@@ -165,6 +212,22 @@ impl GarmentDisplay {
             self.schematic_line_px = 1.5;
         }
         self.schematic_line_px = self.schematic_line_px.clamp(0.5, 8.);
+        if !self.xray_opacity.is_finite() {
+            self.xray_opacity = 0.28;
+        }
+        self.xray_opacity = self
+            .xray_opacity
+            .clamp(*XRAY_OPACITY.start(), *XRAY_OPACITY.end());
+        if !self.comfort_max_kpa.is_finite() {
+            self.comfort_max_kpa = 8.;
+        }
+        self.comfort_max_kpa = self
+            .comfort_max_kpa
+            .clamp(*COMFORT_MAX_KPA.start(), *COMFORT_MAX_KPA.end());
+        if !self.comfort_ema_alpha.is_finite() {
+            self.comfort_ema_alpha = fashioncraft::body_comfort::DEFAULT_EMA_ALPHA as f32;
+        }
+        self.comfort_ema_alpha = self.comfort_ema_alpha.clamp(0.05, 1.);
     }
 }
 
@@ -401,12 +464,13 @@ impl Atelier {
         })
     }
 
-    /// Shift+A, Shift+C, Shift+I, Alt+7 and Alt+0, unless a text field has the keyboard.
+    /// Shift+A, Shift+C, Shift+I, Alt+7, Alt+8 and Alt+0, unless a text field has the
+    /// keyboard.
     pub(super) fn garment_display_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() {
             return;
         }
-        let (avatar, garment, isolate, strain, schematic) = ctx.input(|i| {
+        let (avatar, garment, isolate, strain, schematic, comfort) = ctx.input(|i| {
             let shift = i.modifiers.shift && !i.modifiers.command && !i.modifiers.alt;
             let alt = i.modifiers.alt && !i.modifiers.command;
             (
@@ -415,9 +479,13 @@ impl Atelier {
                 shift && i.key_pressed(egui::Key::I),
                 alt && i.key_pressed(egui::Key::Num7),
                 alt && i.key_pressed(egui::Key::Num0),
+                alt && i.key_pressed(egui::Key::Num8),
             )
         });
         let display = &mut self.prefs.garment_display;
+        if comfort {
+            display.body_comfort = !display.body_comfort;
+        }
         if avatar {
             display.avatar = !display.avatar;
         }
@@ -621,6 +689,7 @@ impl Atelier {
                 );
             });
         }
+        body_comfort_controls(ui, display, ui_lang);
         let isolating = self.authoring.view3d.isolated.is_some();
         if ui
             .selectable_label(isolating, i18n::tr(ui_lang, "Isolate selection · Shift+I"))
@@ -1369,6 +1438,587 @@ const DISPLAY_GROUPS: [&[DisplayMenu]; 4] = [
 const BOARD_DISPLAY_GROUPS: [&[DisplayMenu]; 2] =
     [display_groups::PATTERN_INFO, display_groups::BOARD_TOOLS];
 
+/// The "Body comfort (X-ray)" switch of the Display menu, with its settings under it.
+pub(super) fn body_comfort_controls(
+    ui: &mut egui::Ui,
+    display: &mut GarmentDisplay,
+    ui_lang: i18n::Language,
+) {
+    ui.checkbox(
+        &mut display.body_comfort,
+        i18n::tr(ui_lang, "Body comfort (X-ray) · Alt+8"),
+    )
+    .on_hover_text(i18n::tr(
+        ui_lang,
+        "Pressure the garment puts on the avatar, from the solver's contact forces, with the garment drawn as an X-ray wireframe",
+    ));
+    if display.body_comfort {
+        ui.horizontal(|ui| {
+            ui.add_space(22.);
+            ui.vertical(|ui| comfort_settings(ui, display, ui_lang));
+        });
+    }
+}
+
+/// X-ray opacity, construction lines, zone weighting, unit, scale and smoothing.
+fn comfort_settings(ui: &mut egui::Ui, display: &mut GarmentDisplay, ui_lang: i18n::Language) {
+    ui.add(
+        egui::Slider::new(&mut display.xray_opacity, XRAY_OPACITY)
+            .custom_formatter(|v, _| format!("{:.0} %", v * 100.))
+            .text(i18n::tr(ui_lang, "X-ray wireframe opacity")),
+    );
+    ui.checkbox(
+        &mut display.xray_construction,
+        i18n::tr(ui_lang, "Construction lines"),
+    )
+    .on_hover_text(i18n::tr(
+        ui_lang,
+        "Seams, elastic and tape lines and free edges drawn over the X-ray garment",
+    ));
+    ui.checkbox(
+        &mut display.zone_weighting,
+        i18n::tr(ui_lang, "Zone weighting"),
+    )
+    .on_hover_text(i18n::tr(
+        ui_lang,
+        "Hotspot ratios against each body zone's comfort limit instead of 2 kPa everywhere",
+    ));
+    ui.horizontal(|ui| {
+        ui.label(i18n::tr(ui_lang, "Units"));
+        ui.selectable_value(&mut display.comfort_unit, PressureUnit::Kpa, "kPa");
+        ui.selectable_value(&mut display.comfort_unit, PressureUnit::MmHg, "mmHg");
+    });
+    ui.horizontal(|ui| {
+        ui.label(i18n::tr(ui_lang, "Max scale"));
+        ui.add(
+            egui::DragValue::new(&mut display.comfort_max_kpa)
+                .range(COMFORT_MAX_KPA)
+                .speed(0.1)
+                .fixed_decimals(1)
+                .suffix(" kPa"),
+        )
+        .on_hover_text(i18n::tr(ui_lang, "Pressure at the last colour of the map"));
+    });
+    ui.horizontal(|ui| {
+        ui.label(i18n::tr(ui_lang, "Smoothing EMA α"));
+        ui.add(
+            egui::DragValue::new(&mut display.comfort_ema_alpha)
+                .range(0.05..=1.0)
+                .speed(0.01)
+                .fixed_decimals(2),
+        )
+        .on_hover_text(i18n::tr(
+            ui_lang,
+            "Share of each completed step in the shown pressure; 1 shows every step as it is",
+        ));
+    });
+}
+
+/// Colour of the comfort ramp at `pa` on the display's scale, for egui.
+fn comfort_color32(pa: f64, max_kpa: f64) -> Color32 {
+    let c = render::comfort_ramp(pa / fashioncraft::body_comfort::PA_PER_KPA, max_kpa)
+        .map(linear_to_srgb);
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+/// The selection accent of the comfort view.
+const COMFORT_ACCENT: Color32 = Color32::from_rgb(0xe6, 0x5f, 0xd9);
+/// Most hotspot callouts drawn over the 3D view.
+const MAX_CALLOUTS: usize = 7;
+
+/// "comfortable", "tight", "pinching" for a discomfort ratio.
+fn comfort_verdict(ratio: f64) -> &'static str {
+    if ratio <= 1. {
+        "comfortable"
+    } else if ratio <= 2. {
+        "tight"
+    } else {
+        "pinching"
+    }
+}
+
+impl Atelier {
+    /// The panel a comfort cause belongs to: its own, or a seam's first side's.
+    fn comfort_cause_panel(&self, cause: &fashioncraft::body_comfort::Cause) -> Option<String> {
+        if let fashioncraft::body_comfort::Cause::Seam { seam } = cause {
+            return self
+                .project
+                .template
+                .seams
+                .iter()
+                .find(|s| &s.id == seam)
+                .map(|s| s.a.panel.clone());
+        }
+        cause.panel().map(str::to_owned)
+    }
+
+    /// The body comfort view's overlays: the thermal legend at the lower left, callouts on
+    /// the hotspots, the probe under the pointer and the inspector card at the upper right.
+    pub(super) fn paint_body_comfort(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        response: &egui::Response,
+    ) {
+        let ui_lang = self.prefs.language;
+        let painter = ui.painter().with_clip_rect(rect);
+        self.paint_comfort_legend(&painter, rect);
+        let probe_avatar = self.animation_avatar();
+        let selected = self.authoring.selected.clone();
+        let display = self.prefs.garment_display;
+        let unit = display.comfort_unit;
+        let mut clicked: Option<fashioncraft::body_comfort::Cause> = None;
+        if let Some(report) = self.viewport.comfort.report() {
+            // Hotspot callouts: facing the camera, on screen, up to seven, never overlapping.
+            let matrix_eye = self.camera.eye().as_dvec3();
+            let mut placed: Vec<egui::Rect> = Vec::new();
+            let font = egui::FontId::proportional(11.);
+            let small = egui::FontId::proportional(10.);
+            for (k, h) in report.hotspots.iter().take(MAX_CALLOUTS).enumerate() {
+                let facing = if self.camera.orthographic {
+                    h.normal.dot(self.camera.direction().as_dvec3()) > 0.
+                } else {
+                    h.normal.dot(matrix_eye - h.anchor) > 0.
+                };
+                let Some(at) = self.camera.project(h.anchor.as_vec3(), rect) else {
+                    continue;
+                };
+                if !facing || !rect.contains(at) {
+                    continue;
+                }
+                let title = painter.layout_no_wrap(h.cause.label(), font.clone(), Color32::WHITE);
+                let detail = painter.layout_no_wrap(
+                    format!(
+                        "{} · {} · {:.1}×",
+                        unit.format(h.p95_pa),
+                        i18n::tr(ui_lang, h.cause.kind_label()),
+                        h.ratio
+                    ),
+                    small.clone(),
+                    Color32::from_gray(0xD0),
+                );
+                let size = egui::vec2(
+                    title.size().x.max(detail.size().x) + 16.,
+                    title.size().y + detail.size().y + 8.,
+                );
+                let side = if at.x >= rect.center().x { 1. } else { -1. };
+                let mut badge = None;
+                for step in 0..10 {
+                    let dy = [0., -1., 1., -2., 2., -3., 3., -4., 4., -5.][step] * (size.y + 4.);
+                    let x = at.x + side * 46.;
+                    let min = egui::pos2(
+                        if side > 0. { x } else { x - size.x },
+                        at.y - size.y - 18. + dy,
+                    );
+                    let r = egui::Rect::from_min_size(min, size);
+                    let inside = rect.shrink(4.).contains_rect(r);
+                    if inside && placed.iter().all(|p| !p.expand(3.).intersects(r)) {
+                        badge = Some(r);
+                        break;
+                    }
+                }
+                let Some(r) = badge else { continue };
+                placed.push(r);
+                let id = ui.id().with(("comfort-callout", k));
+                let hit = ui.interact(r, id, egui::Sense::click());
+                let chosen = self
+                    .comfort_cause_panel(&h.cause)
+                    .is_some_and(|p| selected.as_deref() == Some(p.as_str()));
+                let accent = hit.hovered() || chosen;
+                let ink = if accent {
+                    COMFORT_ACCENT
+                } else {
+                    comfort_color32(h.p95_pa, display.comfort_max_kpa)
+                };
+                let edge = if side > 0. {
+                    r.left_center()
+                } else {
+                    r.right_center()
+                };
+                painter.line_segment([at, edge], Stroke::new(1.2, ink));
+                painter.circle_stroke(
+                    at,
+                    4. + 2. * h.ratio.clamp(0., 4.) as f32,
+                    Stroke::new(1.5, ink),
+                );
+                painter.circle_filled(at, 2., ink);
+                painter.rect_filled(r, 5., Color32::from_black_alpha(205));
+                painter.rect_stroke(
+                    r,
+                    5.,
+                    Stroke::new(if h.over_limit || accent { 1.5 } else { 0.8 }, ink),
+                    egui::StrokeKind::Inside,
+                );
+                let title_h = title.size().y;
+                painter.galley(r.min + egui::vec2(8., 4.), title, Color32::WHITE);
+                painter.galley(r.min + egui::vec2(8., 4. + title_h), detail, Color32::WHITE);
+                if hit.clicked() {
+                    clicked = Some(h.cause.clone());
+                }
+                hit.on_hover_text(format!(
+                    "{} · {} {:.1} kPa",
+                    i18n::tr(ui_lang, h.zone.label()),
+                    i18n::tr(ui_lang, "limit"),
+                    h.limit_pa / 1000.
+                ));
+            }
+            // The probe: the avatar under the pointer.
+            if let Some(pointer) = response.hover_pos().filter(|p| rect.contains(*p)) {
+                let avatar = probe_avatar
+                    .as_deref()
+                    .unwrap_or(&self.scene.collider.surface);
+                if avatar.vertices.len() == report.pressure_pa.len() {
+                    let (origin, dir) = self.camera.ray(pointer, rect);
+                    let hit = avatar
+                        .triangles
+                        .iter()
+                        .filter_map(|t| {
+                            fashioncraft::picking::ray_triangle(
+                                origin,
+                                dir,
+                                t.map(|i| avatar.vertices[i]),
+                            )
+                            .map(|(d, bary)| (d, *t, bary))
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0));
+                    if let Some((distance, t, bary)) = hit {
+                        let pa = report.pressure_at(t, bary);
+                        let corner = (0..3)
+                            .max_by(|a, b| bary[*a].total_cmp(&bary[*b]))
+                            .map_or(t[0], |k| t[k]);
+                        let zone = report.zone.get(corner).copied();
+                        let limit = report.limit_pa(corner);
+                        let point = origin + dir * distance;
+                        let cause = self.viewport.comfort.cause_at(point);
+                        let ratio = pa / limit;
+                        let lines = [
+                            format!(
+                                "{:.2} kPa · {:.1} mmHg",
+                                pa / 1000.,
+                                pa / 1000. * fashioncraft::body_comfort::MMHG_PER_KPA
+                            ),
+                            format!(
+                                "{} · {} {:.1} kPa",
+                                zone.map_or("—", |z| i18n::tr(ui_lang, z.label())),
+                                i18n::tr(ui_lang, "limit"),
+                                limit / 1000.
+                            ),
+                            format!(
+                                "D {ratio:.2}× · {}",
+                                i18n::tr(ui_lang, comfort_verdict(ratio))
+                            ),
+                            if pa > 0. {
+                                format!(
+                                    "{} · {}",
+                                    i18n::tr(ui_lang, cause.kind_label()),
+                                    cause.label()
+                                )
+                            } else {
+                                i18n::tr(ui_lang, "No contact").to_owned()
+                            },
+                        ];
+                        let galley = painter.layout_no_wrap(
+                            lines.join("\n"),
+                            egui::FontId::proportional(11.),
+                            Color32::WHITE,
+                        );
+                        let at = pointer + egui::vec2(16., 16.);
+                        let frame = egui::Rect::from_min_size(at, galley.size()).expand(6.);
+                        painter.rect_filled(frame, 4., Color32::from_black_alpha(215));
+                        painter.rect_filled(
+                            egui::Rect::from_min_size(frame.min, egui::vec2(3., frame.height())),
+                            2.,
+                            comfort_color32(pa, display.comfort_max_kpa),
+                        );
+                        painter.galley(at, galley, Color32::WHITE);
+                    }
+                }
+            }
+        }
+        self.comfort_inspector(ui, rect, &mut clicked);
+        if let Some(cause) = clicked
+            && let Some(panel) = self.comfort_cause_panel(&cause)
+        {
+            self.select_panel(panel, false);
+        }
+    }
+
+    /// The thermal legend at the lower left: the nine-stop ramp from 0 to the scale's maximum,
+    /// with kPa ticks above and mmHg ticks below, and the 2 kPa reference limit.
+    pub(super) fn paint_comfort_legend(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let ui_lang = self.prefs.language;
+        let max = self.prefs.garment_display.comfort_max_kpa;
+        let bar = egui::vec2(200., 12.);
+        let origin = rect.left_bottom() + egui::vec2(12., -26. - bar.y);
+        let text = Color32::from_gray(0xE8);
+        let font = egui::FontId::proportional(10.);
+        painter.rect_filled(
+            egui::Rect::from_min_max(
+                origin + egui::vec2(-8., -34.),
+                origin + egui::vec2(bar.x + 44., bar.y + 22.),
+            ),
+            6.,
+            Color32::from_black_alpha(150),
+        );
+        painter.text(
+            origin + egui::vec2(0., -18.),
+            egui::Align2::LEFT_BOTTOM,
+            i18n::tr(ui_lang, "Pressure on the body (kPa)"),
+            egui::FontId::proportional(11.),
+            text,
+        );
+        let scale = max / render::COMFORT_STOPS_MAX_KPA;
+        let x_of = |kpa: f64| origin.x + bar.x * (kpa / max).clamp(0., 1.) as f32;
+        let mut mesh = egui::Mesh::default();
+        for (kpa, hex) in render::COMFORT_STOPS {
+            let x = x_of(kpa * scale);
+            let c = Color32::from_rgb(hex[0], hex[1], hex[2]);
+            mesh.colored_vertex(egui::pos2(x, origin.y), c);
+            mesh.colored_vertex(egui::pos2(x, origin.y + bar.y), c);
+        }
+        for k in 0..render::COMFORT_STOPS.len() as u32 - 1 {
+            let i = 2 * k;
+            mesh.add_triangle(i, i + 1, i + 2);
+            mesh.add_triangle(i + 1, i + 3, i + 2);
+        }
+        painter.add(egui::Shape::mesh(mesh));
+        for k in 0..=4 {
+            let kpa = max * f64::from(k) / 4.;
+            let x = x_of(kpa);
+            let label = if k == 4 {
+                format!("{kpa:.1}+")
+            } else {
+                format!("{kpa:.1}")
+            };
+            painter.text(
+                egui::pos2(x, origin.y - 2.),
+                egui::Align2::CENTER_BOTTOM,
+                label,
+                font.clone(),
+                text,
+            );
+            let mmhg = kpa * fashioncraft::body_comfort::MMHG_PER_KPA;
+            painter.text(
+                egui::pos2(x, origin.y + bar.y + 2.),
+                egui::Align2::CENTER_TOP,
+                format!("{mmhg:.0}"),
+                font.clone(),
+                Color32::from_gray(0xB0),
+            );
+        }
+        painter.text(
+            egui::pos2(origin.x + bar.x + 12., origin.y + bar.y + 2.),
+            egui::Align2::LEFT_TOP,
+            "mmHg",
+            font.clone(),
+            Color32::from_gray(0xB0),
+        );
+        // The reference comfort limit (weight 1).
+        let limit = fashioncraft::body_comfort::REFERENCE_LIMIT_PA / 1000.;
+        if limit < max {
+            let x = x_of(limit);
+            painter.line_segment(
+                [
+                    egui::pos2(x, origin.y - 1.),
+                    egui::pos2(x, origin.y + bar.y + 1.),
+                ],
+                Stroke::new(1.5, Color32::WHITE),
+            );
+        }
+    }
+
+    /// The comfort inspector card at the upper right of the 3D view: peak, worst zone, load
+    /// split, the view's settings and the ranked hotspots.
+    fn comfort_inspector(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        clicked: &mut Option<fashioncraft::body_comfort::Cause>,
+    ) {
+        let ui_lang = self.prefs.language;
+        let selected = self.authoring.selected.clone();
+        let seam_panels: Vec<(String, String)> = self
+            .project
+            .template
+            .seams
+            .iter()
+            .map(|s| (s.id.clone(), s.a.panel.clone()))
+            .collect();
+        let report = self.viewport.comfort.report();
+        let error = self.viewport.comfort.error();
+        let display = &mut self.prefs.garment_display;
+        let unit = display.comfort_unit;
+        egui::Area::new(ui.id().with("comfort-inspector"))
+            .fixed_pos(rect.right_top() + egui::vec2(-10., 44.))
+            .pivot(egui::Align2::RIGHT_TOP)
+            .constrain_to(rect)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(260.);
+                    egui::CollapsingHeader::new(i18n::tr(ui_lang, "Body comfort"))
+                        .id_salt("comfort-inspector-card")
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            let Some(report) = report else {
+                                ui.label(error.unwrap_or(i18n::tr(
+                                    ui_lang,
+                                    "Show the avatar and the garment to measure pressure on the body",
+                                )));
+                                return;
+                            };
+                            let worst = report.worst();
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::tr(ui_lang, "Peak (95th percentile)"));
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.strong(unit.format(report.peak_p95_pa()));
+                                    },
+                                );
+                            });
+                            if let Some(w) = worst {
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n::tr(ui_lang, "Worst zone"));
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            let ink = comfort_color32(w.p95_pa, display.comfort_max_kpa);
+                                            ui.colored_label(ink, format!("{:.1}×", w.ratio));
+                                            ui.label(i18n::tr(ui_lang, w.zone.label()));
+                                        },
+                                    );
+                                });
+                            }
+                            let percent = |part: f64| {
+                                if report.avatar_area_m2 > 0. {
+                                    100. * part / report.avatar_area_m2
+                                } else {
+                                    0.
+                                }
+                            };
+                            ui.label(format!(
+                                "{} {:.1} % · {} {:.1} %",
+                                i18n::tr(ui_lang, "Contact"),
+                                percent(report.contact_area_m2),
+                                i18n::tr(ui_lang, "over limit"),
+                                percent(report.over_limit_area_m2)
+                            ));
+                            // Membrane against seam and elastic lines.
+                            let basis = match report.share_basis {
+                                fashioncraft::body_comfort::ShareBasis::Discomfort => {
+                                    "Discomfort-weighted load Σ max(0, P − limit)·A"
+                                }
+                                fashioncraft::body_comfort::ShareBasis::Load => {
+                                    "Normal load Σ P·A (nothing over a limit)"
+                                }
+                                fashioncraft::body_comfort::ShareBasis::None => "No contact",
+                            };
+                            ui.label(egui::RichText::new(i18n::tr(ui_lang, basis)).small());
+                            let (bar, _) = ui.allocate_exact_size(
+                                egui::vec2(ui.available_width(), 8.),
+                                egui::Sense::hover(),
+                            );
+                            let split = bar.min.x + bar.width() * report.membrane_share as f32;
+                            ui.painter().rect_filled(bar, 3., Color32::from_gray(0x50));
+                            ui.painter().rect_filled(
+                                egui::Rect::from_min_max(bar.min, egui::pos2(split, bar.max.y)),
+                                3.,
+                                Color32::from_rgb(0x2d, 0x89, 0x7f),
+                            );
+                            ui.painter().rect_filled(
+                                egui::Rect::from_min_max(egui::pos2(split, bar.min.y), bar.max),
+                                3.,
+                                Color32::from_rgb(0xf3, 0x99, 0x33),
+                            );
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{:.0} % {} · {:.0} % {}",
+                                    report.membrane_share * 100.,
+                                    i18n::tr(ui_lang, "fabric membrane"),
+                                    report.line_share * 100.,
+                                    i18n::tr(ui_lang, "seam, elastic and edge lines")
+                                ))
+                                .small(),
+                            );
+                            ui.separator();
+                            comfort_settings(ui, display, ui_lang);
+                            ui.separator();
+                            ui.strong(format!(
+                                "{} · {}",
+                                i18n::tr(ui_lang, "Hotspots"),
+                                report.hotspots.len()
+                            ));
+                            if report.hotspots.is_empty() {
+                                ui.label(i18n::tr(ui_lang, "No pressure on the body"));
+                            }
+                            egui::ScrollArea::vertical()
+                                .id_salt("comfort-hotspots")
+                                .max_height(180.)
+                                .show(ui, |ui| {
+                                    for h in &report.hotspots {
+                                        let panel = match &h.cause {
+                                            fashioncraft::body_comfort::Cause::Seam { seam } => {
+                                                seam_panels
+                                                    .iter()
+                                                    .find(|(id, _)| id == seam)
+                                                    .map(|(_, p)| p.clone())
+                                            }
+                                            other => other.panel().map(str::to_owned),
+                                        };
+                                        let chosen = panel.is_some()
+                                            && panel.as_deref() == selected.as_deref();
+                                        let text = format!(
+                                            "{}  ·  {}  ·  {:.1}×\n{} · {}",
+                                            h.cause.label(),
+                                            unit.format(h.p95_pa),
+                                            h.ratio,
+                                            i18n::tr(ui_lang, h.zone.label()),
+                                            i18n::tr(ui_lang, h.cause.kind_label())
+                                        );
+                                        let ink = if chosen {
+                                            COMFORT_ACCENT
+                                        } else {
+                                            comfort_color32(h.p95_pa, display.comfort_max_kpa)
+                                        };
+                                        let row = ui.horizontal(|ui| {
+                                            let (dot, _) = ui.allocate_exact_size(
+                                                egui::vec2(8., 8.),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().circle_filled(dot.center(), 4., ink);
+                                            ui.selectable_label(chosen, text)
+                                        });
+                                        if row.inner.clicked() {
+                                            *clicked = Some(h.cause.clone());
+                                        }
+                                    }
+                                });
+                            ui.separator();
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "VBD + OGC · {} {} · EMA α {:.2} · {:.1} ms",
+                                    report.contacts,
+                                    i18n::tr(ui_lang, "body contacts"),
+                                    display.comfort_ema_alpha,
+                                    report.compute_ms
+                                ))
+                                .small()
+                                .weak(),
+                            );
+                            ui.label(
+                                egui::RichText::new(i18n::tr(
+                                    ui_lang,
+                                    "Model estimate from the contact barrier, not a measured interface pressure; zone limits are design defaults.",
+                                ))
+                                .small()
+                                .weak(),
+                            );
+                        });
+                });
+            });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1510,6 +2160,36 @@ mod tests {
         display.strain_max_percent = 1e6;
         display.sanitize();
         assert_eq!(display.strain_max_percent, 200.);
+    }
+
+    #[test]
+    fn body_comfort_preferences_default_sanitize_and_load_from_old_files() {
+        let d = GarmentDisplay::default();
+        assert!(!d.body_comfort && d.xray_construction && d.zone_weighting);
+        assert_eq!((d.xray_opacity, d.comfort_max_kpa), (0.28, 8.));
+        assert_eq!(d.comfort_unit, PressureUnit::Kpa);
+        assert_eq!(d.comfort_ema_alpha, 0.25);
+        // Preferences saved before the comfort view load with its defaults.
+        let old: GarmentDisplay = serde_json::from_str(r#"{"pressure": true}"#).unwrap();
+        assert!(old.pressure && !old.body_comfort && old.xray_opacity == 0.28);
+        let mut bad = GarmentDisplay {
+            xray_opacity: f32::NAN,
+            comfort_max_kpa: f64::INFINITY,
+            comfort_ema_alpha: 7.,
+            ..Default::default()
+        };
+        bad.sanitize();
+        assert_eq!((bad.xray_opacity, bad.comfort_max_kpa), (0.28, 8.));
+        assert_eq!(bad.comfort_ema_alpha, 1.);
+        bad.xray_opacity = 3.;
+        bad.comfort_max_kpa = 0.;
+        bad.sanitize();
+        assert_eq!((bad.xray_opacity, bad.comfort_max_kpa), (0.8, 0.5));
+        assert_eq!(PressureUnit::Kpa.format(1850.), "1.85 kPa");
+        assert_eq!(PressureUnit::MmHg.format(2000.), "15.0 mmHg");
+        assert_eq!(comfort_verdict(0.9), "comfortable");
+        assert_eq!(comfort_verdict(1.5), "tight");
+        assert_eq!(comfort_verdict(2.5), "pinching");
     }
 
     #[test]
