@@ -19,6 +19,8 @@ pub(super) struct ViewHeader {
     pub fit: bool,
     pub settings: egui::Response,
     pub camera: Option<egui::Response>,
+    /// The header's row, for tools placed on it.
+    pub row: egui::Rect,
 }
 pub(super) fn view_header(
     ui: &mut egui::Ui,
@@ -30,6 +32,7 @@ pub(super) fn view_header(
     ui_lang: i18n::Language,
 ) -> ViewHeader {
     let compact = ui.available_width() < 430.;
+    let mut row_rect = egui::Rect::NOTHING;
     // The title sits on a band a shade darker than the tools below it, as view headers do in
     // desktop 3D tools; the band is painted once the row's height is known.
     let band = ui.painter().add(egui::Shape::Noop);
@@ -37,6 +40,7 @@ pub(super) fn view_header(
     let header = ui.horizontal(|ui| {
         // The title sits in the middle of the header (on the left when the view is narrow).
         let row = ui.max_rect();
+        row_rect = row;
         if compact {
             ui.strong(if is_3d { "3D" } else { "2D" })
                 .on_hover_text(help);
@@ -122,6 +126,7 @@ pub(super) fn view_header(
                 fit,
                 settings,
                 camera,
+                row: egui::Rect::NOTHING,
             }
         })
         .inner
@@ -131,7 +136,10 @@ pub(super) fn view_header(
         band,
         egui::Shape::rect_filled(rect, 0., ui.visuals().extreme_bg_color),
     );
-    header.inner
+    ViewHeader {
+        row: egui::Rect::from_x_y_ranges(row_rect.x_range(), header.response.rect.y_range()),
+        ..header.inner
+    }
 }
 
 /// Shared by the real popup and CPU-only presentation tests.
@@ -237,6 +245,7 @@ impl Atelier {
             ),
             ui_lang,
         );
+        self.comfort_chip(ui, header.row);
         if header.expand {
             self.prefs.workspace.toggle_focus(ViewMode::Garment);
         }
@@ -272,6 +281,47 @@ impl Atelier {
             self.camera_controls(ui);
         });
         self.window_tools(ui, true);
+    }
+
+    /// The one-click "X-ray comfort" switch on the left of the 3D view's header.
+    fn comfort_chip(&mut self, ui: &mut egui::Ui, row: egui::Rect) {
+        let ui_lang = self.prefs.language;
+        if !row.is_positive() {
+            return;
+        }
+        let compact = row.width() < 430.;
+        let on = self.prefs.garment_display.body_comfort;
+        let label = egui::RichText::new(i18n::tr(ui_lang, "X-ray comfort")).size(11.5);
+        let label = if on {
+            label.color(Color32::from_rgb(0xff, 0xe6, 0xfb))
+        } else {
+            label
+        };
+        let width = 96.;
+        let at = egui::Rect::from_min_size(
+            egui::pos2(
+                row.left() + if compact { 30. } else { 6. },
+                row.center().y - 10.,
+            ),
+            egui::vec2(width, 20.),
+        );
+        let button = egui::Button::new(label)
+            .selected(on)
+            .corner_radius(10.)
+            .fill(if on {
+                Color32::from_rgb(0x7a, 0x2a, 0x72)
+            } else {
+                ui.visuals().widgets.inactive.weak_bg_fill
+            });
+        let response = ui
+            .put(at, button)
+            .on_hover_text(i18n::tr(
+                ui_lang,
+                "Body comfort view · pressure on the avatar as a thermal map, the garment as an X-ray wireframe · Alt+8",
+            ));
+        if response.clicked() {
+            self.prefs.garment_display.body_comfort = !on;
+        }
     }
 
     pub(super) fn inspector(&mut self, ui: &mut egui::Ui) {
@@ -624,7 +674,8 @@ impl Atelier {
             egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
             Color32::WHITE,
         );
-        if self.heat && !self.clean_view {
+        let comfort_shown = display.body_comfort && !self.clean_view;
+        if self.heat && !self.clean_view && !comfort_shown {
             let painter = ui.painter().with_clip_rect(rect);
             self.paint_strain_legend(&painter, rect);
             if let Some(pointer) = response.hover_pos() {
@@ -653,6 +704,9 @@ impl Atelier {
             self.paint_measure3d(ui, rect);
             self.paint_piece_names_3d(ui, rect);
             self.paint_view_corners_3d(ui, rect);
+            if comfort_shown {
+                self.paint_body_comfort(ui, rect, &response);
+            }
             if self.authoring.tool == Tool::Grab
                 && !self.authoring.pin_tool.enabled
                 && let Some(p) = response.hover_pos()
@@ -683,6 +737,33 @@ impl Atelier {
             }
         }
     }
+}
+
+/// Where the garment's trims and zippers lie, by trim and panel ID, for attributing comfort
+/// hotspots to them.
+fn comfort_trim_sites(
+    template: &fashioncraft::garment::GarmentTemplate,
+    garment: &fashioncraft::garment::CompiledGarment,
+    x: &[glam::DVec3],
+) -> Vec<fashioncraft::body_comfort::TrimSite> {
+    let zippers = fashioncraft::garment::trims::zipper_trims(template);
+    template
+        .trims
+        .iter()
+        .chain(&zippers)
+        .map(|trim| fashioncraft::body_comfort::TrimSite {
+            id: trim.id.clone(),
+            panel: trim.panel_id.clone(),
+            points: fashioncraft::garment::trims::trim_triangles(
+                std::slice::from_ref(trim),
+                garment,
+                x,
+            )
+            .iter()
+            .flat_map(|t| t.points)
+            .collect(),
+        })
+        .collect()
 }
 
 struct FinalDiagnosticsSelection<'a> {
@@ -947,6 +1028,45 @@ impl Atelier {
             .and_then(|_| self.authoring.avatar_look.view(&mut look_parts));
         // Seam lines would float in the air when their pieces are hidden or isolated away.
         let seams_shown = display.garment && self.authoring.view3d.isolated.is_none();
+        // Body comfort view: the contact pressure on the avatar, evaluated only while it is
+        // on, and again only when the drape, the avatar or the contact settings change.
+        let avatar_linear = super::garment_display::srgb_to_linear(display.avatar_color);
+        let comfort = display.body_comfort && !self.clean_view && display.garment;
+        let comfort_colors = match shown_avatar.filter(|_| comfort) {
+            Some(avatar) => {
+                let options = fashioncraft::body_comfort::ComfortOptions {
+                    alpha: f64::from(display.comfort_ema_alpha),
+                    zone_weighting: display.zone_weighting,
+                };
+                let (template, garment, x) = (
+                    &self.project.template,
+                    &self.scene.garment,
+                    &self.scene.state.x,
+                );
+                // A failed evaluation is shown in the inspector card; the view carries on.
+                let _ = self.viewport.comfort.update(
+                    fashioncraft::body_comfort::ComfortInput {
+                        garment,
+                        state: &self.scene.state,
+                        avatar,
+                        contact: &self.settings.contact,
+                    },
+                    options,
+                    || comfort_trim_sites(template, garment, x),
+                );
+                self.viewport
+                    .comfort_colors(display.comfort_max_kpa, avatar_linear)
+            }
+            None => {
+                // Off: forget the field, so turning the view on later seeds it afresh from
+                // that drape instead of blending in a stale one.
+                if self.viewport.comfort.report().is_some() {
+                    self.viewport.comfort.reset();
+                }
+                None
+            }
+        };
+        let construction = comfort && display.xray_construction;
         let texture_offsets = self.texture_offsets_per_face();
         // High quality: twice the pixels each way, averaged down when shown.
         let supersample = if display.high_quality { 2. } else { 1. };
@@ -971,20 +1091,21 @@ impl Atelier {
                         .then_some(
                             self.scene.collider.as_ref() as &dyn fashioncraft::contact::Collider
                         ),
-                seams: if self.seams && !self.clean_view && seams_shown {
+                seams: if (self.seams || construction) && !self.clean_view && seams_shown {
                     &self.scene.garment.seams
                 } else {
                     &[]
                 },
                 trims: &trims,
-                graphics: &graphics,
+                // Prints would hide the X-ray wireframe.
+                graphics: if comfort { &[] } else { &graphics },
                 fabric_images: &fabric_images,
                 avatar_look,
                 display: fashioncraft::render::DisplayOptions {
                     visible_faces: visible_faces.as_deref(),
                     face_colors: face_colors.as_deref(),
                     flipped_faces: flipped_faces.as_deref(),
-                    avatar_color: super::garment_display::srgb_to_linear(display.avatar_color),
+                    avatar_color: avatar_linear,
                     strain_max: display.strain_max_percent / 100.,
                     strain_gradient: display.strain_gradient,
                     strain_mode: self.strain_mode(),
@@ -994,6 +1115,12 @@ impl Atelier {
                     contact_tolerance_m: self.settings.contact.radius + 0.002,
                     translucent: display.style == super::garment_display::GarmentStyle::Translucent,
                     texture_offsets: texture_offsets.as_deref(),
+                    avatar_vertex_colors: comfort_colors.as_deref(),
+                    xray: comfort.then_some(fashioncraft::render::XrayOptions {
+                        opacity: display.xray_opacity,
+                        construction_lines: display.xray_construction,
+                        lines: &self.scene.garment.lines,
+                    }),
                 },
             },
             self.wire && !self.clean_view,

@@ -109,6 +109,23 @@ pub struct DisplayOptions<'a> {
     /// Per-triangle texture position (piece's texture offset, material metres); `None` is
     /// zero everywhere.
     pub texture_offsets: Option<&'a [glam::DVec2]>,
+    /// Per-vertex avatar colour (linear RGB), one per avatar vertex, replacing its colour and
+    /// skin (the body comfort map); `None` draws the avatar as usual.
+    pub avatar_vertex_colors: Option<&'a [[f32; 3]]>,
+    /// Draw the garment as an X-ray wireframe over the avatar (Body comfort view).
+    pub xray: Option<XrayOptions<'a>>,
+}
+
+/// The X-ray garment of the body comfort view: a cool ghost of the cloth with its triangle
+/// edges, seen through to the avatar, and the construction lines that raise stress.
+#[derive(Clone, Copy, Debug)]
+pub struct XrayOptions<'a> {
+    /// Wire opacity, 0–0.8; the ghost fill is 15 % of it and back faces half.
+    pub opacity: f32,
+    /// Draw seams, elastic and tape lines and free edges (straps, hems) as crisp ink lines.
+    pub construction_lines: bool,
+    /// Elastic and tape lines of the garment, drawn as construction lines.
+    pub lines: &'a [crate::garment::template::CompiledLine],
 }
 
 /// What the strain map measures.
@@ -214,6 +231,16 @@ pub fn fibre_tension(stretch: [f64; 2], material: &Material) -> [f64; 2] {
     ]
 }
 
+/// The X-ray ghost's colour (linear RGB), a cool light grey-blue.
+const XRAY_GHOST: [f32; 3] = [0.62, 0.72, 0.86];
+/// Construction-line inks (linear RGB) and widths (px): seams white, elastic and tape a pale
+/// cyan, free edges a dimmer, thinner blue-white.
+const XRAY_SEAM_INK: [f32; 3] = [1.0, 1.0, 1.0];
+const XRAY_ELASTIC_INK: [f32; 3] = [0.70, 0.95, 1.0];
+const XRAY_EDGE_INK: [f32; 3] = [0.72, 0.80, 0.92];
+const XRAY_LINE_PX: f32 = 1.6;
+const XRAY_EDGE_PX: f32 = 1.0;
+
 /// Default avatar colour, a light skin tone, linear RGB.
 pub const AVATAR_COLOR: [f32; 3] = [0.95, 0.68, 0.55];
 /// The neutral grey the avatar can be shown in instead, linear RGB.
@@ -235,8 +262,82 @@ impl Default for DisplayOptions<'_> {
             contact_tolerance_m: 0.,
             translucent: false,
             texture_offsets: None,
+            avatar_vertex_colors: None,
+            xray: None,
         }
     }
+}
+
+/// The body comfort ramp: pressure (kPa) at each stop for a 0–8 kPa scale, and the stop's
+/// sRGB colour. Equal CIELAB steps from deep teal to red, lightness peaking at 4 kPa.
+pub const COMFORT_STOPS: [(f64, [u8; 3]); 9] = [
+    (0.0, [0x1a, 0x3a, 0x52]),
+    (0.5, [0x1d, 0x61, 0x72]),
+    (1.0, [0x2d, 0x89, 0x7f]),
+    (2.0, [0x53, 0xaf, 0x6b]),
+    (3.0, [0x95, 0xc5, 0x53]),
+    (4.0, [0xdd, 0xcd, 0x3f]),
+    (5.0, [0xf3, 0x99, 0x33]),
+    (6.5, [0xe4, 0x59, 0x2b]),
+    (8.0, [0xb8, 0x1d, 0x22]),
+];
+/// The scale the stops are given for, kPa.
+pub const COMFORT_STOPS_MAX_KPA: f64 = 8.0;
+/// Below this pressure (kPa) the avatar keeps its own colour, softly desaturated…
+pub const COMFORT_TOUCH_KPA: f64 = 0.05;
+/// …blending into the ramp up to this one.
+pub const COMFORT_RAMP_KPA: f64 = 0.15;
+
+fn srgb_channel_to_linear(v: u8) -> f32 {
+    let s = f32::from(v) / 255.;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The comfort ramp at `kpa` on a 0–`max_kpa` scale, linear RGB: the stops spaced by
+/// `max_kpa / 8`, blended linearly in linear RGB; past the last stop stays red.
+pub fn comfort_ramp(kpa: f64, max_kpa: f64) -> [f32; 3] {
+    let scale = if max_kpa.is_finite() && max_kpa > 0. {
+        max_kpa / COMFORT_STOPS_MAX_KPA
+    } else {
+        1.
+    };
+    let kpa = if kpa.is_finite() { kpa.max(0.) } else { 0. };
+    let linear = |c: [u8; 3]| c.map(srgb_channel_to_linear);
+    let last = COMFORT_STOPS.len() - 1;
+    if kpa >= COMFORT_STOPS[last].0 * scale {
+        return linear(COMFORT_STOPS[last].1);
+    }
+    let k = COMFORT_STOPS
+        .windows(2)
+        .position(|w| kpa < w[1].0 * scale)
+        .unwrap_or(last - 1);
+    let (a, b) = (COMFORT_STOPS[k], COMFORT_STOPS[k + 1]);
+    let f = ((kpa - a.0 * scale) / ((b.0 - a.0) * scale)).clamp(0., 1.) as f32;
+    let (ca, cb) = (linear(a.1), linear(b.1));
+    [0, 1, 2].map(|i| ca[i] + (cb[i] - ca[i]) * f)
+}
+
+/// The avatar's colour under `kpa` of contact pressure, linear RGB: its own colour `base`
+/// softly desaturated where nothing presses (below 0.05 kPa), so arms, face and unloaded
+/// anatomy stay legible, blending into [`comfort_ramp`] over 0.05–0.15 kPa.
+pub fn comfort_color(kpa: f64, max_kpa: f64, base: [f32; 3]) -> [f32; 3] {
+    let luminance = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+    let quiet = base.map(|c| 0.45 * c + 0.55 * luminance);
+    let kpa = if kpa.is_finite() { kpa.max(0.) } else { 0. };
+    if kpa <= COMFORT_TOUCH_KPA {
+        return quiet;
+    }
+    let ramp = comfort_ramp(kpa, max_kpa);
+    if kpa >= COMFORT_RAMP_KPA {
+        return ramp;
+    }
+    let t = ((kpa - COMFORT_TOUCH_KPA) / (COMFORT_RAMP_KPA - COMFORT_TOUCH_KPA)).clamp(0., 1.);
+    let t = (t * t * (3. - 2. * t)) as f32;
+    [0, 1, 2].map(|i| quiet[i] + (ramp[i] - quiet[i]) * t)
 }
 
 /// Fit-map colour of a strain value: one of the eight bands, or a blend between neighbouring
@@ -406,6 +507,7 @@ fn avatar_vertices(
     look: Option<AvatarLookDraw<'_>>,
     layers: &[Option<u32>],
     color: [f32; 3],
+    vertex_colors: Option<&[[f32; 3]]>,
 ) -> Vec<f32> {
     let mut out = Vec::<f32>::new();
     // A corner: position, normal, colour, no wireframe, roughness, back colour, no weave, and
@@ -423,12 +525,25 @@ fn avatar_vertices(
     };
     let vertices: Vec<Vec3> = avatar.vertices.iter().map(|v| v.as_vec3()).collect();
     let normals = smooth_normals(&vertices, avatar.triangles.iter().copied());
+    // Per-vertex colours (a map) replace the skin; they must cover every vertex.
+    let vertex_colors = vertex_colors.filter(|c| c.len() == avatar.vertices.len());
     let skin = look
         .and_then(|l| l.skin)
-        .zip(layers.first().copied().flatten());
+        .zip(layers.first().copied().flatten())
+        .filter(|_| vertex_colors.is_none());
     for (k, t) in avatar.triangles.iter().enumerate() {
         let uv = skin.and_then(|((_, uvs), layer)| Some((uvs.get(k)?, layer)));
         for (c, i) in t.iter().enumerate() {
+            if let Some(colors) = vertex_colors {
+                corner(
+                    vertices[*i],
+                    normals[*i],
+                    colors[*i],
+                    -1.,
+                    [0., 0., -1., 0.],
+                );
+                continue;
+            }
             match uv {
                 Some((uv, layer)) => corner(
                     vertices[*i],
@@ -974,17 +1089,219 @@ pub struct Viewport {
     view_bind: wgpu::BindGroup,
     /// The see-through garment pipeline and its camera binding, built on first use.
     translucent: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    /// The X-ray garment pipelines (blended, and construction lines behind the body) and
+    /// their camera bindings, built on first use.
+    xray: Option<XrayPipelines>,
     avatar_buffer: Option<wgpu::Buffer>,
-    /// What the avatar buffer was built from: its surface, colour, look and the look's layers.
-    avatar_key: (usize, usize, [u32; 3], u64, Vec<Option<u32>>),
+    /// What the avatar buffer was built from: its surface, colour, look, the look's layers and
+    /// a hash of its per-vertex colours (0 for none).
+    avatar_key: AvatarKey,
     avatar_count: u32,
     graphics: graphics::GraphicLayer,
     fabric_maps: fabric_maps::FabricMaps,
     /// Keep the next drawn frame's scene for the photoreal render.
     trace_request: bool,
     trace_scene: Option<path_trace::TraceScene>,
+    /// Body comfort field of the garment on the avatar, across completed steps. Evaluated only
+    /// while the body comfort view is on.
+    pub comfort: crate::body_comfort::ComfortTracker,
+    /// The comfort map's avatar colours: the report generation, scale and avatar colour they
+    /// were made for.
+    comfort_colors: Option<(ComfortColorsKey, std::sync::Arc<[[f32; 3]]>)>,
 }
+
+type AvatarKey = (usize, usize, [u32; 3], u64, Vec<Option<u32>>, u64);
+/// Report generation, scale bits and avatar colour bits of the comfort map's colours.
+type ComfortColorsKey = (u64, u64, [u32; 3]);
+
+struct XrayPipelines {
+    blended: wgpu::RenderPipeline,
+    blended_view: wgpu::BindGroup,
+    hidden: wgpu::RenderPipeline,
+    hidden_view: wgpu::BindGroup,
+}
+
+/// The X-ray garment: the same vertices as the scene's mesh pipeline, drawn as a cool ghost
+/// with crisp triangle edges (params.z: opacity; back faces half), or, for construction lines
+/// (params.w = 1), as flat ink with alpha params.z. `fs_xray_hidden` draws the lines where the
+/// body hides them, at 35 %.
+const XRAY_WGSL: &str = r#"
+struct View {
+    projection: mat4x4f,
+    eye: vec4f,
+    light: vec4f,
+    ambient: vec4f,
+};
+@group(0) @binding(0) var<uniform> view: View;
+struct XrayOut {
+    @builtin(position) position: vec4f,
+    @location(0) normal: vec3f,
+    @location(1) color: vec4f,
+    @location(2) bary: vec3f,
+    @location(3) world: vec3f,
+    @location(4) params: vec4f,
+};
+@vertex
+fn vs_xray(@location(0) clip: vec4f, @location(1) normal: vec3f, @location(2) color: vec4f,
+           @location(3) bary: vec3f, @location(11) params: vec4f) -> XrayOut {
+    var out: XrayOut;
+    out.position = view.projection * clip;
+    out.world = clip.xyz;
+    out.normal = normal;
+    out.color = color;
+    out.bary = bary;
+    out.params = params;
+    return out;
+}
+fn xray(in: XrayOut, front: bool) -> vec4f {
+    let d = max(fwidth(in.bary), vec3f(0.00001));
+    let e = smoothstep(vec3f(0.0), d * 1.1, in.bary);
+    let edge = 1.0 - min(e.x, min(e.y, e.z));
+    let opacity = clamp(in.params.z, 0.0, 1.0);
+    if in.params.w > 0.5 {
+        return vec4f(in.color.rgb, opacity);
+    }
+    let to_eye = view.eye.xyz - in.world * view.eye.w;
+    let v = to_eye / max(length(to_eye), 0.000001);
+    let n = in.normal / max(length(in.normal), 0.000001);
+    let rim = 1.0 - abs(dot(n, v));
+    let fill = opacity * (0.15 + 0.3 * rim * rim * rim);
+    var alpha = mix(fill, opacity, edge);
+    if !front {
+        alpha = alpha * 0.5;
+    }
+    return vec4f(mix(in.color.rgb, vec3f(0.97, 0.99, 1.0), edge), alpha);
+}
+@fragment
+fn fs_xray(in: XrayOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    return xray(in, front);
+}
+@fragment
+fn fs_xray_hidden(in: XrayOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let c = xray(in, front);
+    return vec4f(c.rgb, c.a * 0.35);
+}
+"#;
+
+/// A hash of per-vertex colours, so a new map refreshes the avatar buffer.
+fn colors_hash(colors: Option<&[[f32; 3]]>) -> u64 {
+    let Some(colors) = colors else { return 0 };
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for c in colors {
+        for v in c {
+            h ^= u64::from(v.to_bits());
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    (h ^ colors.len() as u64) | 1
+}
+
 impl Viewport {
+    /// The X-ray pipelines for `samples`: blended over the scene without writing depth, and
+    /// the hidden-line pass drawn whatever the depth.
+    fn xray_pipelines(
+        device: &wgpu::Device,
+        samples: u32,
+        view_uniform: &wgpu::Buffer,
+    ) -> XrayPipelines {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("xray-garment"),
+            source: wgpu::ShaderSource::Wgsl(XRAY_WGSL.into()),
+        });
+        let attrs = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x3,2=>Float32x4,3=>Float32x3,4=>Float32,5=>Float32x3,6=>Float32x2,7=>Float32x3,8=>Float32x4,9=>Float32x2,10=>Float32x4,11=>Float32x4];
+        let pipeline = |hidden: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(if hidden {
+                    "xray-hidden-lines"
+                } else {
+                    "xray-garment"
+                }),
+                layout: None,
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_xray"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: (VERTEX_FLOATS * std::mem::size_of::<f32>()) as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &attrs,
+                    })],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(if hidden { "fs_xray_hidden" } else { "fs_xray" }),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(false),
+                    depth_compare: Some(if hidden {
+                        wgpu::CompareFunction::Always
+                    } else {
+                        wgpu::CompareFunction::Less
+                    }),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: wgpu::MultisampleState {
+                    count: samples,
+                    ..Default::default()
+                },
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let bind = |pipeline: &wgpu::RenderPipeline| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("camera (x-ray garment)"),
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: view_uniform.as_entire_binding(),
+                }],
+            })
+        };
+        let (blended, hidden) = (pipeline(false), pipeline(true));
+        XrayPipelines {
+            blended_view: bind(&blended),
+            hidden_view: bind(&hidden),
+            blended,
+            hidden,
+        }
+    }
+
+    /// The comfort map's avatar colours for the last comfort report, on a 0–`max_kpa` scale
+    /// over the avatar colour `base` (linear RGB); remade only when one of them changes.
+    pub fn comfort_colors(
+        &mut self,
+        max_kpa: f64,
+        base: [f32; 3],
+    ) -> Option<std::sync::Arc<[[f32; 3]]>> {
+        let report = self.comfort.report()?;
+        let key = (report.generation, max_kpa.to_bits(), base.map(f32::to_bits));
+        if let Some((k, colors)) = &self.comfort_colors
+            && *k == key
+        {
+            return Some(colors.clone());
+        }
+        let colors: std::sync::Arc<[[f32; 3]]> = report
+            .pressure_pa
+            .iter()
+            .map(|p| comfort_color(p / crate::body_comfort::PA_PER_KPA, max_kpa, base))
+            .collect();
+        self.comfort_colors = Some((key, colors.clone()));
+        Some(colors)
+    }
+
     fn target(device: &wgpu::Device, size: [u32; 2], depth: bool, samples: u32) -> wgpu::Texture {
         device.create_texture(&wgpu::TextureDescriptor {
             label: Some(if depth { "cloth-depth" } else { "cloth-color" }),
@@ -1150,13 +1467,16 @@ impl Viewport {
             view_uniform,
             view_bind,
             translucent: None,
+            xray: None,
             avatar_buffer: None,
-            avatar_key: (0, 0, [0; 3], 0, vec![]),
+            avatar_key: (0, 0, [0; 3], 0, vec![], 0),
             avatar_count: 0,
             graphics,
             fabric_maps,
             trace_request: false,
             trace_scene: None,
+            comfort: Default::default(),
+            comfort_colors: None,
         }
     }
     /// Keep the scene of the next frame drawn, for [`Viewport::take_trace_scene`].
@@ -1243,6 +1563,7 @@ impl Viewport {
         if samples != self.samples {
             self.pipeline = Self::mesh_pipeline(device, samples, false);
             self.translucent = None;
+            self.xray = None;
             // Auto pipeline layouts are exclusive: rebuild the matching bind group.
             self.view_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("camera"),
@@ -1426,6 +1747,21 @@ impl Viewport {
             {
                 continue;
             }
+            // The X-ray garment: a cool ghost with its triangle edges, no thickness or look.
+            if let Some(xray) = display.xray {
+                triangle(
+                    t.vertices.map(|i| state.x[i].as_vec3()),
+                    XRAY_GHOST,
+                    true,
+                    Some(t.vertices.map(|i| smooth[i])),
+                    -1.,
+                    Some(Surface {
+                        params: [0., 0., xray.opacity.clamp(0., 1.), 0.],
+                        ..Surface::plain(XRAY_GHOST)
+                    }),
+                );
+                continue;
+            }
             let material = &materials[t.material];
             let (strain, strain_max) = match display.strain_mode {
                 _ if !heat => (0., 1.),
@@ -1595,7 +1931,96 @@ impl Viewport {
                 rim([ca, cb, ca]),
             );
         }
-        // Everything before this point is the garment (faces and thick rims).
+        let ghost_end = emitted.get();
+        // The X-ray view's construction lines: seams, elastic and tape lines and free edges
+        // (straps, hems, necklines) as constant-width ink over a dark halo.
+        let construction = display.xray.filter(|x| x.construction_lines);
+        if let Some(xray) = construction {
+            let eye = camera.eye();
+            let world_per_px = |p: Vec3| {
+                let depth = if camera.orthographic {
+                    camera.distance
+                } else {
+                    p.distance(eye)
+                };
+                2. * depth * (camera.fov_radians() * 0.5).tan() / size[1].max(1) as f32
+            };
+            let mut ribbon = |a: Vec3, b: Vec3, px: f32, color: [f32; 3], alpha: f32| {
+                let mid = (a + b) * 0.5;
+                let toward = if camera.orthographic {
+                    camera.direction()
+                } else {
+                    (eye - mid).normalize_or_zero()
+                };
+                let lift = toward * world_per_px(mid) * 2.;
+                let side = (b - a).cross(toward).normalize_or_zero() * world_per_px(mid) * px * 0.5;
+                let (a, b) = (a + lift, b + lift);
+                let look = Some(Surface {
+                    params: [0., 0., alpha, 1.],
+                    ..Surface::plain(color)
+                });
+                let n = Some([toward; 3]);
+                triangle([a - side, a + side, b + side], color, false, n, -1., look);
+                triangle([a - side, b + side, b - side], color, false, n, -1., look);
+            };
+            let mut segments: Vec<([Vec3; 2], f32, [f32; 3])> = Vec::new();
+            let mut edges = std::collections::HashMap::<(usize, usize), u32>::new();
+            for (face, t) in mesh.triangles.iter().enumerate() {
+                if display
+                    .visible_faces
+                    .is_some_and(|shown| !shown.get(face).copied().unwrap_or(true))
+                {
+                    continue;
+                }
+                let v = t.vertices;
+                for e in 0..3 {
+                    let (a, b) = (v[e], v[(e + 1) % 3]);
+                    *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+                }
+            }
+            for (&(a, b), &count) in &edges {
+                if count == 1 {
+                    segments.push((
+                        [state.x[a].as_vec3(), state.x[b].as_vec3()],
+                        XRAY_EDGE_PX,
+                        XRAY_EDGE_INK,
+                    ));
+                }
+            }
+            for line in xray.lines {
+                let [a, b] = line.vertices;
+                if let (Some(a), Some(b)) = (state.x.get(a), state.x.get(b)) {
+                    segments.push(([a.as_vec3(), b.as_vec3()], XRAY_LINE_PX, XRAY_ELASTIC_INK));
+                }
+            }
+            for seam in seams {
+                for side in [1.0, -1.0] {
+                    let points: Vec<Vec3> = seam
+                        .probes
+                        .iter()
+                        .map(|p| {
+                            p.terms
+                                .iter()
+                                .filter(|(_, w)| w.signum() == side)
+                                .map(|(i, w)| state.x[*i] * w.abs())
+                                .sum::<glam::DVec3>()
+                                .as_vec3()
+                        })
+                        .collect();
+                    for pair in points.windows(2) {
+                        segments.push(([pair[0], pair[1]], XRAY_LINE_PX, XRAY_SEAM_INK));
+                    }
+                }
+            }
+            for &([a, b], px, _) in &segments {
+                ribbon(a, b, px + 2., [0.02, 0.03, 0.05], 0.45);
+            }
+            for &([a, b], px, color) in &segments {
+                ribbon(a, b, px, color, 1.);
+            }
+        }
+        // Everything before this point is the garment (faces and thick rims, or the X-ray
+        // ghost and its construction lines).
         let garment_vertices = emitted.get();
         if let Some(schematic) = display.schematic {
             let eye = camera.eye();
@@ -1653,7 +2078,8 @@ impl Viewport {
             );
         }
         let trims_end = emitted.get();
-        for seam in seams {
+        // The X-ray view's construction lines already show the seams.
+        for seam in seams.iter().filter(|_| construction.is_none()) {
             for side in [1.0, -1.0] {
                 let points: Vec<_> = seam
                     .probes
@@ -1718,10 +2144,17 @@ impl Viewport {
                 display.avatar_color.map(f32::to_bits),
                 avatar_look.map_or(0, |l| l.key),
                 look_layers.clone(),
+                colors_hash(display.avatar_vertex_colors),
             );
             if key != self.avatar_key {
                 use wgpu::util::DeviceExt;
-                let body = avatar_vertices(avatar, avatar_look, &look_layers, display.avatar_color);
+                let body = avatar_vertices(
+                    avatar,
+                    avatar_look,
+                    &look_layers,
+                    display.avatar_color,
+                    display.avatar_vertex_colors,
+                );
                 self.avatar_count = (body.len() / VERTEX_FLOATS) as u32;
                 self.avatar_key = key;
                 self.avatar_buffer = Some(device.create_buffer_init(
@@ -1734,7 +2167,7 @@ impl Viewport {
             }
         } else {
             self.avatar_count = 0;
-            self.avatar_key = (0, 0, [0; 3], 0, vec![]);
+            self.avatar_key = (0, 0, [0; 3], 0, vec![], 0);
             self.avatar_buffer = None;
         }
         if std::mem::take(&mut self.trace_request) {
@@ -1748,6 +2181,7 @@ impl Viewport {
                     avatar_look,
                     &look_layers,
                     display.avatar_color,
+                    None,
                 ));
             }
             let mut scene = path_trace::TraceScene {
@@ -1804,7 +2238,14 @@ impl Viewport {
             .bind_for(device, &self.graphics.maps_layout());
         self.graphics
             .prepare(device, &self.render_state.queue, graphics, &looks, maps);
-        let translucent_maps = if display.translucent {
+        if display.xray.is_some() && self.xray.is_none() {
+            self.xray = Some(Self::xray_pipelines(
+                device,
+                self.samples,
+                &self.view_uniform,
+            ));
+        }
+        let translucent_maps = if display.translucent && display.xray.is_none() {
             let (pipeline, _) = self.translucent.get_or_insert_with(|| {
                 let pipeline = Self::mesh_pipeline(device, self.samples, true);
                 let view = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1863,7 +2304,11 @@ impl Viewport {
             pass.set_bind_group(1, &self.fabric_maps.bind, &[]);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             // A see-through garment goes last, over everything else; the rest stays opaque.
-            let see_through = translucent_maps.as_ref().map_or(0, |_| garment_vertices);
+            let see_through = if display.xray.is_some() {
+                garment_vertices
+            } else {
+                translucent_maps.as_ref().map_or(0, |_| garment_vertices)
+            };
             pass.draw(see_through..(data.len() / VERTEX_FLOATS) as u32, 0..1);
             if let Some(body) = &self.avatar_buffer {
                 pass.set_vertex_buffer(0, body.slice(..));
@@ -1877,6 +2322,22 @@ impl Viewport {
                 pass.set_bind_group(1, maps, &[]);
                 pass.set_vertex_buffer(0, self.vertices.slice(..));
                 pass.draw(0..see_through, 0..1);
+            }
+            // The X-ray ghost over the avatar's depth, then its construction lines: faintly
+            // where the body hides them, fully where it does not.
+            if let Some(x) = self.xray.as_ref().filter(|_| display.xray.is_some()) {
+                pass.set_vertex_buffer(0, self.vertices.slice(..));
+                pass.set_pipeline(&x.blended);
+                pass.set_bind_group(0, &x.blended_view, &[]);
+                pass.draw(0..ghost_end, 0..1);
+                if garment_vertices > ghost_end {
+                    pass.set_pipeline(&x.hidden);
+                    pass.set_bind_group(0, &x.hidden_view, &[]);
+                    pass.draw(ghost_end..garment_vertices, 0..1);
+                    pass.set_pipeline(&x.blended);
+                    pass.set_bind_group(0, &x.blended_view, &[]);
+                    pass.draw(ghost_end..garment_vertices, 0..1);
+                }
             }
             self.graphics.draw(&mut pass);
         }
@@ -2726,5 +3187,83 @@ mod pressure_tests {
         let (g, x, n) = wrapped(0.1, 1.0);
         let slack = mean_pressure(&g, &x, &n);
         assert!(slack < 0.01 * mean, "{slack} vs {mean}");
+    }
+}
+
+#[cfg(test)]
+mod comfort_tests {
+    use super::*;
+
+    fn srgb(c: [f32; 3]) -> [u8; 3] {
+        c.map(|v| {
+            let s = if v <= 0.003_130_8 {
+                v * 12.92
+            } else {
+                1.055 * v.powf(1. / 2.4) - 0.055
+            };
+            (s.clamp(0., 1.) * 255.).round() as u8
+        })
+    }
+
+    #[test]
+    fn the_ramp_hits_every_stop_and_scales_with_the_maximum() {
+        for (kpa, hex) in COMFORT_STOPS {
+            assert_eq!(srgb(comfort_ramp(kpa, 8.)), hex, "{kpa} kPa");
+            // On a 0–4 kPa scale every stop sits at half its pressure.
+            assert_eq!(
+                srgb(comfort_ramp(kpa * 0.5, 4.)),
+                hex,
+                "{kpa} kPa at half scale"
+            );
+        }
+        assert_eq!(srgb(comfort_ramp(50., 8.)), [0xb8, 0x1d, 0x22]);
+        assert_eq!(srgb(comfort_ramp(f64::NAN, 8.)), [0x1a, 0x3a, 0x52]);
+    }
+
+    #[test]
+    fn unloaded_skin_stays_legible_and_blends_into_the_ramp() {
+        let base = AVATAR_COLOR;
+        let quiet = comfort_color(0., 8., base);
+        assert_eq!(quiet, comfort_color(0.04, 8., base));
+        // Desaturated, not replaced: warmer red than blue still, but closer together.
+        assert!(quiet[0] > quiet[2] && quiet[0] - quiet[2] < base[0] - base[2]);
+        assert_eq!(comfort_color(0.2, 8., base), comfort_ramp(0.2, 8.));
+        let mid = comfort_color(0.1, 8., base);
+        assert!(mid != quiet && mid != comfort_ramp(0.1, 8.));
+    }
+
+    #[test]
+    fn xray_shader_validates_without_gpu() {
+        let module = naga::front::wgsl::parse_str(XRAY_WGSL).unwrap();
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .unwrap();
+    }
+
+    #[test]
+    fn vertex_colours_replace_the_avatar_colour_and_key_the_buffer() {
+        let avatar = SurfaceMesh {
+            vertices: vec![glam::DVec3::ZERO, glam::DVec3::X, glam::DVec3::Y],
+            triangles: vec![[0, 1, 2]],
+        };
+        let colors = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        let plain = avatar_vertices(&avatar, None, &[], AVATAR_COLOR, None);
+        let mapped = avatar_vertices(&avatar, None, &[], AVATAR_COLOR, Some(&colors));
+        assert_eq!(plain.len(), mapped.len());
+        // Colour floats sit after position (4) and normal (3).
+        for (k, c) in colors.iter().enumerate() {
+            let at = k * VERTEX_FLOATS + 7;
+            assert_eq!(&mapped[at..at + 3], c);
+            assert_eq!(&plain[at..at + 3], &AVATAR_COLOR);
+        }
+        // A map of the wrong length is ignored.
+        let short = avatar_vertices(&avatar, None, &[], AVATAR_COLOR, Some(&colors[..2]));
+        assert_eq!(short, plain);
+        assert_eq!(colors_hash(None), 0);
+        assert_ne!(colors_hash(Some(&colors)), 0);
+        assert_ne!(colors_hash(Some(&colors)), colors_hash(Some(&colors[..2])));
     }
 }
