@@ -239,11 +239,21 @@ enum Kind {
 }
 
 impl Kind {
-    fn of(tool: &str) -> Self {
+    /// What a call to `tool` with `arguments` does. A tool that only reads with some actions
+    /// and changes the project with others is judged by its action.
+    fn of(tool: &str, arguments: &Value) -> Self {
         match tool {
             "scene_summary" | "piece_detail" | "size_chart" | "command_list" | "measure"
-            | "measure_fabric" | "points_of_measure" | "guide" | "more_tools" | "plan"
-            | "select" => Kind::Look,
+            | "guide" | "more_tools" | "plan" | "select" => Kind::Look,
+            // Listing is looking; adding, removing or a tolerance changes the size chart.
+            "points_of_measure"
+                if arguments
+                    .get("action")
+                    .and_then(Value::as_str)
+                    .is_none_or(|a| a == "list") =>
+            {
+                Kind::Look
+            }
             "simulate" | "screenshot" | "camera" | "check_garment" => Kind::Simulate,
             "open_attachment" => Kind::Read,
             "save_project" => Kind::Save,
@@ -275,6 +285,25 @@ impl Kind {
     }
 }
 
+/// What a message of only files says: "Look at the attached files." in the language of the
+/// person's `earlier` messages in this chat, when their words tell it, else in the window's.
+/// FashionCraft's own default words in earlier messages tell nothing.
+fn files_only_text(earlier: &[&str], window: i18n::Language) -> &'static str {
+    const LOOK: &str = "Look at the attached files.";
+    let defaults = i18n::Language::ALL.map(|l| i18n::tr(l, LOOK));
+    let theirs: Vec<&str> = earlier
+        .iter()
+        .copied()
+        .filter(|said| !defaults.contains(said))
+        .collect();
+    let language = match fashioncraft::agent_eval::language_of(&theirs.join("\n")) {
+        Some("es") => i18n::Language::Spanish,
+        Some(_) => i18n::Language::English,
+        None => window,
+    };
+    i18n::tr(language, LOOK)
+}
+
 /// The file a step that leaves the project writes, as the card shows it; else its details.
 fn asked_detail(tool: &str, arguments: &Value) -> Option<String> {
     let name = arguments["name"].as_str().unwrap_or("");
@@ -292,7 +321,12 @@ fn asked_detail(tool: &str, arguments: &Value) -> Option<String> {
                 .map(|d| std::path::Path::new("~").join(d))
         })
         .unwrap_or(dir);
-    Some(shown.join(file).display().to_string())
+    let replaces = if tool == "save_project" && arguments["overwrite"] == true {
+        " (replaces a file of that name)"
+    } else {
+        ""
+    };
+    Some(format!("{}{replaces}", shown.join(file).display()))
 }
 
 /// A click in the chat that needs the window: a step's permission, or the review pause.
@@ -1086,7 +1120,7 @@ impl Atelier {
                         )));
                     }
                 }
-                Update::Event(Event::Answered { .. }) => {}
+                Update::Event(Event::Answered { .. } | Event::Log(_)) => {}
                 Update::Event(Event::ToolStarted { name, arguments }) => {
                     self.assistant.calls.push(fashioncraft::agent_eval::Call {
                         name: name.clone(),
@@ -1157,7 +1191,7 @@ impl Atelier {
                     arguments,
                     answer,
                 } => {
-                    let kind = Kind::of(&tool);
+                    let kind = Kind::of(&tool, &arguments);
                     if self.assistant_eval_running()
                         || self
                             .assistant
@@ -1523,8 +1557,24 @@ impl Atelier {
         {
             return;
         }
+        // Files without words: words in the person's language, as far as it can be told.
+        let mut files_only = None;
         if text.is_empty() {
-            text = i18n::tr(self.prefs.language, "Look at the attached files.").to_owned();
+            let earlier: Vec<&str> = self
+                .assistant
+                .entries
+                .iter()
+                .filter_map(|e| match e {
+                    Entry::You(said) => Some(said.as_str()),
+                    _ => None,
+                })
+                .collect();
+            text = files_only_text(&earlier, self.prefs.language).to_owned();
+            files_only = (!earlier.is_empty()).then(|| {
+                "the person sent files without words: answer in the language of their \
+                 earlier messages"
+                    .to_owned()
+            });
         }
         let mut settings = self.assistant_settings();
         if let Some(missing) = settings.missing() {
@@ -1624,6 +1674,8 @@ impl Atelier {
         self.assistant.entries.push(Entry::You(text.clone()));
         self.assistant_log(json!({
             "you": text,
+            "provider": settings.provider.id(),
+            // The model asked for; empty for the provider's or CLI's default.
             "model": self.assistant.last_model,
             "attached": attached.iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
             "scene_note": note,
@@ -1642,7 +1694,7 @@ impl Atelier {
         let note = opening
             .into_iter()
             .map(Some)
-            .chain([self.assistant.pending_note.take(), about, note])
+            .chain([self.assistant.pending_note.take(), files_only, about, note])
             .flatten()
             .reduce(|a, b| format!("{a}; {b}"));
         if let Some(note) = &note {
@@ -1676,7 +1728,7 @@ impl Atelier {
                     transport.as_mut(),
                     &mut |name, arguments| {
                         use super::settings::Permission;
-                        let kind = Kind::of(name);
+                        let kind = Kind::of(name, arguments);
                         match kind.permission(&permissions) {
                             Permission::Free => run_in_window(&sender, &ctx, name, arguments),
                             Permission::Never => ToolResult::error(format!(
@@ -2379,9 +2431,18 @@ impl Atelier {
                 unsimulated,
             }) => json!({"long_job": steps, "minutes": minutes, "unsimulated": unsimulated}),
             Update::Event(Event::Paused { steps }) => json!({"paused_after_steps": steps}),
-            Update::Event(Event::Answered { seconds }) => {
-                json!({"model_seconds": (seconds * 10.).round() / 10.})
-            }
+            // Who answered each request and with which model (null: a CLI's own default,
+            // which it did not name).
+            Update::Event(Event::Answered {
+                seconds,
+                provider,
+                model,
+            }) => json!({
+                "model_seconds": (seconds * 10.).round() / 10.,
+                "provider": provider.id(),
+                "model": model,
+            }),
+            Update::Event(Event::Log(log)) => json!({"cli_log": log}),
             Update::Event(Event::Usage(u)) => json!({"usage": {
                 "input": u.input, "cached": u.cached, "output": u.output, "cost_usd": u.cost_usd,
             }}),
@@ -4800,12 +4861,28 @@ mod tests {
     fn what_leaves_the_project_asks_first_by_default() {
         use super::Kind;
         use super::settings::{Permission, Permissions};
+        use serde_json::json;
         let p = Permissions::default();
-        assert_eq!(Kind::of("save_project").permission(&p), Permission::Ask);
-        assert_eq!(Kind::of("export_garment").permission(&p), Permission::Ask);
-        assert_eq!(Kind::of("render").permission(&p), Permission::Ask);
-        assert_eq!(Kind::of("draft_garment").permission(&p), Permission::Free);
-        assert_eq!(Kind::of("simulate").permission(&p), Permission::Free);
+        assert_eq!(
+            Kind::of("save_project", &json!({})).permission(&p),
+            Permission::Ask
+        );
+        assert_eq!(
+            Kind::of("export_garment", &json!({})).permission(&p),
+            Permission::Ask
+        );
+        assert_eq!(
+            Kind::of("render", &json!({})).permission(&p),
+            Permission::Ask
+        );
+        assert_eq!(
+            Kind::of("draft_garment", &json!({})).permission(&p),
+            Permission::Free
+        );
+        assert_eq!(
+            Kind::of("simulate", &json!({})).permission(&p),
+            Permission::Free
+        );
         // Looking never asks, whatever the settings.
         let never = Permissions {
             edit: Permission::Never,
@@ -4815,11 +4892,60 @@ mod tests {
             export: Permission::Never,
         };
         assert_eq!(
-            Kind::of("scene_summary").permission(&never),
+            Kind::of("scene_summary", &json!({})).permission(&never),
             Permission::Free
         );
-        assert_eq!(Kind::of("plan").permission(&never), Permission::Free);
-        assert_eq!(Kind::of("sew").permission(&never), Permission::Never);
+        assert_eq!(
+            Kind::of("plan", &json!({})).permission(&never),
+            Permission::Free
+        );
+        assert_eq!(
+            Kind::of("sew", &json!({})).permission(&never),
+            Permission::Never
+        );
+        // Tools that change the project are edits, even from a "window" tool: measure_fabric
+        // gives pieces a fabric; points_of_measure changes the size chart unless it lists.
+        assert_eq!(Kind::of("measure_fabric", &json!({})), Kind::Edit);
+        assert_eq!(Kind::of("points_of_measure", &json!({})), Kind::Look);
+        assert_eq!(
+            Kind::of("points_of_measure", &json!({"action": "list"})),
+            Kind::Look
+        );
+        for action in ["add", "remove", "set_tolerance"] {
+            assert_eq!(
+                Kind::of("points_of_measure", &json!({"action": action})),
+                Kind::Edit
+            );
+        }
+        assert_eq!(
+            Kind::of("measure_fabric", &json!({})).permission(&never),
+            Permission::Never
+        );
+    }
+
+    #[test]
+    fn files_without_words_are_sent_in_the_persons_language() {
+        use super::i18n::Language;
+        let spanish = "Mira los archivos adjuntos.";
+        let english = "Look at the attached files.";
+        // The person's earlier words win over the window's language.
+        assert_eq!(
+            super::files_only_text(&["crea un camisón"], Language::English),
+            spanish
+        );
+        assert_eq!(
+            super::files_only_text(
+                &["Make the dress longer, with a slit at the back"],
+                Language::Spanish
+            ),
+            english
+        );
+        // Nothing to tell from: the window's language. FashionCraft's own words tell nothing.
+        assert_eq!(super::files_only_text(&[], Language::Spanish), spanish);
+        assert_eq!(
+            super::files_only_text(&[english, "ok"], Language::Spanish),
+            spanish
+        );
     }
 
     #[test]
@@ -4827,6 +4953,10 @@ mod tests {
         use serde_json::json;
         let saved = super::asked_detail("save_project", &json!({"name": "falda"})).unwrap();
         assert!(saved.ends_with("falda.json"), "{saved}");
+        let replaced =
+            super::asked_detail("save_project", &json!({"name": "falda", "overwrite": true}))
+                .unwrap();
+        assert!(replaced.ends_with("falda.json (replaces a file of that name)"));
         let exported = super::asked_detail(
             "export_garment",
             &json!({"name": "camisa", "format": "glb"}),

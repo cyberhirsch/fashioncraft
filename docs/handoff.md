@@ -1,5 +1,16 @@
 # Repository handoff
 
+## Assistant fixes, Pattern Compiler P1 & SDF Arrangement/Comfort — 1 December 2026
+
+Read [agents.md](agents.md) and [garment-spec.md](garment-spec.md). Unified on `t3/ux-preview-v1`:
+
+- **Assistant & attachments (`src/attachments.rs`, `src/assistant.rs`, `src/atelier/assistant_ui.rs`, CLI adapters):**
+  `attachments::from_bytes` inspects image signatures (`image::guess_format`, TGA by extension) up to `MAX_PIXELS` with a 1 GiB decoder budget, row-downsampling non-interlaced PNGs over 1568 px via `png` to avoid multi-GB intermediate buffers. Files sent without text reuse the user's prior chat language (`agent_eval::language_of`). `Kind::of` now inspects tool arguments (`measure_fabric` and mutating `points_of_measure` actions ask as edits; `save_project` writes copies safely via `save_document_copy` and flags `overwrite: true`). `assistant.rs` drops refused Claude turns, retries once on `max_tokens`/`length`-truncated tool calls, normalizes empty/refused OpenAI turns, enforces a strict `tool` enum in Codex `--output-schema`, logs answering provider/model/CLI diagnostics (`Event::Answered`, `Event::Log`), and adds `compact_stateless_messages` / `stateless_transcript` to prune superseded verbose read-only payloads on stateless CLIs while leaving prompt-cached `cli_process::transcript_blocks` byte-stable.
+- **Pattern Compiler P1 (`src/garment_spec.rs`, `src/garment_spec/polo.rs`, `src/garment/presets.rs`):**
+  `Body::measure` adds `bust_projection` (`BUST_DART_PROJECTION = 0.025 m`) so bust darts are cut only over contoured busts and never over flat/muscular chests, decouples sleeve/cuff 2D rest length from 3D arm-clearance placement (preserving wrist reach without stretching cuffs), supports curvy short-waisted figures (`underarm` bounded by `UNDERARM_ABOVE_WAIST`) and `waist > hip` blocks, adjusts drafted back necklines (`presets::neck_corners`), and adds native `kind: polo` / `shirt` drafting (`polo_rib` `LineFold` collar, two-piece `shirt_collar` `SeamFold`, `placket` / `single_breasted` front openings with button/buttonhole tacks, ribbed cuffs, and `tipping_stripes`). `neck_ring` starts above the highest neckline-chain endpoint (`chain_top`) so the bodice never collides into the upright collar wall.
+- **CPU SDF Shell Arrangement & 9-Zone Comfort in `check_garment` (`src/garment/sdf_arrange.rs`, `src/body_comfort.rs`, `src/agent_check.rs`):**
+  Pure-CPU `SdfShellArrange` clears avatar neck/shoulders (`Lay::Up`), projects panels onto remeshed hosts with bounded extrapolation (`Lay::Over`), performs coupled 3D-only OGC separation (`separate_for_ogc`) across edits/resets without changing 2D rest geometry, and ramps open `> 5 cm` seams implicitly (`0.25 -> 0.60 -> 1.00`, always restored to `1.0`) without post-Newton position projections. `BodyComfort` static evaluation (`evaluate_static`) is unified into `check_garment` (`report["comfort"]` + `SHOW_RATIO` hotspot warnings). Verified on CPU (unit + integration + desktop UX build); GPU smoke and demos were not run.
+
 ## UX preview: dock, rail, hover sync, numeric pill and simulation states — 30 November 2026
 
 Read [ux-dock.md](ux-dock.md). Presentation only. The right column is a dock (`dock.rs`): a
