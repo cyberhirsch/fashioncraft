@@ -23,6 +23,7 @@ pub mod polygon;
 pub mod presets;
 pub mod print_pdf;
 pub mod production_metrics;
+pub mod sdf_arrange;
 pub mod seam;
 pub mod seam_break;
 pub mod shapes;

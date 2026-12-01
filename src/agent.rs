@@ -161,6 +161,27 @@ pub struct Tool {
     pub changes_document: bool,
 }
 
+/// Tools that leave the garment as it is but still write something: a file in
+/// Documents/FashionCraft (save_project, export_garment, render), the notes kept in the
+/// project (project_notes), or the window's saved settings (render_settings, and camera's
+/// field of view). MCP clients must never see them as read-only.
+pub const WRITING_TOOLS: [&str; 6] = [
+    "save_project",
+    "export_garment",
+    "render",
+    "project_notes",
+    "render_settings",
+    "camera",
+];
+
+impl Tool {
+    /// Whether it only reads: it changes neither the project nor a file nor a setting (MCP's
+    /// `readOnlyHint`).
+    pub fn read_only(&self) -> bool {
+        !self.changes_document && !WRITING_TOOLS.contains(&self.name)
+    }
+}
+
 /// The avatar library's presets as an agent names them: "Woman · medium" is woman-medium.
 pub fn avatar_preset_ids() -> Vec<String> {
     crate::avatar_look::PRESETS
@@ -663,10 +684,15 @@ pub fn tools() -> Vec<Tool> {
         ),
         tool(
             "save_project",
-            "Save the project as <name>.json in Documents/FashionCraft (the folder is made if \
-             needed). Reports the path.",
+            "Save a copy of the project as <name>.json in Documents/FashionCraft (the folder is \
+             made if needed). The open project stays tied to its own file: the person's Save \
+             still goes there. An existing file is not replaced unless overwrite is true (ask \
+             the person first). Reports the path.",
             object(
-                json!({"name": {"type": "string", "description": "A file name without folders."}}),
+                json!({
+                    "name": {"type": "string", "description": "A file name without folders."},
+                    "overwrite": {"type": "boolean", "description": "Replace a file of that name that is already there. Off by default."}
+                }),
                 &["name"],
             ),
             false,
@@ -748,6 +774,22 @@ pub fn plain_name(name: &str) -> Result<String, String> {
         return Err(format!("'{name}' is not a plain file name"));
     }
     Ok(name.to_owned())
+}
+
+/// Where save_project writes `name` in `dir`: `<name>.json`, refused when a file is there
+/// already unless `overwrite`.
+pub fn project_copy_path(dir: &Path, name: &str, overwrite: bool) -> Result<PathBuf, String> {
+    let name = plain_name(name)?;
+    let name = name.strip_suffix(".json").unwrap_or(&name);
+    let path = dir.join(format!("{name}.json"));
+    if !overwrite && path.exists() {
+        return Err(format!(
+            "{} already exists: nothing was saved. Choose another name, or ask the person \
+             whether to replace it and call again with overwrite true.",
+            path.display()
+        ));
+    }
+    Ok(path)
 }
 
 /// The folder agents save and export into: Documents/FashionCraft.
@@ -862,7 +904,7 @@ pub fn handle_mcp(message: &Value, app: &mut dyn AppLink) -> Option<Value> {
             "name": t.name,
             "description": t.description,
             "inputSchema": t.input_schema,
-            "annotations": {"readOnlyHint": !t.changes_document}
+            "annotations": {"readOnlyHint": t.read_only()}
         })).collect::<Vec<_>>()})),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");

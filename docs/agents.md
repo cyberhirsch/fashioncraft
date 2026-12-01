@@ -46,7 +46,14 @@ on your computer.
 **ChatGPT through Codex CLI.** Choose **ChatGPT (Codex CLI)** under Connection. The panel starts
 Codex in the background and sends the chat, available garment tools and any requested screenshots
 to OpenAI using the CLI's ChatGPT login. Each tool result returns to the same visible chat. This
-mode works with external MCP access turned off. It uses a recent Codex CLI with structured output
+mode works with external MCP access turned off. Codex gets the conversation as the plain-text
+transcript Antigravity gets, after instructions that say FashionCraft's tools are available only
+through its structured reply (the `tool` and `arguments` fields), never as native tool calls,
+and that list their names; its `--output-schema` makes `tool` one of the declared tool names or
+`""` (OpenAI structured outputs take enums). Given the raw JSON request, Codex had taken the
+tools for native functions it lacked ("No puedo acceder a las herramientas de FashionCraft en
+este turno"). When a final answer still says the tools are out of reach, Codex's own event log
+goes into the conversation's log (`cli_log`). It uses a recent Codex CLI with structured output
 and ephemeral execution. On macOS it also detects the CLI bundled with ChatGPT. To select another
 installation, set `FASHIONCRAFT_CODEX` to the executable path. Stop cancels the current model
 request; garment edits already applied can be undone in the editor.
@@ -63,7 +70,11 @@ isolated working directory. Run `agy models` to see available model IDs, or leav
 your default. Set `FASHIONCRAFT_ANTIGRAVITY` to pick a specific executable. External MCP access can
 stay off. Each step is a new `agy` run that keeps and caches nothing from the last, so it gets the
 conversation as plain text (the system message, one line per tool, then each call and result)
-rather than the JSON request: about a quarter fewer tokens. A turn's first step (the plan) uses
+rather than the JSON request, with superseded verbose read-only tool results (`scene_summary`,
+`piece_detail`, `more_tools`, full `check_garment` details) from older turns compacted to one-line
+digests while keeping the newest state per piece/scene and recent tool turns intact (shared with
+Codex CLI). An argument that is an object, or
+a list of objects, shows its fields (`side: array of {from_cm?: number, piece: string, …}`). A turn's first step (the plan) uses
 Antigravity's usual reasoning effort and the steps after it `--effort medium`; a small request
 asks for low, as with the other CLIs.
 
@@ -125,7 +136,21 @@ is not. So by default it asks before saving the project and before exporting or 
 toolbar's turn amber while it waits. Writing something else instead says no and stops the turn
 after that step; the message goes then. **Settings › Permissions** sets each kind of step
 (editing, simulating and pictures, opening attachments, saving, exporting) to **Without asking**,
-**Ask first** or **Never**; looking (summaries, measures, the plan) never asks.
+**Ask first** or **Never**; looking (summaries, measures, the plan) never asks. A tool that
+changes the project counts as editing even when it stands for a window: `measure_fabric` (it
+gives pieces the fitted fabric) and `points_of_measure` (unless it only lists). `save_project`
+saves a copy (see [below](#the-tools)); with `overwrite` the card says it replaces a file.
+
+**Refused and cut-off answers.** An answer Claude refuses (`stop_reason: refusal`) is not
+kept in the conversation, whatever it held: a `tool_use` in it would never get its result, and
+Claude rejects every later request with one left unanswered. The chat says it was declined and
+the person's next message joins their last turn. An answer cut off by its token limit
+(`max_tokens`, or `finish_reason: length` from an OpenAI-compatible API) while it was asking
+for tools is neither run nor kept, since its arguments may be cut short: the same request goes
+again once, and if that is cut off too the turn ends and says so. An OpenAI-compatible answer
+with no words and no tool calls is not kept as it came (`content: null` is refused by servers):
+a `refusal` goes back as the model's words and shows as declined; an empty answer shows as such
+and is left out.
 
 **When the connection fails.** A request that fails for a moment (the network, a busy service,
 or a CLI error that says it can be retried, as Antigravity's `"retryable": true`) is sent again
@@ -209,7 +234,12 @@ top copies the whole conversation. Each conversation is also written, as it happ
 `~/Library/Application Support/FashionCraft/session/`, on Linux
 `~/.local/share/fashioncraft/session/`): the messages, every tool call with its arguments and
 result, how long each answer took (`model_seconds`), usage and failures, each line with its time
-(`at`) and without picture bytes, so a run can be looked at afterwards.
+(`at`) and without picture bytes, so a run can be looked at afterwards. Each message of the
+person's names the connection (`provider`: `anthropic`, `codex-cli`…) and the model asked for
+(`model`, empty for the provider's or the CLI's default); each answer's `model_seconds` line
+names the `provider` and the `model` that answered, as the answer names it (the APIs, Claude
+Code and Gemini CLI do; Codex's events do not), else the one asked for, else `null` (a CLI's
+default it did not name).
 
 **Rules the Assistant keeps.** It never changes the avatar's pose or body unless asked; with a
 draped garment, a pose moves the avatar into place gradually and the cloth follows. Every change
@@ -232,11 +262,13 @@ the clipboard; text still pastes as text into the field that has the focus. On L
 Wayland FashionCraft reads the clipboard with `wl-paste` (the wl-clipboard package) when it is
 installed, else through XWayland; under X11 with its own reader, then `xclip` when it is
 installed. If the clipboard cannot be read, the reason shows under the attachments. Each file shows as a chip above the message; hover it to see what was
-read, × takes it off. What the model receives:
+read, × takes it off. Files sent without words go with "Look at the attached files." in the
+language of the person's earlier messages in that chat (the window's language for a first
+message), and the model is told to answer in that language. What the model receives:
 
 | File | The model gets |
 |---|---|
-| Picture (PNG, JPEG, BMP, TGA, HDR) | The picture, as PNG, at most 1568 px a side. Claude, ChatGPT, Gemini and the four CLIs see it; a local model is told it was attached but cannot see it, and says so. |
+| Picture (PNG, JPEG, BMP, TGA, HDR) | The picture, as PNG, at most 1568 px a side. Claude, ChatGPT, Gemini and the four CLIs see it; a local model is told it was attached but cannot see it, and says so. Pictures up to 268 megapixels (about 16384 × 16384 px) and 32 MB are read: a non-interlaced PNG larger than 1568 px a row at a time, averaged down as it goes (a few MB of memory); the others whole (a 15337 × 13803 px progressive JPEG took 1.3 GB and 2.4 s in a debug build). A larger one is refused with its size and a size to export it at; one that cannot be read says which format its bytes are and the decoder's error. |
 | PDF | Claude (API key) reads it whole. Other connections are told a PDF was attached that they cannot read, and ask for its pages as pictures or its text. |
 | Text, Markdown, JSON, CSV/TSV table | Its text, at most 40,000 characters. |
 | DXF, DXF-AAMA/ASTM, SVG pattern | FashionCraft reads it: the number of pieces, each one's size and perimeter, and a picture of the pieces with a 10 cm bar. `open_attachment` opens it in FashionCraft's importer, where the person checks the scale and imports it (undoable). |
@@ -279,6 +311,11 @@ Where `fashioncraft-cli` is:
 
 `fashioncraft-cli mcp` follows the convention ArtCraft's AI gateway uses to start every Craft app,
 `<app>-cli mcp`.
+
+Each tool's `readOnlyHint` is true only when it changes nothing at all: not for the tools that
+edit the project, nor for those that write a file (`save_project`, `export_garment`, `render`),
+the project's notes (`project_notes`) or the window's saved settings (`render_settings`,
+`camera`'s field of view) (`WRITING_TOOLS` and `Tool::read_only` in `src/agent.rs`).
 
 **How it connects.** `fashioncraft-cli mcp` speaks MCP over stdin and stdout. It forwards each
 tool call to the open FashionCraft window over a loopback connection on `127.0.0.1`. Each call
@@ -323,7 +360,7 @@ goes away.
 
 | Tool | What it does |
 |---|---|
-| `draft_garment` | A base drafted from the avatar's measurements (or the defaults), with overrides in cm: `tshirt` (kimono sleeves), `shirt` (front, back and two set-in sleeves wrapped around the arms, each cap half eased into the armhole it faces), `dress` (sleeveless A-line), `skirt`, `trousers`. `mode` `add` (the default) wears it over the garment there, which keeps its pieces and drape: it must be draped first; the new garment keeps its arrangement around the avatar, goes on an outer layer, moves up to 8 cm out where it would start inside or within 3 mm of the other cloth, and its pieces are named after it ("t-shirt front"), in one undo step. `replace` drafts it instead of everything there. It warns when a piece starts touching the body. Each base is cut from a fitting fabric (a t-shirt in jersey, the others in light woven cotton), its own even when added over a garment of the same preset, and the reply names it. |
+| `draft_garment` | A base drafted from the avatar's measurements (or the defaults), with overrides in cm (the necklines drop 6.5 cm in front and 2 cm at the back): `tshirt` (kimono sleeves), `shirt` (front, back and two set-in sleeves wrapped around the arms, each cap half eased into the armhole it faces), `dress` (sleeveless A-line), `skirt`, `trousers`. `mode` `add` (the default) wears it over the garment there, which keeps its pieces and drape: it must be draped first; the new garment keeps its arrangement around the avatar, goes on an outer layer, moves up to 8 cm out where it would start inside or within 3 mm of the other cloth, and its pieces are named after it ("t-shirt front"), in one undo step. `replace` drafts it instead of everything there. It warns when a piece starts touching the body. Each base is cut from a fitting fabric (a t-shirt in jersey, the others in light woven cotton), its own even when added over a garment of the same preset, and the reply names it. |
 | `garment_spec` | Builds a whole garment from a description. The model reads the visible or requested features and fills the [spec](garment-spec.md). FashionCraft drafts every piece from the avatar's measurements, sews and places them, then simulates until the cloth comes to rest or 30 s elapse. It reports what it `built`, the seams and the check, as `simulate` does. `mode` works as in `draft_garment`. After inspecting the result, the model makes at most one spec rebuild or two or three small seam or length adjustments. |
 | `create_piece` | A new piece from a rectangle or an outline of points, named. |
 | `move_points` | Moves outline points by an offset in cm. With `pieces` instead of `piece` it moves the same points of several pieces in one step (a front and a back), so the seams between them stay equal: moving one side of a sewn segment alone is refused, and the error says to do this. |
@@ -354,7 +391,7 @@ goes away.
 |---|---|
 | `simulate` | Runs the simulation until the cloth comes to rest (its points slower than 1 cm/s on average and 5 cm/s at most, as `check_garment` judges it; not before 3 s), at most `seconds` (30 by default), then reports the open seams, the warnings and `check_garment`'s short check, so no separate check is needed. `until_settled: false` runs exactly `seconds`. |
 | `render` | A photoreal path-traced picture of the 3D view, saved to `Documents/FashionCraft/<name>.png`. Uses the GPU. |
-| `save_project` | Saves the project to `Documents/FashionCraft/<name>.json`. |
+| `save_project` | Saves a copy of the project to `Documents/FashionCraft/<name>.json`. The open project stays tied to its own file, its unsaved mark and its recovery snapshot, so the person's Save still goes where it went. A file already there is replaced only with `overwrite: true`. |
 | `export_garment` | Exports the garment to `Documents/FashionCraft/<name>.obj` or `.glb`. |
 
 **Any edit, by name**
@@ -395,8 +432,8 @@ the command accepts it. Four commands are not offered, each with its reason (`ed
 | `render_settings` | The photoreal render's settings and the 3D view's style. |
 | `avatar_maker` | Create avatar (MakeHuman · Anny): settings (0–1, not centimetres), local measures and look; `height_cm` finds the height setting for a height in cm, and every answer gives the body's `height_cm`. |
 | `pose_joints` | The pose editor's joints, in degrees. |
-| `measure_fabric` | Measure fabric: fits a fabric's parameters to tests on the real cloth and gives it to pieces. |
-| `points_of_measure` | Points of measure of the size chart. |
+| `measure_fabric` | Measure fabric: fits a fabric's parameters to tests on the real cloth and gives it to pieces (every piece when none is named). A slide angle also sets the simulation's friction, which Undo does not restore: the reply says so and how to put it back. |
+| `points_of_measure` | Points of measure of the size chart: lists, adds, removes or sets a tolerance. |
 | `measure` | The tape tools: body and garment girth at a height and the ease between them, or the distance between two outline points. |
 
 **Checking and knowing**
@@ -417,10 +454,24 @@ stretch presets use 16 % and 25 %, respectively. A spot becomes a problem if at 
 piece exceeds its threshold or its peak reaches twice that threshold. With `details: true`, each
 strain spot includes `limit_percent`. The report's `strain_limit_percent` gives the 8 % fallback.
 
-**Cloth that starts inside cloth.** A change that would make cloth start inside other cloth or
-the body is undone and refused, with the pieces named. If the simulation still pauses on such an
-intersection, `simulate` and `check_garment` say so first, name the pieces and where, and tell the
-agent to undo, move the piece clear or reset the arrangement.
+**Body comfort zones.** When an avatar is present and the garment has been simulated,
+`check_garment` evaluates the 9-zone OGC contact pressure field (`src/body_comfort.rs`:
+`NeckClavicle`, `Axilla`, `GroinInseam` at 1.0 kPa; `BustChest` at 1.5 kPa; `Waistline` at 2.0 kPa;
+`IliacHip` and `Other` at 2.5 kPa; `UpperThigh` at 3.0 kPa; `Glute` at 3.5 kPa, with semantic
+feature attribution). Hotspots reaching `1.05×` their zone limit (`SHOW_RATIO`) are reported in
+`problems` and structured metrics are returned in `comfort`.
+
+**Cloth that starts inside cloth.** `add_detail` lays `band_collar` on a collider-aware neck
+elliptical frustum and `patch_pocket` by 2D host-triangle projection with outward normal clearance
+(`src/garment/sdf_arrange.rs`). When a 2D edit (`move_points`), `place_piece` or `simulation.reset`
+creates an OGC initial intersection, `separate_for_ogc` separates only the 3D starting positions of
+the edited piece and its directly sewn child bands/cuffs (leaving 2D rest coordinates untouched).
+When `simulate` starts with open seams wider than 5 cm, it gently ramps the existing implicit seam
+stiffness (`0.25 -> 0.60 -> 1.00`) and always restores `1.00` before the rest check. Any change
+that still leaves cloth starting inside other cloth or the body is undone and refused, with the
+pieces named. If the simulation pauses on such an intersection, `simulate` and `check_garment` say
+so first, name the pieces and where, and tell the agent to undo, move the piece clear or reset the
+arrangement.
 
 **Every menu command is covered.** Each command in the registry either runs with `command_run`,
 is done by an agent tool (`agent_instead` in `src/atelier/commands.rs`), or has a written reason
@@ -446,7 +497,8 @@ the real fabric (`measure_fabric`) before manufacturing.
 | `src/agent_base.rs` | The base tools' descriptions, and the form tools' logic that needs no window |
 | `src/agent_edit.rs` | The generic edit: `authoring::Command` from JSON, schemas derived from its source |
 | `src/agent_build.rs` | Exact engines: details, bends, buttons, lines, moves, and laying new pieces on the drape |
-| `src/agent_check.rs` | `check_garment`'s signals and problems |
+| `src/garment/sdf_arrange.rs` | Pure-CPU collider-aware collar frustums, host-projected overlays, OGC separation and implicit seam ramp helpers |
+| `src/agent_check.rs` | `check_garment`'s signals, 9-zone `BodyComfort` unification and problems |
 | `src/agent_guide.rs` | `guide`'s topics |
 | `src/agent_eval.rs` | The evaluation's checks and report |
 | `src/attachments.rs` | Reads attached files into what a model takes |

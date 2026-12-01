@@ -14,6 +14,21 @@ use std::time::{Duration, Instant};
 /// Marks the agent's screenshot among the window's screenshots.
 struct AgentShot;
 
+/// Transient implicit seam stiffness ramp (`0.25 -> 0.60 -> 1.00`) used when a simulation starts
+/// with large open seam gaps (> 5 cm). Scales `CompiledSeam.stiffness` inside the existing
+/// implicit sewing objective and always restores `1.0` before the rest check.
+#[derive(Clone)]
+struct SeamRamp {
+    base_stiffnesses: Vec<f64>,
+    start_time: f64,
+    stage: usize,
+    budget_s: f64,
+}
+
+fn seam_ramp_id() -> egui::Id {
+    egui::Id::new("agent.seam_ramp")
+}
+
 fn centimetres(v: f64) -> f64 {
     (v * 1000.).round() / 10.
 }
@@ -126,6 +141,7 @@ impl Atelier {
                             Ok(text) => {
                                 // Simulated until it settles, the check with it.
                                 if !self.playing {
+                                    self.begin_seam_ramp(ctx, SETTLE_CAP_SECONDS);
                                     self.invoke_command(commands::CommandId::ToggleSimulation, ctx);
                                 }
                                 if self.playing {
@@ -138,6 +154,7 @@ impl Atelier {
                                         built: Some(text),
                                     });
                                 }
+                                self.restore_seam_ramp(ctx);
                                 Ok(ToolResult::text(format!(
                                     "{text}. The simulation did not start: {}",
                                     self.status
@@ -157,9 +174,11 @@ impl Atelier {
                     .unwrap_or(if settle { SETTLE_CAP_SECONDS } else { 5. })
                     .clamp(0.5, 60.);
                 if !self.playing {
+                    self.begin_seam_ramp(ctx, seconds);
                     self.invoke_command(commands::CommandId::ToggleSimulation, ctx);
                 }
                 if !self.playing {
+                    self.restore_seam_ramp(ctx);
                     Err(match self.simulation_problem() {
                         Some(problem) => format!(
                             "The simulation did not start: {}. {}",
@@ -223,9 +242,12 @@ impl Atelier {
                 started,
                 built,
             } => {
+                let ramp_done = self.step_seam_ramp(ctx, *started);
                 // With settle, it stops once the cloth has come to rest, after a first few
-                // seconds (a drape starts still before it falls).
-                let rested = *settle
+                // seconds (a drape starts still before it falls) and only once any seam stiffness
+                // ramp has returned to 1.0.
+                let rested = ramp_done
+                    && *settle
                     && started.elapsed() >= Duration::from_secs_f64(SETTLE_MIN_SECONDS)
                     && self.cloth_at_rest();
                 if Instant::now() < *until && self.playing && !rested {
@@ -234,6 +256,7 @@ impl Atelier {
                 if self.playing {
                     self.invoke_command(commands::CommandId::ToggleSimulation, ctx);
                 }
+                self.restore_seam_ramp(ctx);
                 let ran = started.elapsed().as_secs_f64();
                 let summary = self.scene_summary();
                 let problem = self.simulation_problem();
@@ -433,6 +456,95 @@ impl Atelier {
             "points": a.board.point_selections(),
             "seam": a.selection.seam,
         })
+    }
+
+    fn apply_seam_ramp_scale(&mut self, ctx: &egui::Context, base: &[f64], scale: f64) {
+        if self.scene.garment.seams.len() != base.len() {
+            return;
+        }
+        self.scene.garment =
+            std::sync::Arc::new(fashioncraft::garment::sdf_arrange::scale_garment_seams(
+                &self.scene.garment,
+                base,
+                scale,
+            ));
+        self.generation += 1;
+        if self.playing {
+            let _ = self.submit(ctx, false);
+        }
+    }
+
+    fn begin_seam_ramp(&mut self, ctx: &egui::Context, budget_s: f64) {
+        ctx.data_mut(|d| d.remove::<SeamRamp>(seam_ramp_id()));
+        if !fashioncraft::garment::sdf_arrange::needs_seam_ramp(
+            &self.scene.garment,
+            &self.scene.state.x,
+        ) {
+            return;
+        }
+        let base_stiffnesses: Vec<f64> = self
+            .scene
+            .garment
+            .seams
+            .iter()
+            .map(|s| s.stiffness)
+            .collect();
+        let (stage, scale) = fashioncraft::garment::sdf_arrange::seam_ramp_stage(0.0, budget_s);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                seam_ramp_id(),
+                SeamRamp {
+                    base_stiffnesses: base_stiffnesses.clone(),
+                    start_time: self.scene.state.time,
+                    stage,
+                    budget_s,
+                },
+            );
+        });
+        self.apply_seam_ramp_scale(ctx, &base_stiffnesses, scale);
+    }
+
+    fn step_seam_ramp(&mut self, ctx: &egui::Context, started: Instant) -> bool {
+        let Some(mut ramp) = ctx.data(|d| d.get_temp::<SeamRamp>(seam_ramp_id())) else {
+            return true;
+        };
+        if self.scene.garment.seams.len() != ramp.base_stiffnesses.len() {
+            ctx.data_mut(|d| d.remove::<SeamRamp>(seam_ramp_id()));
+            return true;
+        }
+        let sim_elapsed = (self.scene.state.time - ramp.start_time).max(0.0);
+        let effective_elapsed = if sim_elapsed > 0.0 {
+            sim_elapsed
+        } else if started.elapsed().as_secs_f64() > 2.0 {
+            started.elapsed().as_secs_f64()
+        } else {
+            0.0
+        };
+        let (next_stage, scale) =
+            fashioncraft::garment::sdf_arrange::seam_ramp_stage(effective_elapsed, ramp.budget_s);
+        let final_stage = fashioncraft::garment::sdf_arrange::SEAM_RAMP_STAGES.len() - 1;
+        if next_stage > ramp.stage {
+            ramp.stage = next_stage;
+            self.apply_seam_ramp_scale(ctx, &ramp.base_stiffnesses, scale);
+            if next_stage >= final_stage {
+                ctx.data_mut(|d| d.remove::<SeamRamp>(seam_ramp_id()));
+                return true;
+            }
+            ctx.data_mut(|d| d.insert_temp(seam_ramp_id(), ramp));
+            return false;
+        }
+        ramp.stage >= final_stage
+    }
+
+    fn restore_seam_ramp(&mut self, ctx: &egui::Context) {
+        let ramp = ctx.data_mut(|d| {
+            let saved = d.get_temp::<SeamRamp>(seam_ramp_id());
+            d.remove::<SeamRamp>(seam_ramp_id());
+            saved
+        });
+        if let Some(ramp) = ramp {
+            self.apply_seam_ramp_scale(ctx, &ramp.base_stiffnesses, 1.0);
+        }
     }
 
     /// Whether the cloth has come to rest, as check_garment judges it: its points slower than
@@ -753,7 +865,10 @@ impl Atelier {
         let clear_before = self.blocker().is_none();
         self.dispatch_command(descriptor.id, ctx)?;
         let undoable = self.authoring.history.done().count() > before;
-        self.guard_change(clear_before, undoable)?;
+        if descriptor.id == commands::CommandId::ResetSimulation && self.start_problem().is_some() {
+            self.separate_ogc_for_panels(&[]);
+        }
+        self.guard_change_for(clear_before, undoable, &[])?;
         Ok(ToolResult::text(format!(
             "Ran {key} ({}). {}{}",
             descriptor.label.trim_end_matches('…'),
@@ -764,6 +879,22 @@ impl Atelier {
 
     /// Apply an editing tool's change through the history.
     fn agent_plan(&mut self, tool: &str, args: &Value) -> Result<ToolResult, String> {
+        let mut edited_panels: Vec<String> = Vec::new();
+        if let Some(p) = args.get("piece").and_then(Value::as_str)
+            && let Ok(found) = agent_ops::find_piece(&self.project.template, p)
+        {
+            edited_panels.push(found.id.clone());
+        }
+        if let Some(list) = args.get("pieces").and_then(Value::as_array) {
+            for item in list {
+                if let Some(p) = item.as_str()
+                    && let Ok(found) = agent_ops::find_piece(&self.project.template, p)
+                    && !edited_panels.contains(&found.id)
+                {
+                    edited_panels.push(found.id.clone());
+                }
+            }
+        }
         let plan = agent_ops::plan(&self.project.template, tool, args)?;
         let name = plan.history_name.unwrap_or_else(|| plan.command.name());
         let clear_before = self.blocker().is_none();
@@ -777,7 +908,7 @@ impl Atelier {
             }
             return Err(error);
         }
-        self.guard_change(clear_before, true)?;
+        self.guard_change_for(clear_before, true, &edited_panels)?;
         Ok(ToolResult::text(plan.done))
     }
 
@@ -832,7 +963,7 @@ impl Atelier {
         let before = self.authoring.history.done().count();
         let done = self.agent_place(&piece, anchor, clearance, wrap)?;
         let undoable = self.authoring.history.done().count() > before;
-        self.guard_change(clear_before, undoable)?;
+        self.guard_change_for(clear_before, undoable, std::slice::from_ref(&piece))?;
         Ok(ToolResult::text(done))
     }
 
@@ -1096,15 +1227,25 @@ impl Atelier {
         )))
     }
 
+    /// Saves a copy: the open project keeps its own file (the person's Save goes there), its
+    /// recovery snapshot and its unsaved mark, and a file already there is replaced only when
+    /// asked.
     fn agent_save(&mut self, ctx: &egui::Context, args: &Value) -> Result<ToolResult, String> {
-        let name = fashioncraft::agent::plain_name(
-            args.get("name").and_then(Value::as_str).unwrap_or(""),
-        )?;
         let dir = fashioncraft::agent::documents_dir();
+        let path = fashioncraft::agent::project_copy_path(
+            &dir,
+            args.get("name").and_then(Value::as_str).unwrap_or(""),
+            args.get("overwrite").and_then(Value::as_bool) == Some(true),
+        )?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let name = name.strip_suffix(".json").unwrap_or(&name).to_owned();
-        let saved = self.save_document_to(ctx, dir.join(format!("{name}.json")))?;
-        Ok(ToolResult::text(format!("Saved {saved}")))
+        let saved = self.save_document_copy(ctx, path)?;
+        let open = match &self.document.path {
+            Some(own) => format!("the open project is still saved to {}", own.display()),
+            None => "the open project still has no file of its own".to_owned(),
+        };
+        Ok(ToolResult::text(format!(
+            "Saved a copy at {saved}; {open} when the person saves it."
+        )))
     }
 
     fn agent_export(&mut self, ctx: &egui::Context, args: &Value) -> Result<ToolResult, String> {

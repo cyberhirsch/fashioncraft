@@ -1643,12 +1643,6 @@ pub fn name_new_pieces(before: &GarmentTemplate, after: &mut GarmentTemplate) {
     }
 }
 
-/// Where a host's material point lies on the drape now.
-fn on_drape(garment: &CompiledGarment, x: &[DVec3], panel: &str, uv: DVec2) -> Option<DVec3> {
-    let weights = garment.material_point(panel, uv)?;
-    Some(weights.iter().map(|(v, w)| x[*v] * *w).sum())
-}
-
 /// Each segment of a chain on the drape, in chain order: its cloth points and its length at
 /// rest (along the material).
 fn chain_runs(
@@ -1720,72 +1714,47 @@ pub fn lay(
     clearance: f64,
     axis: DVec3,
 ) -> Vec<(usize, DVec3)> {
-    let piece = match lay {
-        Lay::Over { piece, .. } | Lay::Up { piece, .. } | Lay::Down { piece, .. } => piece,
-    };
-    let Some(range) = garment.panels.iter().find(|p| &p.id == piece) else {
-        return vec![];
-    };
-    let vertices: Vec<usize> = range.vertices.clone().collect();
+    lay_with_collider(garment, x, lay, clearance, axis, None)
+}
+
+/// [`lay`] with access to the avatar's [`crate::avatar::MeshCollider`] for collider-aware
+/// collar frustums (`Lay::Up`) and surface-projected overlays (`Lay::Over`).
+pub fn lay_with_collider(
+    garment: &CompiledGarment,
+    x: &[DVec3],
+    lay: &Lay,
+    clearance: f64,
+    axis: DVec3,
+    collider: Option<&crate::avatar::MeshCollider>,
+) -> Vec<(usize, DVec3)> {
     match lay {
         Lay::Over {
+            piece,
             host,
             offset,
             along,
-            ..
-        } => {
-            let turn = |p: DVec2| *offset + *along * p.x + DVec2::new(-along.y, along.x) * p.y;
-            let Some(host_range) = garment.panels.iter().find(|p| &p.id == host) else {
-                return vec![];
-            };
-            let on: Vec<DVec3> = vertices
-                .iter()
-                .map(|v| on_drape(garment, x, host, turn(garment.mesh.uv[*v])).unwrap_or(x[*v]))
-                .collect();
-            let triangles: Vec<[usize; 3]> = garment.mesh.triangles[host_range.triangles.clone()]
-                .iter()
-                .map(|t| t.vertices)
-                .collect();
-            let laid = crate::garment::transfer::superimpose_positions(
-                &on, x, &triangles, axis, true, clearance,
-            );
-            vertices.into_iter().zip(laid).collect()
-        }
+        } => crate::garment::sdf_arrange::lay_over(
+            garment, x, piece, host, *offset, *along, clearance, axis, collider,
+        ),
         Lay::Up {
+            piece,
             chain,
             starts,
             height,
-            ..
-        } => {
-            let runs = chain_runs(garment, x, chain, starts);
-            let total: f64 = runs.iter().map(|(_, r)| r).sum();
-            // Keep the ends a little apart: round a closed neckline they would start on top of
-            // each other. The seam closes the gap while simulating.
-            let margin = (2. * clearance).min(total * 0.02);
-            let length = vertices
-                .iter()
-                .map(|v| garment.mesh.uv[*v].x)
-                .fold(0f64, f64::max)
-                .max(1e-9);
-            vertices
-                .iter()
-                .map(|v| {
-                    let uv = garment.mesh.uv[*v];
-                    let p = on_chain(&runs, margin + uv.x / length * (total - 2. * margin));
-                    let mut out = p - axis;
-                    out.y = 0.;
-                    let out = out.normalize_or_zero();
-                    (*v, p + DVec3::Y * (height - uv.y).max(0.) + out * clearance)
-                })
-                .collect()
-        }
+        } => crate::garment::sdf_arrange::lay_up(
+            garment, x, piece, chain, starts, *height, clearance, axis, collider,
+        ),
         Lay::Down {
+            piece,
             chain,
             starts,
             fullness,
             fold,
-            ..
         } => {
+            let Some(range) = garment.panels.iter().find(|p| &p.id == piece) else {
+                return vec![];
+            };
+            let vertices: Vec<usize> = range.vertices.clone().collect();
             let runs = chain_runs(garment, x, chain, starts);
             let total: f64 = runs.iter().map(|(_, r)| r).sum();
             let margin = (2. * clearance).min(total * 0.02);

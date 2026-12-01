@@ -28,89 +28,12 @@ pub(super) fn history(body: &Value) -> Value {
 }
 
 /// The conversation as plain text for a CLI that keeps nothing between requests and caches
-/// nothing (Antigravity): the system message, each tool on one line with its arguments, then
-/// who said what and each call with its result. The same as the JSON request in fewer words:
-/// no schemas, ids or escaped arguments.
+/// nothing (Antigravity, Codex): the system message, each tool on one line with its arguments,
+/// then who said what and each call with its result, with superseded verbose read-only tool
+/// payloads (`scene_summary`, `piece_detail`, `more_tools`, full `check_garment` details) from
+/// older turns compacted while keeping the newest state per piece/scene and recent turns intact.
 pub(super) fn transcript(history: &Value) -> String {
-    let mut out = String::new();
-    let text_of = |content: &Value| -> String {
-        match content {
-            Value::String(s) => s.clone(),
-            Value::Array(parts) => parts
-                .iter()
-                .filter_map(|p| p["text"].as_str())
-                .collect::<Vec<_>>()
-                .join("\n"),
-            _ => String::new(),
-        }
-    };
-    let messages = history["messages"].as_array().cloned().unwrap_or_default();
-    for m in messages.iter().filter(|m| m["role"] == "system") {
-        out.push_str("SYSTEM\n");
-        out.push_str(&text_of(&m["content"]));
-        out.push_str("\n\n");
-    }
-    if let Some(tools) = history["tools"].as_array() {
-        out.push_str(
-            "TOOLS (name(arguments): what it does; ? marks an optional argument; give the \
-             arguments as one JSON object)\n",
-        );
-        for t in tools {
-            let f = &t["function"];
-            let required: Vec<&str> = f["parameters"]["required"]
-                .as_array()
-                .map(|r| r.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            let arguments: Vec<String> = f["parameters"]["properties"]
-                .as_object()
-                .map(|props| {
-                    props
-                        .iter()
-                        .map(|(name, spec)| {
-                            let optional = if required.contains(&name.as_str()) {
-                                ""
-                            } else {
-                                "?"
-                            };
-                            let mut kind = type_of(spec);
-                            if let Some(about) = spec["description"].as_str() {
-                                kind.push_str(&format!(" ({about})"));
-                            }
-                            format!("{name}{optional}: {kind}")
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            out.push_str(&format!(
-                "- {}({}): {}\n",
-                f["name"].as_str().unwrap_or(""),
-                arguments.join(", "),
-                f["description"].as_str().unwrap_or("")
-            ));
-        }
-        out.push('\n');
-    }
-    out.push_str("CONVERSATION\n");
-    for m in messages.iter().filter(|m| m["role"] != "system") {
-        let text = text_of(&m["content"]);
-        match m["role"].as_str() {
-            Some("user") => out.push_str(&format!("PERSON: {text}\n")),
-            Some("tool") => out.push_str(&format!("RESULT: {text}\n")),
-            _ => {
-                if !text.trim().is_empty() {
-                    out.push_str(&format!("ASSISTANT: {text}\n"));
-                }
-                for call in m["tool_calls"].as_array().into_iter().flatten() {
-                    out.push_str(&format!(
-                        "CALL {} {}\n",
-                        call["function"]["name"].as_str().unwrap_or(""),
-                        call["function"]["arguments"].as_str().unwrap_or("{}")
-                    ));
-                }
-            }
-        }
-    }
-    out
+    fashioncraft::assistant::stateless_transcript(history)
 }
 
 /// The conversation for a CLI that caches what it was sent before (Claude Code): the tool list
@@ -119,23 +42,15 @@ pub(super) fn transcript(history: &Value) -> String {
 /// prompt cache keeps them: one block that grows would never match. The system message is
 /// left out: it goes as the CLI's own system prompt.
 pub(super) fn transcript_blocks(history: &Value) -> (String, Vec<(String, Vec<Value>)>) {
-    let mut tools = String::new();
-    if let Some(list) = history["tools"].as_array() {
-        let only_tools = json!({"tools": list});
-        tools = transcript(&only_tools)
-            .trim_end_matches("CONVERSATION\n")
-            .trim_end()
-            .to_owned();
-    }
+    let tools = fashioncraft::assistant::transcript_tools_text(history)
+        .trim_end()
+        .to_owned();
     let mut blocks = Vec::new();
     for m in history["messages"].as_array().into_iter().flatten() {
         if m["role"] == "system" {
             continue;
         }
-        let one = json!({"messages": [m]});
-        let text = transcript(&one)
-            .trim_start_matches("CONVERSATION\n")
-            .to_owned();
+        let text = fashioncraft::assistant::format_transcript_message(m);
         let images: Vec<Value> = m["content"]
             .as_array()
             .into_iter()
@@ -148,26 +63,87 @@ pub(super) fn transcript_blocks(history: &Value) -> (String, Vec<(String, Vec<Va
     (tools, blocks)
 }
 
-/// A JSON schema's type in a few words: string, number, a|b|c, array of number, object.
-fn type_of(spec: &Value) -> String {
-    if let Some(options) = spec["enum"].as_array() {
-        return options
-            .iter()
-            .map(|o| o.as_str().map_or_else(|| o.to_string(), str::to_owned))
-            .collect::<Vec<_>>()
-            .join("|");
-    }
-    match spec["type"].as_str() {
-        Some("array") => format!("array of {}", type_of(&spec["items"])),
-        Some(kind) => kind.to_owned(),
-        None => "value".to_owned(),
-    }
-}
-
 pub(super) fn schema() -> Value {
     json!({"type":"object","properties":{
             "text":{"type":"string"},"tool":{"type":"string"},"arguments":{"type":"string"}
         },"required":["text","tool","arguments"],"additionalProperties":false})
+}
+
+/// The names of the tools a request declares, in its order.
+pub(super) fn tool_names(history: &Value) -> Vec<String> {
+    history["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t["function"]["name"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// [`schema`] for a CLI whose structured output takes enums (Codex, through OpenAI's
+/// structured outputs): `tool` is one of the declared tools' names, or "" for a final answer,
+/// so the reply can only name a tool FashionCraft has.
+pub(super) fn schema_with_tools(names: &[String]) -> Value {
+    let mut tools = vec![json!("")];
+    tools.extend(names.iter().map(|n| json!(n)));
+    json!({"type": "object", "properties": {
+            "text": {"type": "string", "description": "What the person reads: the final answer, or a short note with a tool request."},
+            "tool": {"type": "string", "enum": tools, "description": "The FashionCraft tool to run now, or \"\" for a final answer."},
+            "arguments": {"type": "string", "description": "The tool's arguments as a JSON object encoded as a string; \"{}\" for a final answer."}
+        }, "required": ["text", "tool", "arguments"], "additionalProperties": false})
+}
+
+/// Whether a final answer says FashionCraft's tools are out of reach ("No puedo acceder a las
+/// herramientas", "I can't simulate"): a CLI model that took them for tools it lacks. Its
+/// own log is then kept for diagnosis.
+pub(super) fn claims_no_tools(text: &str) -> bool {
+    let t = text.to_lowercase();
+    const ABOUT: [&str; 6] = [
+        "tool",
+        "herramienta",
+        "simul",
+        "function",
+        "función",
+        "acceso",
+    ];
+    const CANNOT: [&str; 16] = [
+        "can't",
+        "cannot",
+        "can not",
+        "unable",
+        "don't have",
+        "do not have",
+        "not available",
+        "no access",
+        "no puedo",
+        "no tengo",
+        "no dispongo",
+        "no están disponibles",
+        "no está disponible",
+        "sin acceso",
+        "not able",
+        "no es posible",
+    ];
+    ABOUT.iter().any(|w| t.contains(w)) && CANNOT.iter().any(|w| t.contains(w))
+}
+
+/// A CLI's own event log for the conversation's log: at most about 40,000 characters, its
+/// start and its end.
+pub(super) fn log_excerpt(output: &mut File) -> String {
+    let mut text = String::new();
+    if output.rewind().is_err() || output.read_to_string(&mut text).is_err() {
+        return String::new();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= 40_000 {
+        return text;
+    }
+    format!(
+        "{}\n… ({} characters left out) …\n{}",
+        chars[..20_000].iter().collect::<String>(),
+        chars.len() - 40_000,
+        chars[chars.len() - 20_000..].iter().collect::<String>()
+    )
 }
 
 pub(super) fn find_executable(
@@ -361,6 +337,10 @@ pub(super) fn wait(
 ///   `used_percent` and `window_minutes` when an event carries them;
 /// - Gemini CLI's `stats.models.*.tokens` (prompt, candidates, cached);
 /// - any other `used_percent` (Antigravity's binary knows the field).
+///
+/// It also puts the model the CLI says answered in `model`, as the APIs' answers have it:
+/// the `model` of Claude Code's `system` event or of an assistant message, or the models
+/// Gemini CLI's stats name. A CLI that names none leaves it out.
 pub(super) fn attach_usage(answer: &mut Value, output: &mut File) {
     let mut text = String::new();
     if output.rewind().is_err() || output.read_to_string(&mut text).is_err() {
@@ -378,6 +358,7 @@ pub(super) fn attach_usage(answer: &mut Value, output: &mut File) {
     let (mut input, mut cached, mut output_tokens, mut found) = (0u64, 0u64, 0u64, false);
     let mut cost = None;
     let mut limit: Option<(f64, String)> = None;
+    let mut model: Option<String> = None;
     fn walk(v: &Value, f: &mut dyn FnMut(&serde_json::Map<String, Value>)) {
         match v {
             Value::Object(m) => {
@@ -411,7 +392,21 @@ pub(super) fn attach_usage(answer: &mut Value, output: &mut File) {
                 }
                 if i + o > 0 {
                     (input, cached, output_tokens, found) = (i, c, o, true);
+                    let mut names: Vec<&str> = models.keys().map(String::as_str).collect();
+                    names.sort_unstable();
+                    model = Some(names.join(", "));
                 }
+            }
+            let speaks = m.get("role").and_then(Value::as_str) == Some("assistant")
+                || matches!(
+                    m.get("type").and_then(Value::as_str),
+                    Some("system" | "message")
+                );
+            if speaks
+                && let Some(name) = m.get("model").and_then(Value::as_str)
+                && !name.trim().is_empty()
+            {
+                model = Some(name.trim().to_owned());
             }
             if let Some(c) = m.get("total_cost_usd").and_then(Value::as_f64) {
                 cost = Some(c);
@@ -446,6 +441,11 @@ pub(super) fn attach_usage(answer: &mut Value, output: &mut File) {
     }
     if let Some((used, what)) = limit {
         answer["x_rate_limit"] = json!({"used_percent": used, "what": what});
+    }
+    if let Some(model) = model
+        && answer.get("model").is_none()
+    {
+        answer["model"] = json!(model);
     }
 }
 
@@ -636,6 +636,45 @@ mod failure_tests {
     }
 
     #[test]
+    fn nested_arguments_show_their_fields_and_codex_can_only_name_real_tools() {
+        let body = json!({"tools": [{"type": "function", "function": {"name": "sew",
+            "description": "Sew segments.",
+            "parameters": {"type": "object", "required": ["a"], "properties": {
+                "a": {"type": "array", "items": {"type": "object", "required": ["piece", "segment"],
+                    "properties": {"piece": {"type": "string"}, "segment": {"type": "string"},
+                        "from_cm": {"type": "number"}}}},
+                "ease": {"type": "boolean"}}}}}],
+            "messages": [{"role": "user", "content": "sew them"}]});
+        let text = transcript(&body);
+        assert!(
+            text.contains(
+                "- sew(a: array of {from_cm?: number, piece: string, segment: string}, ease?: boolean): Sew segments."
+            ),
+            "{text}"
+        );
+        let names = tool_names(&body);
+        assert_eq!(names, ["sew"]);
+        let schema = schema_with_tools(&names);
+        assert_eq!(schema["properties"]["tool"]["enum"], json!(["", "sew"]));
+        assert_eq!(schema["additionalProperties"], false);
+        assert_eq!(schema["required"], json!(["text", "tool", "arguments"]));
+    }
+
+    #[test]
+    fn a_reply_that_says_the_tools_are_out_of_reach_is_recognised() {
+        assert!(claims_no_tools(
+            "No puedo acceder a las herramientas de FashionCraft en este turno."
+        ));
+        assert!(claims_no_tools("Lo siento, no puedo simular la prenda."));
+        assert!(claims_no_tools(
+            "I don't have access to FashionCraft's tools here."
+        ));
+        assert!(claims_no_tools("I cannot simulate the garment."));
+        assert!(!claims_no_tools("Done: the shirt is red."));
+        assert!(!claims_no_tools("Listo: simulé el vestido y cae bien."));
+    }
+
+    #[test]
     fn what_each_cli_reports_of_its_usage_is_read() {
         use std::io::Write;
         let read = |lines: &[&str]| {
@@ -649,8 +688,10 @@ mod failure_tests {
         };
         // Claude Code's result.
         let a = read(&[
+            r#"{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":[]}"#,
             r#"{"type":"result","total_cost_usd":0.042,"usage":{"input_tokens":100,"cache_read_input_tokens":900,"output_tokens":50}}"#,
         ]);
+        assert_eq!(a["model"], "claude-opus-5-5");
         assert_eq!(a["usage"]["prompt_tokens"], 1000);
         assert_eq!(a["usage"]["prompt_tokens_details"]["cached_tokens"], 900);
         assert_eq!(a["x_cost_usd"], 0.042);
@@ -662,11 +703,14 @@ mod failure_tests {
         assert_eq!(a["usage"]["prompt_tokens"], 1200);
         assert_eq!(a["x_rate_limit"]["used_percent"], 37.5);
         assert_eq!(a["x_rate_limit"]["what"], "plan limit, 5 h window");
+        // Codex's events name no model: none is made up.
+        assert!(a.get("model").is_none());
         // Gemini CLI's stats.
         let a = read(&[
             r#"{"response":"…","stats":{"models":{"gemini-x":{"tokens":{"prompt":700,"candidates":30,"cached":200}}}}}"#,
         ]);
         assert_eq!(a["usage"]["completion_tokens"], 30);
+        assert_eq!(a["model"], "gemini-x");
         assert!(a.get("x_rate_limit").is_none());
     }
 
@@ -701,5 +745,58 @@ mod failure_tests {
             json_errors(&mut out).as_deref(),
             Some("context window exceeded")
         );
+    }
+
+    #[test]
+    fn stateless_transcript_compacts_superseded_reads_while_blocks_stay_stable() {
+        let scene_v1 = json!({
+            "rev": "v1-old",
+            "pieces": (0..6).map(|i| json!({"id": format!("p{i}"), "size_cm": [40.0, 60.0], "segments": ["a","b","c","d","e","f"]})).collect::<Vec<_>>(),
+            "seams": [{"id": "s1", "closed": true}]
+        })
+        .to_string();
+        let scene_v2 = json!({
+            "rev": "v2-latest",
+            "pieces": (0..6).map(|i| json!({"id": format!("p{i}"), "size_cm": [40.0, 60.0], "segments": ["a","b","c","d","e","f"]})).collect::<Vec<_>>(),
+            "seams": [{"id": "s1", "closed": true}]
+        })
+        .to_string();
+        let detail_v1 = json!({
+            "id": "front",
+            "rev": "detail-v1-old",
+            "points": (0..12).map(|i| json!({"index": i, "at_cm": [i, i]})).collect::<Vec<_>>(),
+            "segments": (0..12).map(|i| json!({"id": format!("e{i}"), "length_cm": 10.0})).collect::<Vec<_>>(),
+        })
+        .to_string();
+        let detail_v2 = json!({
+            "id": "front",
+            "rev": "detail-v2-latest",
+            "points": (0..12).map(|i| json!({"index": i, "at_cm": [i, i]})).collect::<Vec<_>>(),
+            "segments": (0..12).map(|i| json!({"id": format!("e{i}"), "length_cm": 10.0})).collect::<Vec<_>>(),
+        })
+        .to_string();
+        let body = json!({
+            "messages": [
+                {"role": "user", "content": "Inspect and refine."},
+                {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "scene_summary", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "c1", "content": scene_v1},
+                {"role": "assistant", "content": "", "tool_calls": [{"id": "c2", "type": "function", "function": {"name": "piece_detail", "arguments": "{\"piece\":\"front\"}"}}]},
+                {"role": "tool", "tool_call_id": "c2", "content": detail_v1},
+                {"role": "assistant", "content": "", "tool_calls": [{"id": "c3", "type": "function", "function": {"name": "scene_summary", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "c3", "content": scene_v2},
+                {"role": "assistant", "content": "", "tool_calls": [{"id": "c4", "type": "function", "function": {"name": "piece_detail", "arguments": "{\"piece\":\"front\"}"}}]},
+                {"role": "tool", "tool_call_id": "c4", "content": detail_v2},
+            ]
+        });
+        let text = transcript(&body);
+        assert!(!text.contains("v1-old"), "{text}");
+        assert!(!text.contains("detail-v1-old"), "{text}");
+        assert!(text.contains("v2-latest"), "{text}");
+        assert!(text.contains("detail-v2-latest"), "{text}");
+
+        // Prompt-cached CLIs (`transcript_blocks`) keep earlier blocks byte-identical.
+        let (_, blocks) = transcript_blocks(&body);
+        assert!(blocks.iter().any(|(t, _)| t.contains("v1-old")));
+        assert!(blocks.iter().any(|(t, _)| t.contains("detail-v1-old")));
     }
 }

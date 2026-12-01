@@ -380,8 +380,14 @@ pub enum Event {
     /// What one request used.
     Usage(Usage),
     /// How long the provider took to answer one request, in seconds (the model's thinking
-    /// and writing, and for a CLI its start).
-    Answered { seconds: f64 },
+    /// and writing, and for a CLI its start), who answered and the model: the one the answer
+    /// names, else the one asked for; None when neither is known (a CLI's own default it did
+    /// not name).
+    Answered {
+        seconds: f64,
+        provider: Provider,
+        model: Option<String>,
+    },
     /// The job is getting long: `steps` rounds of tools and `minutes` of the model's time in
     /// this turn, `unsimulated` of those rounds since the garment was last simulated. The
     /// window offers the person a simpler way; the model gets [`LONG_JOB_NOTE`] too.
@@ -397,6 +403,9 @@ pub enum Event {
         of: usize,
         error: String,
     },
+    /// For the conversation's log only, not the chat: a CLI's own event log when its reply
+    /// looks wrong (`x_cli_log` in its answer: why, and the events).
+    Log(Value),
 }
 
 /// Every this many rounds of tools without a simulation, the model is told to put what there
@@ -427,6 +436,14 @@ const RETRY_WAIT_SECONDS: [u64; NETWORK_RETRIES] = [3, 10];
 /// What a turn's error starts with when the provider could not be reached after the
 /// retries; the window translates it.
 pub const UNREACHABLE: &str = "Could not reach the model after 3 tries:";
+/// When an answer was cut off (its token limit) while it was asking for tools: their
+/// arguments may be cut short, so nothing of it runs or is kept, and the request goes again
+/// once.
+pub const CUT_OFF_AGAIN: &str = "The answer was cut off while it was asking for a tool, so \
+     nothing was run; asking again.";
+/// When that happens twice in a row: the turn ends.
+pub const CUT_OFF_TWICE: &str = "The answer was cut off twice while it was asking for a tool, \
+     so nothing was run. Say \"continue\" to try again, or ask for a smaller step.";
 
 /// Whether a failed request is worth sending again: the connection or the service failed for
 /// a moment (the CLI says so, or the network or a busy server does), not a login, a key, a
@@ -668,6 +685,25 @@ pub fn short_count(n: u64) -> String {
     }
 }
 
+/// One answer of the provider's: the calls it asks for (none for a final answer), or None
+/// when it was cut off while asking for them and nothing of it was kept; and the model the
+/// answer names.
+struct Answer {
+    calls: Option<Vec<Call>>,
+    model: Option<String>,
+}
+
+/// The model an answer names (`model`, as the APIs and the CLIs' answers give it), else the
+/// one asked for.
+fn answering_model(answer: &Value, settings: &Settings) -> Option<String> {
+    answer["model"]
+        .as_str()
+        .or(Some(settings.model()))
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned)
+}
+
 /// One tool call the model asked for.
 #[derive(Clone, Debug, PartialEq)]
 struct Call {
@@ -785,9 +821,11 @@ impl Conversation {
                 return Ok(());
             }
             let asked = std::time::Instant::now();
-            // A request that fails for a moment goes again, twice, after a short wait.
+            // A request that fails for a moment goes again, twice, after a short wait; one cut
+            // off while asking for tools, once at once.
             let mut retries = 0;
-            let calls = loop {
+            let mut cut_off = false;
+            let (calls, model) = loop {
                 let step = match self.provider {
                     Provider::Anthropic => self.anthropic_step(settings, transport, events),
                     _ => {
@@ -804,7 +842,18 @@ impl Conversation {
                     }
                 };
                 match step {
-                    Ok(calls) => break calls,
+                    Ok(Answer {
+                        calls: Some(calls),
+                        model,
+                    }) => break (calls, model),
+                    Ok(Answer { calls: None, .. }) if !cut_off && !stop() => {
+                        cut_off = true;
+                        events(Event::Notice(CUT_OFF_AGAIN.into()));
+                    }
+                    Ok(Answer { calls: None, .. }) => {
+                        events(Event::Notice(CUT_OFF_TWICE.into()));
+                        return Ok(());
+                    }
                     Err(e) if retries < NETWORK_RETRIES && retryable(&e) && !stop() => {
                         retries += 1;
                         events(Event::Retrying {
@@ -835,6 +884,8 @@ impl Conversation {
             model_seconds += asked.elapsed().as_secs_f64();
             events(Event::Answered {
                 seconds: asked.elapsed().as_secs_f64(),
+                provider: self.provider,
+                model,
             });
             if calls.is_empty() {
                 return Ok(());
@@ -1023,7 +1074,7 @@ impl Conversation {
         settings: &Settings,
         transport: &mut dyn Transport,
         events: &mut dyn FnMut(Event),
-    ) -> Result<Vec<Call>, String> {
+    ) -> Result<Answer, String> {
         let (body, beta) = anthropic_request(settings, &self.messages);
         let mut headers = vec![
             ("x-api-key", settings.api_key.trim().to_owned()),
@@ -1040,12 +1091,14 @@ impl Conversation {
         let content = answer["content"]
             .as_array()
             .ok_or_else(|| format!("Unexpected answer from {url}"))?;
+        let model = answering_model(&answer, settings);
         let mut calls = Vec::new();
+        let mut said = Vec::new();
         for block in content {
             match block["type"].as_str() {
                 Some("text") => {
                     if let Some(text) = block["text"].as_str().filter(|t| !t.trim().is_empty()) {
-                        events(Event::Text(text.to_owned()));
+                        said.push(Event::Text(text.to_owned()));
                     }
                 }
                 Some("tool_use") => calls.push(Call {
@@ -1053,7 +1106,7 @@ impl Conversation {
                     name: block["name"].as_str().unwrap_or_default().to_owned(),
                     arguments: Ok(block["input"].clone()),
                 }),
-                Some("fallback") => events(Event::Notice(format!(
+                Some("fallback") => said.push(Event::Notice(format!(
                     "{} declined; {} answered instead.",
                     block["from"]["model"].as_str().unwrap_or("The model"),
                     block["to"]["model"].as_str().unwrap_or("another model"),
@@ -1061,25 +1114,40 @@ impl Conversation {
                 _ => {}
             }
         }
-        // Everything goes back as it came, thinking blocks included. An empty answer (a
-        // refusal before any output) cannot be sent back, and is not needed.
+        let stop_reason = answer["stop_reason"].as_str();
+        // Cut off while writing its tool calls: their input may be cut short. Nothing of it
+        // is shown, run or kept; the loop asks again.
+        if stop_reason == Some("max_tokens") && !calls.is_empty() {
+            return Ok(Answer { calls: None, model });
+        }
+        said.into_iter().for_each(&mut *events);
+        // A refused answer is not kept: a tool_use in it would never get its result, and
+        // Claude refuses every later request whose history has a tool_use left unanswered.
+        // The person's next message joins their last turn.
+        if stop_reason == Some("refusal") {
+            events(Event::Notice(
+                "The model declined this request. Try asking another way.".into(),
+            ));
+            return Ok(Answer {
+                calls: Some(Vec::new()),
+                model,
+            });
+        }
+        // Everything goes back as it came, thinking blocks included. An empty answer cannot
+        // be sent back, and is not needed.
         if !content.is_empty() {
             self.messages
                 .push(json!({"role": "assistant", "content": content.clone()}));
         }
-        match answer["stop_reason"].as_str() {
-            Some("refusal") => {
-                events(Event::Notice(
-                    "The model declined this request. Try asking another way.".into(),
-                ));
-                return Ok(Vec::new());
-            }
-            Some("max_tokens") if calls.is_empty() => events(Event::Notice(
+        if stop_reason == Some("max_tokens") {
+            events(Event::Notice(
                 "The answer was cut off: say \"continue\" for the rest.".into(),
-            )),
-            _ => {}
+            ));
         }
-        Ok(calls)
+        Ok(Answer {
+            calls: Some(calls),
+            model,
+        })
     }
 
     fn push_anthropic_results(&mut self, results: Vec<(Call, ToolResult)>) {
@@ -1122,7 +1190,7 @@ impl Conversation {
         transport: &mut dyn Transport,
         events: &mut dyn FnMut(Event),
         effort: Option<&str>,
-    ) -> Result<Vec<Call>, String> {
+    ) -> Result<Answer, String> {
         let mut body = openai_request(settings, &self.messages);
         if let Some(effort) = effort
             && self.provider.is_cli()
@@ -1146,14 +1214,33 @@ impl Conversation {
         if !message.is_object() {
             return Err(format!("Unexpected answer from {url}"));
         }
-        let text = message["content"].as_str().unwrap_or_default();
-        if !text.trim().is_empty() {
-            events(Event::Text(text.to_owned()));
+        let model = answering_model(&answer, settings);
+        if let Some(log) = answer.get("x_cli_log") {
+            events(Event::Log(log.clone()));
         }
+        let finish = choice["finish_reason"].as_str();
+        // Words as a string, or as text parts (some compatible servers send those).
+        let text = match &message["content"] {
+            Value::String(text) => text.clone(),
+            Value::Array(parts) => parts
+                .iter()
+                .filter_map(|p| p["text"].as_str())
+                .collect::<Vec<_>>()
+                .join(""),
+            _ => String::new(),
+        };
         let tool_calls = message["tool_calls"]
             .as_array()
             .cloned()
             .unwrap_or_default();
+        // Cut off while writing its tool calls: their arguments may be cut short. Nothing of
+        // it is shown, run or kept; the loop asks again.
+        if finish == Some("length") && !tool_calls.is_empty() {
+            return Ok(Answer { calls: None, model });
+        }
+        if !text.trim().is_empty() {
+            events(Event::Text(text.clone()));
+        }
         let calls: Vec<Call> = tool_calls
             .iter()
             .map(|c| {
@@ -1172,14 +1259,36 @@ impl Conversation {
                 }
             })
             .collect();
-        // Only the fields every compatible server accepts go back.
-        let mut kept = json!({"role": "assistant", "content": message["content"].clone()});
+        // Only the fields every compatible server accepts go back. An answer with neither
+        // words nor tool calls (content null: a refusal, a safety block) is not a message a
+        // server takes back: a refusal goes back as its words, anything else is left out.
+        let refusal = message["refusal"]
+            .as_str()
+            .map(str::trim)
+            .filter(|r| !r.is_empty());
         if !tool_calls.is_empty() {
-            kept["tool_calls"] = Value::Array(tool_calls);
+            self.messages.push(json!({
+                "role": "assistant",
+                "content": message["content"].clone(),
+                "tool_calls": tool_calls,
+            }));
+        } else if !text.trim().is_empty() {
+            self.messages
+                .push(json!({"role": "assistant", "content": text}));
+        } else if let Some(refusal) = refusal {
+            events(Event::Notice(format!("The model declined: {refusal}")));
+            self.messages
+                .push(json!({"role": "assistant", "content": refusal}));
+        } else if !matches!(finish, Some("content_filter" | "length")) {
+            events(Event::Notice(format!(
+                "The model sent back an empty answer{}. Try asking another way.",
+                finish
+                    .map(|f| format!(" (finish reason: {f})"))
+                    .unwrap_or_default()
+            )));
         }
-        self.messages.push(kept);
-        match choice["finish_reason"].as_str() {
-            Some("length") if calls.is_empty() => events(Event::Notice(
+        match finish {
+            Some("length") => events(Event::Notice(
                 "The answer was cut off: say \"continue\" for the rest.".into(),
             )),
             Some("content_filter") => events(Event::Notice(
@@ -1187,7 +1296,10 @@ impl Conversation {
             )),
             _ => {}
         }
-        Ok(calls)
+        Ok(Answer {
+            calls: Some(calls),
+            model,
+        })
     }
 
     fn push_openai_results(&mut self, results: Vec<(Call, ToolResult)>) {
@@ -1370,6 +1482,402 @@ fn said(message: &Value) -> Option<Value> {
     let text = message["content"].as_str().unwrap_or_default().trim();
     (message["role"] == "assistant" && !text.is_empty())
         .then(|| json!({"role": "assistant", "content": text}))
+}
+
+/// Number of most recent tool results always kept intact by [`compact_stateless_messages`].
+const STATELESS_RECENT_TOOLS: usize = 2;
+/// Tool results no longer than this (bytes) are already concise and never compacted.
+const STATELESS_MIN_COMPACT_BYTES: usize = 200;
+
+fn transcript_text_of(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// A JSON schema's type in a few words: `string`, `number`, `a|b|c`, `array of number`, and an
+/// object with its fields, `{piece: string, from_cm?: number}`, three levels deep at most.
+fn transcript_type_at(spec: &Value, depth: usize) -> String {
+    if let Some(options) = spec["enum"].as_array() {
+        return options
+            .iter()
+            .map(|o| o.as_str().map_or_else(|| o.to_string(), str::to_owned))
+            .collect::<Vec<_>>()
+            .join("|");
+    }
+    match spec["type"].as_str() {
+        Some("array") => format!("array of {}", transcript_type_at(&spec["items"], depth + 1)),
+        Some("object") if depth < 3 => match spec["properties"].as_object() {
+            Some(fields) if !fields.is_empty() => {
+                let required: Vec<&str> = spec["required"]
+                    .as_array()
+                    .map(|r| r.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                let fields: Vec<String> = fields
+                    .iter()
+                    .map(|(name, field)| {
+                        let optional = if required.contains(&name.as_str()) {
+                            ""
+                        } else {
+                            "?"
+                        };
+                        format!("{name}{optional}: {}", transcript_type_at(field, depth + 1))
+                    })
+                    .collect();
+                format!("{{{}}}", fields.join(", "))
+            }
+            _ => "object".to_owned(),
+        },
+        Some(kind) => kind.to_owned(),
+        None => "value".to_owned(),
+    }
+}
+
+/// Format the declared tools list in plain text for CLI transcripts.
+pub fn transcript_tools_text(history: &Value) -> String {
+    let Some(tools) = history["tools"].as_array() else {
+        return String::new();
+    };
+    let mut out = String::from(
+        "TOOLS (name(arguments): what it does; ? marks an optional argument; give the \
+         arguments as one JSON object)\n",
+    );
+    for t in tools {
+        let f = &t["function"];
+        let required: Vec<&str> = f["parameters"]["required"]
+            .as_array()
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let arguments: Vec<String> = f["parameters"]["properties"]
+            .as_object()
+            .map(|props| {
+                props
+                    .iter()
+                    .map(|(name, spec)| {
+                        let optional = if required.contains(&name.as_str()) {
+                            ""
+                        } else {
+                            "?"
+                        };
+                        let mut kind = transcript_type_at(spec, 0);
+                        if let Some(about) = spec["description"].as_str() {
+                            kind.push_str(&format!(" ({about})"));
+                        }
+                        format!("{name}{optional}: {kind}")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "- {}({}): {}\n",
+            f["name"].as_str().unwrap_or(""),
+            arguments.join(", "),
+            f["description"].as_str().unwrap_or("")
+        ));
+    }
+    out
+}
+
+/// Format a single non-system message line(s) for CLI transcripts (used verbatim by
+/// prompt-cached CLIs so prefix blocks stay byte-stable).
+pub fn format_transcript_message(message: &Value) -> String {
+    let mut out = String::new();
+    let text = transcript_text_of(&message["content"]);
+    match message["role"].as_str() {
+        Some("user") => out.push_str(&format!("PERSON: {text}\n")),
+        Some("tool") => out.push_str(&format!("RESULT: {text}\n")),
+        _ => {
+            if !text.trim().is_empty() {
+                out.push_str(&format!("ASSISTANT: {text}\n"));
+            }
+            for call in message["tool_calls"].as_array().into_iter().flatten() {
+                out.push_str(&format!(
+                    "CALL {} {}\n",
+                    call["function"]["name"].as_str().unwrap_or(""),
+                    call["function"]["arguments"].as_str().unwrap_or("{}")
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn effective_tool_call(call: &Value) -> (String, Value) {
+    let raw_name = call["function"]["name"].as_str().unwrap_or("");
+    let raw_args = call["function"]["arguments"].as_str().unwrap_or("{}");
+    let parsed_args: Value = serde_json::from_str(raw_args).unwrap_or(Value::Null);
+    if raw_name == "use_tool"
+        && let Some(inner) = parsed_args["name"].as_str()
+    {
+        return (inner.to_owned(), parsed_args["arguments"].clone());
+    }
+    (raw_name.to_owned(), parsed_args)
+}
+
+fn piece_key_for(args: &Value, parsed_result: Option<&Value>) -> String {
+    args.get("piece")
+        .and_then(Value::as_str)
+        .or_else(|| parsed_result.and_then(|v| v.get("id").and_then(Value::as_str)))
+        .or_else(|| parsed_result.and_then(|v| v.get("piece").and_then(Value::as_str)))
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn is_full_scene_summary(parsed: Option<&Value>) -> bool {
+    let Some(obj) = parsed.and_then(Value::as_object) else {
+        return false;
+    };
+    obj.contains_key("pieces") && !obj.contains_key("unchanged") && !obj.contains_key("changes")
+}
+
+fn compact_tool_digest(tool: &str, args: &Value, text: &str, parsed: Option<&Value>) -> String {
+    match tool {
+        "scene_summary" => {
+            if let Some(v) = parsed {
+                let pieces = v["pieces"].as_array().map(Vec::len);
+                let seams = v["seams"].as_array().map(Vec::len);
+                match (pieces, seams) {
+                    (Some(p), Some(s)) => format!(
+                        "(earlier scene_summary compacted: {p} pieces, {s} seams; see latest scene_summary)"
+                    ),
+                    _ => format!(
+                        "(earlier scene_summary diff compacted: {} bytes; see latest scene_summary)",
+                        text.len()
+                    ),
+                }
+            } else {
+                format!(
+                    "(earlier scene_summary compacted: {} bytes; see latest scene_summary)",
+                    text.len()
+                )
+            }
+        }
+        "piece_detail" => {
+            let piece = piece_key_for(args, parsed);
+            let label = if piece.is_empty() {
+                "piece".to_owned()
+            } else {
+                format!("'{piece}'")
+            };
+            if let Some(v) = parsed {
+                let pts = v["points"].as_array().map_or(0, Vec::len);
+                let segs = v["segments"].as_array().map_or(0, Vec::len);
+                format!(
+                    "(earlier piece_detail for {label} compacted: {pts} points, {segs} segments; see latest piece_detail)"
+                )
+            } else {
+                format!(
+                    "(earlier piece_detail for {label} compacted: {} bytes; see latest piece_detail)",
+                    text.len()
+                )
+            }
+        }
+        "more_tools" | "edit_ops" | "command_list" | "guide" => {
+            let count = parsed.and_then(|v| {
+                v.as_array()
+                    .map(Vec::len)
+                    .or_else(|| v["tools"].as_array().map(Vec::len))
+                    .or_else(|| v["commands"].as_array().map(Vec::len))
+                    .or_else(|| v["ops"].as_array().map(Vec::len))
+            });
+            match count {
+                Some(n) => format!(
+                    "(earlier {tool} output compacted: {n} entries; call {tool} again if needed)"
+                ),
+                None => format!(
+                    "(earlier {tool} output compacted: {} bytes; call {tool} again if needed)",
+                    text.len()
+                ),
+            }
+        }
+        "check_garment" => {
+            if let Some(v) = parsed {
+                let ok = v["ok"].as_bool().unwrap_or(false);
+                let problems = v["problems"].as_array().map_or(0, Vec::len);
+                let open = v["seams"]["open"]
+                    .as_array()
+                    .map(Vec::len)
+                    .or_else(|| v["seams"]["open"].as_u64().map(|n| n as usize))
+                    .unwrap_or(0);
+                format!(
+                    "(earlier check_garment compacted: ok={ok}, {problems} problem(s), {open} open seam(s); see latest check_garment)"
+                )
+            } else {
+                format!(
+                    "(earlier check_garment compacted: {} bytes; see latest check_garment)",
+                    text.len()
+                )
+            }
+        }
+        "simulate" | "garment_spec" => {
+            if let Some(v) = parsed {
+                let ok = v["check"]["ok"].as_bool().unwrap_or(false);
+                let open = v["seams"]["open"].as_array().map_or(0, Vec::len);
+                let stopped = v["stopped"].as_str().unwrap_or("finished");
+                format!(
+                    "(earlier {tool} result compacted: {stopped}, ok={ok}, {open} open seam(s); see latest)"
+                )
+            } else {
+                format!("(earlier {tool} result compacted: {} bytes)", text.len())
+            }
+        }
+        _ => text.to_owned(),
+    }
+}
+
+/// Compact superseded verbose read-only tool payloads (`scene_summary`, `piece_detail`,
+/// `more_tools`, `edit_ops`, `command_list`, `guide`, verbose `check_garment` / `simulate`
+/// details) from older turns for stateless CLIs that do not cache prefixes across requests.
+///
+/// Always keeps system/user messages, assistant prose, recent tool turns, errors, the newest
+/// `scene_summary` (and newest full snapshot if followed only by diffs), the newest
+/// `piece_detail` per piece, and the newest `check_garment` / `simulate` result intact.
+pub fn compact_stateless_messages(messages: &[Value]) -> Vec<Value> {
+    use std::collections::{HashMap, VecDeque};
+
+    let mut call_by_id: HashMap<String, (String, Value)> = HashMap::new();
+    let mut pending_calls: VecDeque<(String, Value)> = VecDeque::new();
+    let mut tool_meta: Vec<Option<(String, Value)>> = vec![None; messages.len()];
+    let mut tool_indices: Vec<usize> = Vec::new();
+
+    for (i, m) in messages.iter().enumerate() {
+        match m["role"].as_str() {
+            Some("assistant") => {
+                for call in m["tool_calls"].as_array().into_iter().flatten() {
+                    let info = effective_tool_call(call);
+                    if let Some(id) = call["id"].as_str() {
+                        call_by_id.insert(id.to_owned(), info.clone());
+                    }
+                    pending_calls.push_back(info);
+                }
+            }
+            Some("tool") => {
+                let info = m["tool_call_id"]
+                    .as_str()
+                    .and_then(|id| call_by_id.get(id).cloned())
+                    .or_else(|| pending_calls.pop_front());
+                tool_meta[i] = info;
+                tool_indices.push(i);
+            }
+            _ => {}
+        }
+    }
+
+    let recent_cutoff = tool_indices.len().saturating_sub(STATELESS_RECENT_TOOLS);
+    let mut latest_scene_any: Option<usize> = None;
+    let mut latest_scene_full: Option<usize> = None;
+    let mut latest_piece_detail: HashMap<String, usize> = HashMap::new();
+    let mut latest_check: Option<usize> = None;
+    let mut latest_sim: Option<usize> = None;
+
+    for &idx in &tool_indices {
+        let Some((tool, args)) = tool_meta[idx].as_ref() else {
+            continue;
+        };
+        let text = transcript_text_of(&messages[idx]["content"]);
+        let parsed: Option<Value> = serde_json::from_str(&text).ok();
+        match tool.as_str() {
+            "scene_summary" => {
+                latest_scene_any = Some(idx);
+                if is_full_scene_summary(parsed.as_ref()) {
+                    latest_scene_full = Some(idx);
+                }
+            }
+            "piece_detail" => {
+                let key = piece_key_for(args, parsed.as_ref());
+                latest_piece_detail.insert(key, idx);
+            }
+            "check_garment" => latest_check = Some(idx),
+            "simulate" | "garment_spec" => latest_sim = Some(idx),
+            _ => {}
+        }
+    }
+
+    let mut pos_by_idx: HashMap<usize, usize> = HashMap::with_capacity(tool_indices.len());
+    for (pos, &idx) in tool_indices.iter().enumerate() {
+        pos_by_idx.insert(idx, pos);
+    }
+
+    messages
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            if m["role"] != "tool" {
+                return m.clone();
+            }
+            let Some(&pos) = pos_by_idx.get(&i) else {
+                return m.clone();
+            };
+            if pos >= recent_cutoff {
+                return m.clone();
+            }
+            let Some((tool, args)) = tool_meta[i].as_ref() else {
+                return m.clone();
+            };
+            let text = transcript_text_of(&m["content"]);
+            if text.len() <= STATELESS_MIN_COMPACT_BYTES {
+                return m.clone();
+            }
+            let parsed: Option<Value> = serde_json::from_str(&text).ok();
+            let keep = match tool.as_str() {
+                "scene_summary" => {
+                    Some(i) == latest_scene_any
+                        || (Some(i) == latest_scene_full && latest_scene_any.is_some_and(|a| a > i))
+                }
+                "piece_detail" => {
+                    let key = piece_key_for(args, parsed.as_ref());
+                    latest_piece_detail.get(&key) == Some(&i)
+                }
+                "more_tools" | "edit_ops" | "command_list" | "guide" => false,
+                "check_garment" => Some(i) == latest_check,
+                "simulate" | "garment_spec" => {
+                    Some(i) == latest_sim
+                        || text.len() <= 350
+                        || parsed
+                            .as_ref()
+                            .is_some_and(|v| v.get("problem").is_some_and(|p| !p.is_null()))
+                }
+                _ => true,
+            };
+            if keep {
+                return m.clone();
+            }
+            let mut compacted = m.clone();
+            compacted["content"] = json!(compact_tool_digest(tool, args, &text, parsed.as_ref()));
+            compacted
+        })
+        .collect()
+}
+
+/// Plain-text transcript of a conversation for stateless CLIs (Antigravity, Codex): system
+/// message, one-line tool list, then each turn with superseded verbose read-only tool payloads
+/// compacted while keeping the newest scene/piece/check state and recent turns intact.
+pub fn stateless_transcript(history: &Value) -> String {
+    let mut out = String::new();
+    let raw_messages = history["messages"].as_array().cloned().unwrap_or_default();
+    for m in raw_messages.iter().filter(|m| m["role"] == "system") {
+        out.push_str("SYSTEM\n");
+        out.push_str(&transcript_text_of(&m["content"]));
+        out.push_str("\n\n");
+    }
+    let tools = transcript_tools_text(history);
+    if !tools.is_empty() {
+        out.push_str(&tools);
+        out.push('\n');
+    }
+    out.push_str("CONVERSATION\n");
+    let messages = compact_stateless_messages(&raw_messages);
+    for m in messages.iter().filter(|m| m["role"] != "system") {
+        out.push_str(&format_transcript_message(m));
+    }
+    out
 }
 
 /// The Messages API request, and whether it needs the fallback beta header.
@@ -2087,7 +2595,8 @@ picture the person attached",
                 &mut transport,
                 &mut |_, _| ToolResult::text("Coloured it red"),
                 &mut |e| {
-                    timed += usize::from(matches!(e, Event::Answered { seconds } if seconds >= 0.))
+                    timed +=
+                        usize::from(matches!(e, Event::Answered { seconds, .. } if seconds >= 0.))
                 },
                 &|| false,
             );
@@ -2407,6 +2916,267 @@ picture the person attached",
                 .unwrap()
                 .contains("not valid JSON")
         );
+    }
+
+    /// Whether a Claude request's history can be sent: roles alternate from the person's,
+    /// no message is empty, and every tool_use is answered by a tool_result in the next one.
+    fn claude_history_is_valid(messages: &Value) -> Result<(), String> {
+        let messages = messages.as_array().ok_or("no messages")?;
+        for (k, m) in messages.iter().enumerate() {
+            let role = if k % 2 == 0 { "user" } else { "assistant" };
+            if m["role"] != role {
+                return Err(format!("message {k} is {}, not {role}", m["role"]));
+            }
+            let content = m["content"]
+                .as_array()
+                .ok_or(format!("message {k}: no blocks"))?;
+            if content.is_empty() {
+                return Err(format!("message {k} is empty"));
+            }
+            let answered: Vec<&str> = messages
+                .get(k + 1)
+                .and_then(|next| next["content"].as_array())
+                .into_iter()
+                .flatten()
+                .filter(|b| b["type"] == "tool_result")
+                .filter_map(|b| b["tool_use_id"].as_str())
+                .collect();
+            for block in content.iter().filter(|b| b["type"] == "tool_use") {
+                let id = block["id"].as_str().unwrap_or_default();
+                if !answered.contains(&id) {
+                    return Err(format!("tool_use {id} in message {k} has no result"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether an OpenAI-format request's history can be sent: every assistant message has
+    /// words or tool calls, and every tool call is answered by a tool message after it.
+    fn openai_history_is_valid(messages: &Value) -> Result<(), String> {
+        let messages = messages.as_array().ok_or("no messages")?;
+        for (k, m) in messages.iter().enumerate() {
+            if m["role"] != "assistant" {
+                continue;
+            }
+            let calls = m["tool_calls"].as_array().map_or(0, Vec::len);
+            if calls == 0 && m["content"].as_str().is_none_or(|t| t.trim().is_empty()) {
+                return Err(format!(
+                    "assistant message {k} has neither words nor calls: {m}"
+                ));
+            }
+            for call in m["tool_calls"].as_array().into_iter().flatten() {
+                let id = &call["id"];
+                if !messages[k + 1..]
+                    .iter()
+                    .any(|r| r["role"] == "tool" && r["tool_call_id"] == *id)
+                {
+                    return Err(format!("tool call {id} has no result"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_refusal_after_a_tool_use_leaves_a_history_claude_accepts() {
+        let mut transport = Canned::new(vec![
+            Ok(tool_round(0, &[("scene_summary", json!({}))])),
+            // Declined after it had begun asking for a tool.
+            Ok(json!({"content": [
+                {"type": "text", "text": "I will"},
+                {"type": "tool_use", "id": "refused", "name": "sew", "input": {}}
+            ], "stop_reason": "refusal"})),
+            Ok(json!({"content": [{"type": "text", "text": "Hi"}], "stop_reason": "end_turn"})),
+        ]);
+        let mut conversation = Conversation::new(Provider::Anthropic);
+        let s = settings(Provider::Anthropic);
+        let (result, events, ran) = run(&mut conversation, &s, &mut transport, "one");
+        result.unwrap();
+        assert_eq!(ran, vec![("scene_summary".to_owned(), json!({}))]);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::Notice(n) if n.contains("declined")))
+        );
+        assert!(
+            !conversation
+                .messages()
+                .iter()
+                .any(|m| m.to_string().contains("refused"))
+        );
+        run(&mut conversation, &s, &mut transport, "two").0.unwrap();
+        let next = &transport.sent[2].2["messages"];
+        claude_history_is_valid(next).unwrap();
+        // The next message joins the turn that holds the last tool results.
+        let last = next.as_array().unwrap().last().unwrap();
+        assert_eq!(last["content"][0]["type"], "tool_result");
+        assert_eq!(
+            last["content"].as_array().unwrap().last().unwrap()["text"],
+            "two"
+        );
+    }
+
+    #[test]
+    fn tool_calls_cut_off_by_the_token_limit_never_run() {
+        let cut = || {
+            Ok(json!({"content": [
+                {"type": "text", "text": "Drafting"},
+                {"type": "tool_use", "id": "cut", "name": "draft_garment", "input": {"kind": "dre"}}
+            ], "stop_reason": "max_tokens"}))
+        };
+        // Cut off once: the same request goes again, and its answer runs.
+        let mut transport = Canned::new(vec![
+            cut(),
+            Ok(tool_round(0, &[("scene_summary", json!({}))])),
+            Ok(json!({"content": [{"type": "text", "text": "Done"}], "stop_reason": "end_turn"})),
+        ]);
+        let mut conversation = Conversation::new(Provider::Anthropic);
+        let s = settings(Provider::Anthropic);
+        let (result, events, ran) = run(&mut conversation, &s, &mut transport, "a dress");
+        result.unwrap();
+        assert_eq!(ran, vec![("scene_summary".to_owned(), json!({}))]);
+        assert_eq!(
+            transport.sent[1].2, transport.sent[0].2,
+            "asked again unchanged"
+        );
+        assert!(events.contains(&Event::Notice(CUT_OFF_AGAIN.into())));
+        assert!(!events.contains(&Event::Text("Drafting".into())));
+        claude_history_is_valid(&json!(conversation.messages())).unwrap();
+        assert!(
+            !conversation
+                .messages()
+                .iter()
+                .any(|m| m.to_string().contains("\"cut\""))
+        );
+        // Cut off twice: the turn ends, nothing ran, and the next request is valid.
+        let mut transport = Canned::new(vec![
+            cut(),
+            cut(),
+            Ok(json!({"content": [{"type": "text", "text": "Hi"}], "stop_reason": "end_turn"})),
+        ]);
+        let mut conversation = Conversation::new(Provider::Anthropic);
+        let (result, events, ran) = run(&mut conversation, &s, &mut transport, "a dress");
+        result.unwrap();
+        assert!(ran.is_empty());
+        assert_eq!(events.last(), Some(&Event::Notice(CUT_OFF_TWICE.into())));
+        assert_eq!(conversation.messages().len(), 1);
+        run(&mut conversation, &s, &mut transport, "continue")
+            .0
+            .unwrap();
+        claude_history_is_valid(&transport.sent[2].2["messages"]).unwrap();
+        // The same through an OpenAI-compatible API: finish_reason length.
+        let mut transport = Canned::new(vec![
+            Ok(
+                json!({"choices": [{"message": {"role": "assistant", "content": null, "tool_calls": [
+                {"id": "a", "type": "function", "function": {"name": "simulate", "arguments": "{\"sec"}}
+            ]}, "finish_reason": "length"}]}),
+            ),
+            Ok(
+                json!({"choices": [{"message": {"role": "assistant", "content": "Ready."},
+                "finish_reason": "stop"}]}),
+            ),
+        ]);
+        let mut conversation = Conversation::new(Provider::OpenAi);
+        let mut s = settings(Provider::OpenAi);
+        s.model = "some-model".into();
+        let (result, events, ran) = run(&mut conversation, &s, &mut transport, "go");
+        result.unwrap();
+        assert!(ran.is_empty());
+        assert!(events.contains(&Event::Notice(CUT_OFF_AGAIN.into())));
+        openai_history_is_valid(&json!(conversation.messages())).unwrap();
+    }
+
+    #[test]
+    fn an_openai_refusal_with_no_content_is_kept_as_words() {
+        let mut transport = Canned::new(vec![
+            Ok(
+                json!({"model": "gpt-test-1", "choices": [{"message": {"role": "assistant",
+                "content": null, "refusal": "I can't help with that."}, "finish_reason": "stop"}]}),
+            ),
+            // A safety block: nothing at all.
+            Ok(
+                json!({"choices": [{"message": {"role": "assistant", "content": null},
+                "finish_reason": "stop"}]}),
+            ),
+            Ok(
+                json!({"choices": [{"message": {"role": "assistant", "content": "Hi"},
+                "finish_reason": "stop"}]}),
+            ),
+        ]);
+        let mut conversation = Conversation::new(Provider::OpenAi);
+        let mut s = settings(Provider::OpenAi);
+        s.model = "some-model".into();
+        let mut answered = Vec::new();
+        conversation
+            .turn(
+                &s,
+                "one",
+                &mut transport,
+                &mut |_, _| ToolResult::text("x"),
+                &mut |e| answered.push(e),
+                &|| false,
+            )
+            .unwrap();
+        assert!(answered.contains(&Event::Notice(
+            "The model declined: I can't help with that.".into()
+        )));
+        // Who answered, as the answer names it.
+        assert!(answered.iter().any(|e| matches!(e,
+            Event::Answered { provider: Provider::OpenAi, model: Some(m), .. } if m == "gpt-test-1")));
+        assert_eq!(
+            conversation.messages().last().unwrap()["content"],
+            "I can't help with that."
+        );
+        let (result, events, _) = run(&mut conversation, &s, &mut transport, "two");
+        result.unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::Notice(n) if n.contains("empty answer")))
+        );
+        // Nothing was kept of the empty answer.
+        assert_eq!(conversation.messages().last().unwrap()["role"], "user");
+        run(&mut conversation, &s, &mut transport, "three")
+            .0
+            .unwrap();
+        for (_, _, body) in &transport.sent {
+            openai_history_is_valid(&body["messages"]).unwrap();
+        }
+        // A CLI's own log, when its answer carries one, goes to the conversation's log.
+        let log = json!({"why": "the reply says FashionCraft's tools are out of reach",
+            "events": "{\"type\":\"thread.started\"}"});
+        let mut transport = Canned::new(vec![Ok(json!({"choices": [{"message":
+            {"role": "assistant", "content": "No puedo acceder a las herramientas."}}],
+            "x_cli_log": log}))]);
+        let mut events = Vec::new();
+        Conversation::new(Provider::CodexCli)
+            .turn(
+                &settings(Provider::CodexCli),
+                "crea un camisón",
+                &mut transport,
+                &mut |_, _| ToolResult::text("x"),
+                &mut |e| events.push(e),
+                &|| false,
+            )
+            .unwrap();
+        assert!(events.contains(&Event::Log(log)));
+        // No model named by the answer: the one asked for.
+        let mut transport = Canned::new(vec![Ok(json!({"choices": [{"message":
+            {"role": "assistant", "content": "Hi"}, "finish_reason": "stop"}]}))]);
+        let mut events = Vec::new();
+        Conversation::new(Provider::OpenAi)
+            .turn(
+                &s,
+                "hi",
+                &mut transport,
+                &mut |_, _| ToolResult::text("x"),
+                &mut |e| events.push(e),
+                &|| false,
+            )
+            .unwrap();
+        assert!(events.iter().any(|e| matches!(e,
+            Event::Answered { model: Some(m), .. } if m == "some-model")));
     }
 
     #[test]

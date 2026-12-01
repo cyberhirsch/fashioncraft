@@ -73,6 +73,20 @@ impl Zone {
         Zone::Glute,
         Zone::Other,
     ];
+    /// Machine-readable identifier of this anatomical zone.
+    pub fn id(self) -> &'static str {
+        match self {
+            Zone::NeckClavicle => "neck_clavicle",
+            Zone::Axilla => "axilla",
+            Zone::GroinInseam => "groin_inseam",
+            Zone::BustChest => "bust_chest",
+            Zone::Waistline => "waistline",
+            Zone::IliacHip => "iliac_hip",
+            Zone::UpperThigh => "upper_thigh",
+            Zone::Glute => "glute",
+            Zone::Other => "other",
+        }
+    }
     /// English name, as the inspector shows it.
     pub fn label(self) -> &'static str {
         match self {
@@ -817,6 +831,62 @@ pub fn static_pressure(
         smooth_pressure(&raw, &geometry.area, &geometry.rings),
         force,
     ))
+}
+
+/// Pure-CPU trim footprints in world space for [`FeatureIndex`] attribution (buttons, zippers,
+/// piping, etc.), matching the viewport's comfort attribution.
+pub fn trim_sites(
+    template: &crate::garment::GarmentTemplate,
+    garment: &CompiledGarment,
+    x: &[DVec3],
+) -> Vec<TrimSite> {
+    let zippers = crate::garment::trims::zipper_trims(template);
+    template
+        .trims
+        .iter()
+        .chain(&zippers)
+        .map(|trim| TrimSite {
+            id: trim.id.clone(),
+            panel: trim.panel_id.clone(),
+            points: crate::garment::trims::trim_triangles(std::slice::from_ref(trim), garment, x)
+                .iter()
+                .flat_map(|t| t.points)
+                .collect(),
+        })
+        .collect()
+}
+
+/// Pure-CPU static (one-shot, no EMA) [`ComfortReport`] for `garment` at `cloth` on `avatar`,
+/// using the exact same OGC contact forces, one-ring smoothing, 9 anatomical sensitivity zones
+/// and feature attribution as [`ComfortTracker`].
+pub fn evaluate_static(
+    garment: &CompiledGarment,
+    cloth: &[DVec3],
+    avatar: &SurfaceMesh,
+    contact: &OgcSettings,
+    trims: &[TrimSite],
+    zone_weighting: bool,
+) -> Result<ComfortReport, String> {
+    let state = State {
+        x: cloth.to_vec(),
+        v: vec![DVec3::ZERO; cloth.len()],
+        time: 0.0,
+    };
+    let mut tracker = ComfortTracker::default();
+    let report = tracker.update(
+        ComfortInput {
+            garment,
+            state: &state,
+            avatar,
+            contact,
+        },
+        ComfortOptions {
+            alpha: 1.0,
+            zone_weighting,
+        },
+        || trims.to_vec(),
+    )?;
+    Ok(report.clone())
 }
 
 fn percentile(values: &mut [f64], q: f64) -> f64 {

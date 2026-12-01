@@ -478,7 +478,9 @@ pub fn tools() -> Vec<Tool> {
              window) and give them to pieces: weight gsm, thickness_mm, the strip test (strip \
              width, gauge length and readings of load_g → stretched length_mm along warp, weft \
              and bias), the cantilever overhang along warp and weft (mm, at 41.5°) and the slide \
-             angle (friction). It runs virtual tests, so it takes some seconds.",
+             angle (friction). It runs virtual tests, so it takes some seconds. Without pieces \
+             the fabric goes to every piece. A slide angle also sets the simulation's friction, \
+             a simulation setting that Undo does not restore (the reply says how).",
             object(
                 json!({
                     "name": {"type": "string"},

@@ -1,6 +1,7 @@
 //! The agent tools, the window's connection file and the MCP server of `fashioncraft-cli mcp`.
 use fashioncraft::agent::{
-    AppLink, Connection, Content, ToolResult, handle_mcp, plain_name, same_token, serve_mcp, tools,
+    AppLink, Connection, Content, ToolResult, handle_mcp, plain_name, project_copy_path,
+    same_token, serve_mcp, tools,
 };
 use serde_json::{Value, json};
 
@@ -71,6 +72,34 @@ fn the_mcp_server_initializes_lists_tools_and_forwards_calls() {
     let listed = list["result"]["tools"].as_array().unwrap();
     assert_eq!(listed.len(), tools().len());
     assert!(listed.iter().all(|t| t["inputSchema"]["type"] == "object"));
+    // A tool that writes a file, the project's notes or a setting is never read-only.
+    let read_only = |name: &str| {
+        listed.iter().find(|t| t["name"] == name).unwrap()["annotations"]["readOnlyHint"]
+            .as_bool()
+            .unwrap()
+    };
+    for writes in [
+        "save_project",
+        "export_garment",
+        "render",
+        "project_notes",
+        "render_settings",
+        "camera",
+        "measure_fabric",
+        "points_of_measure",
+        "sew",
+    ] {
+        assert!(!read_only(writes), "{writes} is listed as read-only");
+    }
+    for reads in [
+        "scene_summary",
+        "piece_detail",
+        "screenshot",
+        "check_garment",
+        "guide",
+    ] {
+        assert!(read_only(reads), "{reads} is not listed as read-only");
+    }
     let call = handle_mcp(
         &json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                 "params": {"name": "simulate", "arguments": {"seconds": 3}}}),
@@ -205,4 +234,35 @@ fn base64_matches_the_standard_alphabet_and_padding() {
     assert_eq!(unbase64("Zm9v").unwrap(), b"foo");
     assert_eq!(unbase64("Zg").unwrap(), b"f");
     assert!(unbase64("Z").is_none() && unbase64("Zm9*").is_none());
+}
+
+#[test]
+fn save_project_never_replaces_a_file_unless_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let fresh = project_copy_path(dir.path(), "summer-tee", false).unwrap();
+    assert_eq!(fresh, dir.path().join("summer-tee.json"));
+    assert_eq!(
+        project_copy_path(dir.path(), "summer-tee.json", false).unwrap(),
+        fresh
+    );
+    std::fs::write(&fresh, "{}").unwrap();
+    let refused = project_copy_path(dir.path(), "summer-tee", false).unwrap_err();
+    assert!(
+        refused.contains("already exists") && refused.contains("overwrite true"),
+        "{refused}"
+    );
+    assert_eq!(
+        project_copy_path(dir.path(), "summer-tee", true).unwrap(),
+        fresh
+    );
+    assert!(project_copy_path(dir.path(), "../elsewhere", true).is_err());
+    let save = tools()
+        .into_iter()
+        .find(|t| t.name == "save_project")
+        .unwrap();
+    assert_eq!(
+        save.input_schema["properties"]["overwrite"]["type"],
+        "boolean"
+    );
+    assert_eq!(save.input_schema["required"], json!(["name"]));
 }
