@@ -16,7 +16,7 @@ Every field is optional; a spec says only what it knows.
 
 | Field | Values | Default |
 |---|---|---|
-| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`), `jacket` (`bomber`, `hoodie`, `coat`, `blazer`), `trousers` (`pants`, `cargo`, `shorts`), `jumpsuit` (`overalls`), `cape` (`cloak`), `underwear` (`boxer_briefs`, `boxers`, `trunks`, `briefs`, `panties`, `bikini_bottom`, `bralette`, `bra`, `bikini_top`, `bikini`, `underwear_set`) | `dress` |
+| `kind` | `dress`, `top`, `skirt`, `bodysuit` (also read: `leotard`, `swimsuit`, `one_piece`), `jacket` (`bomber`, `hoodie`, `coat`, `blazer`), `trousers` (`pants`, `cargo`, `shorts`), `jumpsuit` (`overalls`), `cape` (`cloak`), `underwear` (`boxer_briefs`, `boxers`, `trunks`, `briefs`, `panties`, `bikini_bottom`, `bralette`, `bra`, `bikini_top`, `bikini`, `underwear_set`), `polo` (`polo_shirt`, `shirt`, `button_up`) | `dress` |
 | `silhouette` | `fitted` (close, straight skirt), `a_line`, `fit_and_flare` (full skirt), `shift` (loose) | `a_line` |
 | `length` | tops: `crop`, `waist`, `hip`; dresses and skirts: `mini`, `knee`, `midi`, `ankle`, `floor` | `hip` for tops, `knee` otherwise |
 | `length_cm` | instead of `length`: the skirt from the waist down, or a top from the shoulder | |
@@ -35,10 +35,12 @@ Every field is optional; a spec says only what it knows.
 | `leg_cut` | a bodysuit's or briefs' leg openings at the side: `low`, `classic`, `high` | `classic` |
 | `style_cuts` | style lines and colour blocks, up to 8, applied in order (see below); dresses, tops, skirts and bodysuits only | none |
 | `sleeve_style` | jackets and jumpsuits: `set_in`, `raglan` | `set_in` |
-| `collar` | jackets, jumpsuits, capes: `none`, `band_rib`, `hood`, `stand` | `none` |
-| `cuffs` | jackets and jumpsuits: `none`, `rib` | `none` |
+| `collar` | jackets, jumpsuits, capes: `none`, `band_rib`, `hood`, `stand`; jackets and jumpsuits with set-in sleeves and polos: `polo_rib`, `shirt_collar` | `none`; `polo_rib` for a polo |
+| `cuffs` | jackets, jumpsuits and polos: `none`, `rib` | `none` |
 | `hem_band` | jackets: `none`, `rib`, `waistband`; trousers: `waistband` | `none` |
-| `front_opening` | jackets, jumpsuits, capes: `closed`, `zip`, `open` | `closed`; `open` for a cape |
+| `front_opening` | jackets, jumpsuits, capes: `closed`, `zip`, `open`; polos: `placket`, `single_breasted`, `closed` | `closed`; `open` for a cape; `placket` for a polo |
+| `placket` | polos: `{depth_cm, width_cm, buttons}` | 13 cm (scaled), 3 cm, 2 buttons; buttoned to the hem: 3.5 cm, a button about every 9 cm |
+| `tipping_stripes` | polos: 1 to 3 `{color_rgb, width_mm, offset_mm}`, 8 to 15 mm wide, 0 to 30 mm in from the collar's and cuffs' outer edge; at the edge or 8 mm or more in from it, and 8 mm or more apart | none |
 | `pockets` | `none`, `patch`, `cargo` (see below) | `none` |
 | `underwear` | which underwear `kind: underwear` is: `boxer_briefs`, `briefs`, `bralette`, `bikini` (see below) | `briefs` |
 | `pouch` | boxer briefs and briefs: `flat`, `contoured`, `full` | `contoured` for boxer briefs, `flat` for briefs |
@@ -65,14 +67,19 @@ canonical kind with those fields:
 | `briefs`, `panties`, `bikini_bottom` | `underwear`, `underwear: briefs`, `fabric: stretch`, `pouch: flat` |
 | `bralette`, `bra`, `bikini_top` | `underwear`, `underwear: bralette`, `fabric: stretch` |
 | `bikini`, `underwear_set` | `underwear`, `underwear: bikini`, `fabric: stretch`, `pouch: flat` |
+| `polo`, `polo_shirt` | `polo`, `collar: polo_rib`, `front_opening: placket`, `fabric: jersey`, `straps: short_sleeves`, `cuffs: rib` |
+| `shirt`, `button_up` | `polo`, `collar: shirt_collar`, `front_opening: single_breasted`, `fabric: cotton`, `straps: long_sleeves` |
 
 So `{"kind": "bomber", "front_opening": "open"}` is an open cropped bomber, and
 `{"kind": "bomber", "straps": "sleeveless"}` a sleeveless one. Values the schema reserves for
-later (`sleeve_style: two_piece` or `kimono`, `collar: shirt_collar` or `lapel`,
-`cuffs: shirt_cuff`, `front_opening: single_breasted` or `double_breasted`, `pockets: welt`) are
-read and refused with an error that says they are not built yet; the tool's schema does not list
-them. The v3 fields on a dress, top, skirt or bodysuit are an error, as is the legacy `closure` on
-a v3 kind (it takes `front_opening`) and `style_cuts` on one.
+later (`sleeve_style: two_piece` or `kimono`, `collar: lapel`, `cuffs: shirt_cuff`,
+`front_opening: double_breasted`, `pockets: welt`) are read and refused with an error that says
+they are not built yet; the tool's schema does not list them. `front_opening: placket` and
+`single_breasted` are built on polos only; on a jacket, jumpsuit or cape they are refused with an
+error that says so. The v3 fields on a dress, top, skirt or bodysuit are an error (`collar`,
+`cuffs` and `front_opening` are a polo's too), as are `placket` and `tipping_stripes` on anything
+but a polo, the legacy `closure` on a v3 kind (it takes `front_opening`) and `style_cuts` on a v3
+kind or a polo.
 
 The garment's fabric is named by its preset: a spec cut from `stretch` makes a template whose
 fabric id is `stretch`, every piece cut from it and its colour keyed by it, so `piece_detail` and
@@ -124,7 +131,12 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
 
 - **Bodice block.** Bust and waist girths, the shoulder line (the shoulder joints and 9 cm), the
   underarm, the bust and waist heights and the torso's girth every 2 cm all come from the avatar
-  (`Body::measure`). Ease: 8 cm at the bust (3 cm strapless, 10 cm for a shift), 3 cm at the
+  (`Body::measure`). The underarm is the armhole's depth (a fifth of the bust with ease, deeper
+  for a wide sleeve), held 6.5 cm above the waist at the least and 1 cm under the avatar's own
+  armpit at the most (`Body::underarm_y`, the highest horizontal section in which an upper arm
+  is a loop of its own). On a curvy short-waisted body the armhole's depth from the bust alone
+  reached into the waist and the bodice was refused ("This avatar's waist is too close to its
+  underarm"). Ease: 8 cm at the bust (3 cm strapless, 10 cm for a shift), 3 cm at the
   waist. The difference between bust and waist is taken in at the side seams, up to 2.5 cm a
   quarter, and the rest by a waist dart in each quarter, front at the bust point, back halfway to
   the side. The darts are cut into the
@@ -133,6 +145,18 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
   and the skirt (or a top's hem) widens to the hip below; its bust dart is a third of a fitted
   bodice's, since its ease leaves room over the bust (cut out to the hip from the underarm and
   with a full dart, its side seams stood out in fins under the arms).
+  Bust darts (`bust-dart-right`, `bust-dart-left`, in the side seams) are cut only on a woven
+  front over a contoured bust: never on a knit (`jersey`, `stretch`), which stretches over it,
+  nor where `Body::bust_projection` is 2.5 cm or less (`BUST_DART_PROJECTION`). The projection
+  is how far the torso's horizontal sections reach forward at the bust (the furthest within
+  10 cm of the bust girth's height) over the least far 6 to 16 cm under that (the ribcage).
+  Measured: a made man 0.8 cm, a 180 cm man with muscle 0.85 and weight 0.7 (101 cm chest,
+  86 cm waist) 1.0 cm, a heavy man 0.0 cm, the mannequin 2.1 cm, a made woman of average cup
+  2.2 cm, the same with cup size 0.9 5.7 cm, the mannequin reshaped to 168 cm and 104/62/111 cm
+  5.6 cm. The muscular man's athletic taper from chest to waist was read as a bust before (a
+  quarter of bust minus waist) and cut two 14 cm darts into a jersey tee. A woman whose bust
+  stands 2.5 cm or less over her ribcage now gets no bust dart either: that is the threshold
+  asked for, not a measured fit criterion.
 - **Necklines.** Each half is one cubic curve from the centre to the neck point (or a strap's
   root); `square` has a corner. A `cowl` is the front's neckline raised into an arc above its
   ends, so the edge between the straps is longer than the body under it and falls forward; the
@@ -152,14 +176,27 @@ length; a skirt is the skirt alone, its waist a little under the body's so it st
   a cap eased into the armhole and wrapped round the arm to start. Long sleeves run to the
   wrist: every MakeHuman body rests in the straight-arm draping A-pose (the forearm continues the
   upper arm with 4° of elbow flexion; see [avatar_maker](#the-straight-arm-draping-a-pose)), so a
-  tube along the shoulder → wrist line reaches the wrist. With its cuff a long sleeve ends
-  `WRIST_GAP` (2 cm) above the wrist joint, as long as the lower of the two caps' starts allows
-  (both sleeves are cut alike). Its hem is round the wrist with ease: `Body::wrist_girth` (the
+  tube along the shoulder → wrist line reaches the wrist. A long sleeve and its cuff are, at
+  rest, as long as the arm along its joints (shoulder to elbow to wrist, the shorter arm's) less
+  `WRIST_GAP` (2 cm): the 2D outline is the cloth's rest geometry and never depends on where the
+  sleeve starts in 3D (both sleeves are cut alike). Until 30 November 2026 a sleeve that had to
+  start lower on a bulky arm to clear it was cut that much shorter (`start` was subtracted from
+  its length); once the cap's seams pulled it up onto the shoulder, a 180 cm muscular man's rib
+  cuffs ended halfway up his forearms, stretched 48 %. Each sleeve now starts with its cap at
+  the shoulder joint (up to 2 cm above it, or 4 mm below; and as much higher again as its cuff
+  starts below its hem, so the two end where their rest length says), its tube widened (up to 1.7 times)
+  and lifted off the arm's axis away from the torso (up to 3.5 cm) until every point inside its
+  outline and its cuff's strip is 1.5 cm clear of the avatar's vertices
+  (`presets::sleeve_on_arm_fitted`; the corners beside the cap are not cloth and are not
+  checked). Its hem is round the wrist with ease: `Body::wrist_girth` (the
   forearm's section 2 cm above the wrist) + 8 cm, at least 23 cm on a 1.75 m body (what a hand
   passes through) and at most 0.85 of the width. The tube narrows toward the hem
   (`PanelWrap::taper_per_m`, a cone about the same axis) so the hem still starts wrapped 150°
   each way round the forearm, its underarm edges below it, and never nearer the arm's axis than
-  the wrist's radius + 2.2 cm. Wrapped as wide at the wrist as at the cap, a narrow hem's edges
+  the wrist's radius + 2.2 cm, nor than the arm's own vertices round the hem reach from its axis
+  plus 1.5 cm (a muscular forearm is not the wrist's girth over 2π). The sleeve's width is
+  `Body::upper_arm_girth` (the section halfway from shoulder to elbow) + 6 cm when that is more
+  than the 28 cm (scaled) + 6 cm it was. Wrapped as wide at the wrist as at the cap, a narrow hem's edges
   started above the forearm and its seam would have closed over it. (On MakeHuman's bent source
   pose a straight tube ran into the forearm, and long sleeves stopped 4 cm above the elbow.)
 - **Strapless.** The edge runs 7 cm above the bust and closes a centimetre under the body's girth
@@ -433,7 +470,10 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   are exactly equal front to back; the fronts (and the backs) are mirror images, so the centre and
   crotch seams are too (all `allow_ease: false`). `hem_band: waistband` adds an interfaced front
   and back waistband across both legs' waists (the legs start that much lower); cargo trousers
-  are cut wider at the hem. The panels start flat in front of and behind the legs, 3 cm clear of
+  are cut wider at the hem. Where the waist with its ease is wider than the hip (a heavy or
+  apple-shaped body) the outseam runs straight down from the waist past the hip, as wide as the
+  waist, with a note; such trousers were refused before ("The waist is wider than the hip").
+  The panels start flat in front of and behind the legs, 3 cm clear of
   every vertex of the avatar in their height and width (the dress's planes without vertices),
   each crotch fork 1.5 cm off the centre line.
 - **Jumpsuit.** With `short_sleeves`, `long_sleeves` or `wide_straps`: a jacket's shell to the
@@ -455,9 +495,9 @@ pieces in a `GarmentTemplate` v2, as the other kinds do; no document format chan
   30 cm over the shoulder line. A `stand` or `band_rib` collar or a `hood` go on as on a
   jacket.
 
-What is not built yet: tailored two-piece sleeves, shirt collars, lapels and their roll, button
-and double-breasted fronts with overlapping plackets, welt pockets, kimono sleeves and the corset
-the blueprint describes; cuffed shirt sleeves with plackets; trouser darts, a fly, belt loops
+What is not built yet: tailored two-piece sleeves, lapels and their roll, double-breasted
+fronts, button fronts on jackets (polos and shirts have them, see below), welt pockets, kimono
+sleeves and the corset the blueprint describes; cuffed shirt sleeves with plackets; trouser darts, a fly, belt loops
 and a separate jumpsuit waistband; style cuts on the v3 kinds. Rib bands are the garment's fabric,
 not a calibrated rib knit. The hood's height and the raglan's width are proportions of the
 body's height, not head or arm measurements, which `Body` does not have. The starting wraps
@@ -519,6 +559,90 @@ in its white panels near their point on the side seam: the line met the side sea
 Bowing it 5 cm toward the middle widened that angle; a 1.5 cm deeper armhole and 7.5 cm under the
 crotch (6 cm before) took the remaining armpit strain in the small panels from 40–48 % to 28–32 %
 and the crotch out of the most strained spots (32.6 % before, now under 25 %).
+
+## Polos and shirts (Pattern Compiler P1, 30 November 2026)
+
+`kind: polo` (`src/garment_spec/polo.rs`) is a top's block (the bodice front and back to the
+hip, plain, hanging straight from the underarm unless `silhouette: fitted`; set-in sleeves)
+finished by three operators of its own. `polo` and `polo_shirt` fill in a ribbed collar, a
+placket, short sleeves with ribbed arm bands and jersey; `shirt` and `button_up` a shirt collar,
+a front buttoned to the hem, long sleeves and cotton (and the summary says "shirt"). Necklines
+other than round or V are drawn round, with a note; a round one drops 4.5 cm (scaled) at the
+centre front unless `neckline_depth_cm` says otherwise, as a collar band needs (on the dress's
+7.5 cm the straight rib collar was pulled down into the U and its seam stayed a centimetre
+open). The neckline is widened (its neck points
+moved out 2 mm at a time) until it is at least `Body::neck_girth` (the neck's section 3 cm over
+the shoulder line) + 10 cm round: on the 180 cm muscular man the drafted neckline was no longer
+than his neck, and the collar sewn to it held the neck of the shirt stretched 60 % round it.
+
+- **Placket** (`front_opening: placket`). A slit is cut down the centre front of `bodice-front`
+  from the neckline: the neckline's two halves are cut at ± half the placket's width (de
+  Casteljau on their curves) and the outline closes through `slit-left`, `slit-base` and
+  `slit-right`. `placket-over` (layer 1, started 1.2 cm in front of the front) is sewn to
+  `slit-right` (the wearer's left, as a man's polo laps) and `placket-under` (layer 0, 6 mm
+  behind) to `slit-left`; both are as wide as the slit, so they overlap all along it. The under
+  placket's foot is sewn to `slit-base` and the over one's two foot corners are tacked to it
+  (`placket-box-1`, `-2`: a box tack). Buttons (`placket-button-N`, 11 mm) are trims on the under
+  placket's centre line and buttonholes (`placket-buttonhole-N`, vertical, 14 mm) on the over
+  one's at the same points, each pair fastened by a tack named as the fasten command names them
+  (`fasten:<button>:<hole>`), so the overlap is held closed in the simulation and unfastening
+  works as on any garment. Defaults: 13 cm deep (scaled with height), 3 cm wide, 2 buttons.
+- **Buttoned front** (`single_breasted`). The same slit run down to the hem: the front comes
+  apart into `bodice-front-right` and `bodice-front-left` (every seam that sewed the front sews the
+  half that has the segment), each with its placket sewn along `front-edge-right` or
+  `front-edge-left`; 3.5 cm wide, a button about every 9 cm (3 to 10).
+- **Polo collar** (`collar: polo_rib`). One piece as long as the neckline chain, from the centre
+  of the under placket's top round the back to the centre of the over placket's (seam
+  `collar-attach`, eased by a fraction of a millimetre at most where the neckline's curves are
+  measured more finely in the template), its free edge 10 % longer than that, its ends slanting
+  out (`POLO_FLARE`: cut straight, the folded fall was stretched 12.5 % across half the collar
+  round the neck's base), 2.2 cm of stand under 5.0 cm of fall (scaled), with an
+  internal line `roll-line` between them carrying a `LineFold` of 330° and strength 5: the fall
+  turns down over the outside of the stand. It starts as an upright elliptical ring round the
+  neck (`PanelWrap` with `half_width_m`, its middle at the centre back, its ends stopping apart
+  at the front), the least lifted above the highest point of its neckline chain, then the
+  narrowest, then the least moved forward or back that keeps every point 1.2 cm clear of the
+  avatar's vertices. The fold is left
+  to the simulation (the start is unfolded): a template has no field for a pre-folded start, and
+  `transfer::fold_about_line` works on a live state, not on a compiled spec.
+- **Shirt collar** (`collar: shirt_collar`). `collar-stand` (3.0 cm) sewn to the same chain and
+  `collar-fall` (4.5 cm) sewn to its top along `collar-roll`, which carries a `SeamFold` of 330°
+  and strength 12; both start in the same ring, the fall 5 mm above the stand. Jackets and
+  jumpsuits with set-in sleeves take either collar too (without plackets); raglan sleeves are
+  refused for them, since the chain does not run over a raglan's top.
+- **Tipping** (`tipping_stripes`). Each stripe is a strip of its own cut from the garment's fabric
+  in its colour (`tipping-1`… fabrics), and the rib between the outer edge and a stripe, or
+  between two stripes, a strip of the garment's colour; strips are sewn to each other and to the
+  rest of the band in order, meshed to their width (up to 12 mm), and start 3 mm apart in the
+  band's own placement, their ends following the band's (a polo collar's slant). On the collar
+  they run along the fall's free edge (the roll line stays at least 5 mm inside the rest of the
+  collar); on ribbed cuffs along their free edge, each strip closed into a ring like the cuff. A
+  band too shallow for them (a short sleeve's 3 cm arm band) has none, with a note; a shirt
+  collar takes none either. Every strip, stripe or rib between, is at least 8 mm wide
+  (`polo::MIN_STRIP_MM`): with 4 mm stripes 4 mm apart the strips shook at up to 1.8 m/s after
+  2 simulated seconds on the CPU and dragged the sleeves up to the shoulders, while 8 mm ones
+  settled (cuffs and their strips under 8.2 % strain). Real tipping is often 3 to 6 mm: that is
+  a limit of the solver at this mesh size, not of the pattern.
+- **Sleeves and cuffs.** As the other kinds' (see Straps), with ribbed cuffs (5.5 cm on a long
+  sleeve, a 3 cm arm band on a short one, scaled) sewn under the hem by `outerwear::cuff_on`. A
+  knit rib is 0.90 of the hem, but never shorter than the arm it must pass divided by 0.97, and
+  never longer than the hem: under a short sleeve the upper arm (`Body::upper_arm_girth`); on a
+  long sleeve the forearm at its fullest (`Body::forearm_girth`, the largest of eight sections
+  between elbow and wrist), and the long sleeve's hem is widened to that too. A sleeve hung from
+  the armhole of an arm abducted 40° rides up the forearm as it settles (5 to 7 cm for a plain
+  jersey top on the muscular man, the existing sleeve block): a cuff sized for the wrist ended
+  9 cm up his forearm, stretched 31 %.
+
+- **Seams.** The shoulders and every seam of the collar and the plackets are sewn eight times
+  as stiff as a new seam (`HELD_STIFFER`; other compiled seams are twice, shoulders four times):
+  the folded collar pulls on them, and at the shoulders' stiffness the collar's seam stayed
+  10.5 mm open and the shoulders 6.3 mm after 6 s on the muscular man. Seam stiffness is a
+  penalty, not a guarantee that a seam closes.
+
+What a polo does not have yet: a separate collar band facing, interfacing (`CutInfo` is left at
+its defaults), a placket folded double, women's right-over-left lapping, side vents, a shirt's
+cuffs with their own plackets, and a placket on jackets. The roll is folded by the simulation,
+not at the start.
 
 ## Underwear and swimwear
 

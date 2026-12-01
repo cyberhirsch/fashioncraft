@@ -266,8 +266,33 @@ impl TshirtMeasurements {
     }
 }
 
-/// A T-shirt drafted from `m`: a front and a back of the same outline, kimono sleeves, sewn
-/// at the shoulders, along the sleeves and down the sides, like the bundled one.
+/// How far a drafted neckline drops at the centre front, metres (standard blocks drop it
+/// 7–8 cm).
+const FRONT_NECK_DEPTH_M: f64 = 0.065;
+/// How far it drops at the centre back, metres: about 2 cm, as in standard blocks, in
+/// GarmentCode's references and in garment_spec's drafts.
+const BACK_NECK_DEPTH_M: f64 = 0.02;
+
+/// The lower corners of a drafted neckline for `panel`, whose neck points are `centre` ±
+/// `neck` on the shoulder line (y = 0). The front's are halfway out, [`FRONT_NECK_DEPTH_M`]
+/// down. The back's shallow neckline runs flat across and rises [`BACK_NECK_DEPTH_M`] over
+/// as much again at each end, at 45°: a corner the apparel DXF reader keeps (it takes turns
+/// of 30° or more), where halfway out it would turn less than 30°.
+fn neck_corners(panel: &str, centre: f64, neck: f64) -> [DVec2; 2] {
+    let (inner, depth) = if panel == "back" {
+        ((neck - BACK_NECK_DEPTH_M).max(neck / 2.), BACK_NECK_DEPTH_M)
+    } else {
+        (neck / 2., FRONT_NECK_DEPTH_M)
+    };
+    [
+        DVec2::new(centre - inner, depth),
+        DVec2::new(centre + inner, depth),
+    ]
+}
+
+/// A T-shirt drafted from `m`: a front and a back of the same outline but for the back's
+/// shallower neckline, kimono sleeves, sewn at the shoulders, along the sleeves and down the
+/// sides, like the bundled one.
 pub fn tshirt(m: &TshirtMeasurements, subdivisions: u32) -> Result<GarmentTemplate, String> {
     m.validate()?;
     let cx = 0.5;
@@ -278,7 +303,7 @@ pub fn tshirt(m: &TshirtMeasurements, subdivisions: u32) -> Result<GarmentTempla
         return Err("The shoulders are much wider than the chest".into());
     }
     let neck = (0.08 * m.shoulder_m / 0.44).min(shoulder - 0.04);
-    let (neck_depth, drop) = (0.065, 0.04);
+    let drop = 0.04;
     let armhole = ((m.bust_m + m.ease_m) * 0.26).max(0.16);
     // The sleeve slopes down and out like the bundled shirt's.
     let along = DVec2::new(0.26, 0.20).normalize();
@@ -295,10 +320,11 @@ pub fn tshirt(m: &TshirtMeasurements, subdivisions: u32) -> Result<GarmentTempla
     if (rb.x - ru.x) < 0.02 {
         return Err("The sleeve is too short for this armhole".into());
     }
+    // The front's points; the back's neckline is moved up below.
     let points: Vec<[f64; 2]> = vec![
         [cx - neck, 0.0],
-        [cx - neck / 2., neck_depth],
-        [cx + neck / 2., neck_depth],
+        [cx - neck / 2., FRONT_NECK_DEPTH_M],
+        [cx + neck / 2., FRONT_NECK_DEPTH_M],
         [cx + neck, 0.0],
         rs.to_array(),
         rt.to_array(),
@@ -320,11 +346,16 @@ pub fn tshirt(m: &TshirtMeasurements, subdivisions: u32) -> Result<GarmentTempla
     let shift = 0.01 - left;
     let mut template = basic(GarmentKind::Tshirt, subdivisions);
     for panel in &mut template.panels {
+        let corners = neck_corners(&panel.id, cx + shift, neck);
         if let Some(polygon) = panel.polygon.as_mut() {
             polygon.points = points
                 .iter()
                 .map(|p| DVec2::new(p[0] + shift, p[1]))
                 .collect();
+            // Only the neck's two lower points differ: shoulders, sleeves and sides, which
+            // are sewn, stay alike.
+            polygon.points[1] = corners[0];
+            polygon.points[2] = corners[1];
         }
         panel.pattern.width = right + shift + 0.01;
         panel.pattern.height = m.length_m;
@@ -779,11 +810,12 @@ impl DressMeasurements {
 
 /// The outline shared by the dress and the shirt's bodice: neck, shoulders, armholes down to
 /// the underarm, sides straight to the hem. Ten points in the order of
-/// [`GarmentKind::Dress`]'s segments, starting at x = 0.01.
+/// [`GarmentKind::Dress`]'s segments, starting at x = 0.01. The front's; [`bodice`] gives
+/// the back its shallower neckline.
 fn bodice_outline(chest: f64, shoulder: f64, hem: f64, armhole: f64, length: f64) -> Vec<DVec2> {
     let cx = 0.5;
     let neck = (0.08 * shoulder / 0.22).min(shoulder - 0.04);
-    let (neck_depth, drop) = (0.065, 0.04);
+    let (neck_depth, drop) = (FRONT_NECK_DEPTH_M, 0.04);
     let points = [
         [cx - neck, 0.0],
         [cx - neck / 2., neck_depth],
@@ -804,7 +836,8 @@ fn bodice_outline(chest: f64, shoulder: f64, hem: f64, armhole: f64, length: f64
 }
 
 /// A front and a back cut from `outline`, sewn at the shoulders and sides like
-/// [`GarmentKind::Dress`], centred over the avatar with the shoulder line at `top_m`.
+/// [`GarmentKind::Dress`], centred over the avatar with the shoulder line at `top_m`. The
+/// back gets its shallower neckline ([`neck_corners`]); nothing sewn changes.
 fn bodice(outline: Vec<DVec2>, length: f64, top_m: f64, subdivisions: u32) -> GarmentTemplate {
     let mut template = basic(GarmentKind::Dress, subdivisions);
     let right = outline
@@ -812,9 +845,13 @@ fn bodice(outline: Vec<DVec2>, length: f64, top_m: f64, subdivisions: u32) -> Ga
         .map(|p| p.x)
         .fold(f64::NEG_INFINITY, f64::max);
     let centre = (outline[3].x + outline[0].x) / 2.;
+    let neck = (outline[3].x - outline[0].x) / 2.;
     for panel in &mut template.panels {
+        let corners = neck_corners(&panel.id, centre, neck);
         if let Some(polygon) = panel.polygon.as_mut() {
             polygon.points = outline.clone();
+            polygon.points[1] = corners[0];
+            polygon.points[2] = corners[1];
         }
         panel.pattern.width = right + 0.01;
         panel.pattern.height = length;
@@ -824,9 +861,9 @@ fn bodice(outline: Vec<DVec2>, length: f64, top_m: f64, subdivisions: u32) -> Ga
     template
 }
 
-/// A sleeveless A-line dress drafted from `m`: a front and a back of the same outline, sewn
-/// at the shoulders and down the sides. The side runs straight from the underarm to the hem,
-/// wide enough to pass the hip, plus the flare.
+/// A sleeveless A-line dress drafted from `m`: a front and a back of the same outline but
+/// for the back's shallower neckline, sewn at the shoulders and down the sides. The side runs
+/// straight from the underarm to the hem, wide enough to pass the hip, plus the flare.
 pub fn dress(m: &DressMeasurements, subdivisions: u32) -> Result<GarmentTemplate, String> {
     m.validate()?;
     let chest = (m.bust_m + m.ease_m) / 4.;
@@ -1054,6 +1091,172 @@ pub fn sleeve_on_arm_reaching(
         let (placement, wrap) = place(SLEEVE_STARTS_M[0], SLEEVE_GROWTH[2]);
         Ok((placement, wrap, length(SLEEVE_STARTS_M[0])))
     }
+}
+
+/// Where a fitted sleeve's cap may start along its arm, metres from the shoulder joint
+/// (negative: above it), nearest the joint first, before the gaps under its hem are taken off
+/// (see [`sleeve_on_arm_fitted`]). Its rest length is the arm's, so it starts at the joint: a
+/// sleeve started lower would reach past the wrist onto the hand.
+const FITTED_SLEEVE_STARTS_M: [f64; 4] = [0.0, -0.01, -0.02, 0.004];
+/// How much a fitted sleeve's tube may be widened, and lifted off the arm's axis (away from
+/// the torso), metres, to start clear of the body: the least first.
+const FITTED_SLEEVE_GROWTH: [f64; 6] = [1.0, 1.12, 1.25, 1.4, 1.55, 1.7];
+const FITTED_SLEEVE_LIFT_M: [f64; 4] = [0.0, 0.01, 0.02, 0.035];
+/// Grid step of the points of a sleeve checked against the body, metres.
+const SLEEVE_SAMPLE_M: f64 = 0.015;
+
+/// Where a sleeve of fixed rest geometry starts round its arm (`arm`: shoulder joint and the
+/// point its tube runs toward, the elbow or the wrist; `plus_x`: the arm on the +x side).
+///
+/// Unlike [`sleeve_on_arm_reaching`], the sleeve's length is never traded for clearance: the
+/// 2D outline is the material's rest geometry, so the search changes only the 3D start. The
+/// cap starts at the shoulder joint (or up to 2 cm above or 4 mm below it) and the tube is
+/// widened and lifted away from the torso until every point inside `outline` (in the sleeve's
+/// frame, x across 0..width, y down from the cap's top) and the strip `below` it (x from, x to,
+/// depth: a cuff and its gap) keeps [`SLEEVE_CLEARANCE_M`] from `body`. Points outside the
+/// outline (the corners beside the cap) are not cloth and are not checked.
+///
+/// With `hem` (its width and the least radius it may keep from the arm's axis there) the tube
+/// narrows toward the hem. The radius kept at the hem is also at least what the arm's own
+/// vertices there reach from its axis, plus the clearance: a muscular forearm is not the
+/// wrist's girth over 2π.
+///
+/// `gaps` is how much longer the sleeve is in 3D than at rest (the gap its cuff starts
+/// below its hem with, and any between the cuff's strips): every start is moved that much up
+/// the arm, so the sleeve and its cuff end where their rest length says.
+pub fn sleeve_on_arm_fitted(
+    arm: [DVec3; 2],
+    plus_x: bool,
+    outline: &[DVec2],
+    below: Option<(f64, f64, f64)>,
+    hem: Option<(f64, f64)>,
+    gaps: f64,
+    body: Option<&[DVec3]>,
+) -> Result<(Placement, super::template::PanelWrap), String> {
+    use super::template::PanelWrap;
+    if outline.len() < 3 {
+        return Err("A sleeve needs an outline".into());
+    }
+    let width = outline.iter().map(|p| p.x).fold(0., f64::max);
+    let length = outline.iter().map(|p| p.y).fold(0., f64::max) + below.map_or(0., |b| b.2);
+    let [joint, toward] = arm;
+    let down = (toward - joint).normalize();
+    if !down.is_finite() {
+        return Err("The arm joints are missing or too close together".into());
+    }
+    let outward = DVec3::new(if plus_x { 1. } else { -1. }, 0., 0.);
+    let up = (outward - down * outward.dot(down)).normalize_or(DVec3::Y);
+    let up = if up.y < 0. { -up } else { up };
+    let x_axis = (-down).cross(up);
+    let rotation = glam::DQuat::from_mat3(&glam::DMat3::from_cols(x_axis, -down, up));
+    let (rx, ry, rz) = rotation.to_euler(glam::EulerRot::XYZ);
+    let frame = Placement {
+        translation: DVec3::ZERO,
+        rotation_degrees: DVec3::new(rx, ry, rz) * (180. / std::f64::consts::PI),
+    };
+    let radius = (width / 2. / SLEEVE_WRAP_DEGREES.to_radians()).max(SLEEVE_RADIUS_M);
+    // The body near the arm, and how far it reaches from the arm's axis round the hem.
+    let near: Vec<DVec3> = body
+        .unwrap_or_default()
+        .iter()
+        .filter(|p| {
+            let along = (**p - joint).dot(down);
+            along > -0.12 && along < length + 0.12 && (**p - joint - down * along).length() < 0.35
+        })
+        .copied()
+        .collect();
+    let reach_at = |along: f64| -> f64 {
+        near.iter()
+            .filter(|p| {
+                let a = (**p - joint).dot(down);
+                a > along - 0.04 && a < along + 0.01
+            })
+            .map(|p| (*p - joint - down * (*p - joint).dot(down)).length())
+            .filter(|r| *r < 0.10)
+            .fold(0., f64::max)
+    };
+    // Points of the cloth in its frame: the outline's corners and edges, a grid inside it and
+    // the strip below.
+    let mut samples: Vec<DVec2> = Vec::new();
+    for i in 0..outline.len() {
+        let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
+        let n = (a.distance(b) / SLEEVE_SAMPLE_M).ceil().max(1.) as usize;
+        samples.extend((0..n).map(|k| a.lerp(b, k as f64 / n as f64)));
+    }
+    let lowest = outline.iter().map(|p| p.y).fold(0., f64::max);
+    let (nx, ny) = (
+        (width / SLEEVE_SAMPLE_M).ceil() as usize,
+        (length / SLEEVE_SAMPLE_M).ceil() as usize,
+    );
+    for i in 0..=nx {
+        for j in 0..=ny {
+            let p = DVec2::new(i as f64, j as f64) * SLEEVE_SAMPLE_M;
+            let in_strip = below
+                .is_some_and(|(x0, x1, _)| p.y > lowest && p.x >= x0.min(x1) && p.x <= x0.max(x1));
+            if in_strip || super::domain::inside(p, outline) {
+                samples.push(p);
+            }
+        }
+    }
+    if let Some((x0, x1, depth)) = below {
+        for k in 0..=8 {
+            let x = x0 + (x1 - x0) * f64::from(k) / 8.;
+            samples.push(DVec2::new(x, lowest + depth));
+        }
+    }
+    let place = |start: f64, growth: f64, lift: f64| {
+        let r = radius * growth;
+        // The hem keeps the least radius asked, and clears the arm's own reach there.
+        let taper = hem.and_then(|(hem, least)| {
+            let need = if near.is_empty() {
+                0.
+            } else {
+                reach_at(start + length) + SLEEVE_CLEARANCE_M
+            };
+            let at_hem = (hem / 2. / SLEEVE_HEM_WRAP_DEGREES.to_radians())
+                .max(least)
+                .max(need);
+            (at_hem < r && length > 0.05).then(|| (1. - at_hem / r) / length)
+        });
+        let wrap = PanelWrap {
+            axis_x_m: width / 2.,
+            radius_m: r,
+            max_angle_degrees: (width / 2. / r).to_degrees().min(SLEEVE_WRAP_DEGREES),
+            half_width_m: None,
+            taper_per_m: taper,
+        };
+        let on_axis = frame.transform(DVec3::new(width / 2., 0., -r));
+        let placement = Placement {
+            translation: joint + down * start + up * lift - on_axis,
+            ..frame.clone()
+        };
+        (placement, wrap)
+    };
+    let clear = |(placement, wrap): &(Placement, PanelWrap)| {
+        let least = SLEEVE_CLEARANCE_M * SLEEVE_CLEARANCE_M;
+        samples.iter().all(|s| {
+            let p = placement.transform(wrap.bend(DVec3::new(s.x, -s.y, 0.)));
+            near.iter().all(|b| b.distance_squared(p) >= least)
+        })
+    };
+    if body.is_none() {
+        return Ok(place(
+            FITTED_SLEEVE_STARTS_M[0] - gaps,
+            FITTED_SLEEVE_GROWTH[3],
+            0.,
+        ));
+    }
+    for lift in FITTED_SLEEVE_LIFT_M {
+        for growth in FITTED_SLEEVE_GROWTH {
+            for start in FITTED_SLEEVE_STARTS_M {
+                let candidate = place(start - gaps, growth, lift);
+                if clear(&candidate) {
+                    return Ok(candidate);
+                }
+            }
+        }
+    }
+    Err("The sleeves cannot start clear of this avatar's arms".into())
 }
 
 pub fn shirt_around(

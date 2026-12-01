@@ -95,3 +95,42 @@ fn impossible_shirts_are_refused() {
         assert!(tshirt(&bad, 2).is_err(), "{bad:?}");
     }
 }
+
+#[test]
+fn drafted_backs_have_a_shallower_neckline_and_every_sewn_edge_still_matches() {
+    use fashioncraft::garment::presets::{dress, shirt};
+    let drafts = [
+        ("tshirt", tshirt(&TshirtMeasurements::default(), 2).unwrap()),
+        ("dress", dress(&Default::default(), 2).unwrap()),
+        ("shirt", shirt(&Default::default(), 2).unwrap()),
+    ];
+    for (kind, t) in drafts {
+        let outline = |id: &str| {
+            let p = t.panels.iter().find(|p| p.id == id).unwrap();
+            p.polygon.clone().unwrap()
+        };
+        let (front, back) = (outline("front"), outline("back"));
+        // The neck's lowest point below the shoulder line: 6.5 cm in front, 2 cm at the back
+        // (standard blocks: 7-8 cm and about 2 cm).
+        let depth =
+            |o: &fashioncraft::garment::polygon::PolygonPattern| o.points[1].y - o.points[0].y;
+        assert!((depth(&front) - 0.065).abs() < 1e-9, "{kind} front");
+        assert!((depth(&back) - 0.02).abs() < 1e-9, "{kind} back");
+        // Same segments, same names; only the neck's differ.
+        assert_eq!(front.edges, back.edges, "{kind}");
+        let n = front.points.len();
+        for k in 0..n {
+            let length = |o: &fashioncraft::garment::polygon::PolygonPattern| {
+                o.points[k].distance(o.points[(k + 1) % n])
+            };
+            if front.edges[k].starts_with("neck") {
+                continue;
+            }
+            assert!(
+                (length(&front) - length(&back)).abs() < 1e-12,
+                "{kind}: {} differs",
+                front.edges[k]
+            );
+        }
+    }
+}
