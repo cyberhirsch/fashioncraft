@@ -237,8 +237,8 @@ fn reserved_and_misplaced_values_say_why() {
     for (v, says) in [
         (json!({"kind": "jacket", "collar": "lapel"}), "reserved"),
         (
-            json!({"kind": "jacket", "collar": "shirt_collar"}),
-            "reserved",
+            json!({"kind": "jacket", "collar": "shirt_collar", "sleeve_style": "raglan"}),
+            "raglan",
         ),
         (
             json!({"kind": "jacket", "sleeve_style": "two_piece"}),

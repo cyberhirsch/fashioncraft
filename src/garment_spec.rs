@@ -59,6 +59,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod bodysuit;
 mod lower;
 mod outerwear;
+mod polo;
 mod style;
 mod underwear;
 
@@ -91,6 +92,11 @@ pub enum Kind {
     /// Underwear and swimwear in a stretch knit: boxer briefs, briefs, a bralette or a bikini
     /// (see [`UnderwearStyle`]).
     Underwear,
+    /// A polo shirt: a knit top with set-in sleeves, a ribbed collar folded over at its roll
+    /// line and a buttoned placket at the centre front. With `shirt_collar` and
+    /// `single_breasted` (the `shirt` style) a button-up shirt. See `polo`.
+    #[serde(alias = "polo_shirt")]
+    Polo,
 }
 
 impl Kind {
@@ -106,6 +112,7 @@ impl Kind {
             Kind::Jumpsuit => "jumpsuit",
             Kind::Cape => "cape",
             Kind::Underwear => "underwear",
+            Kind::Polo => "polo",
         }
     }
 
@@ -132,7 +139,7 @@ pub enum SleeveStyle {
     Kimono,
 }
 
-/// What finishes the neckline. `shirt_collar` and `lapel` are reserved.
+/// What finishes the neckline. `lapel` is reserved.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Collar {
@@ -144,8 +151,13 @@ pub enum Collar {
     Hood,
     /// A straight stand-up collar as long as the neckline.
     Stand,
+    /// A shirt's two-piece collar: a stand sewn to the neckline and a fall sewn to the stand's
+    /// top along the roll seam, folded down over it (polos and shirts).
     ShirtCollar,
     Lapel,
+    /// A polo's one-piece ribbed collar as long as the neckline: a stand next to the neckline
+    /// and a deeper fall folded down over it along a roll line (polos).
+    PoloRib,
 }
 
 /// What finishes a sleeve's hem. `shirt_cuff` is reserved.
@@ -171,8 +183,8 @@ pub enum HemBand {
     Waistband,
 }
 
-/// How the front of a jacket, jumpsuit or cape closes. `single_breasted` and
-/// `double_breasted` are reserved.
+/// How the front of a jacket, jumpsuit or cape (or a polo) closes. `double_breasted` is
+/// reserved.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FrontOpening {
@@ -183,8 +195,38 @@ pub enum FrontOpening {
     Zip,
     /// Left open.
     Open,
+    /// Buttoned down the whole front: a slit to the hem, an over and an under placket sewn to
+    /// its edges, buttons and buttonholes fastened (a polo's `shirt` style).
     SingleBreasted,
     DoubleBreasted,
+    /// A polo's placket: a slit from the neckline down the centre front, an over and an under
+    /// placket sewn to its edges and box-tacked at its foot, buttons and buttonholes fastened.
+    Placket,
+}
+
+/// A placket's size: how deep its slit runs from the neckline (`placket` only), how wide it
+/// is and how many buttons close it, each with a default when absent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlacketSpec {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub depth_cm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width_cm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<u32>,
+}
+
+/// A contrast stripe knitted into a polo's ribbed collar and cuffs (tipping): `width_mm` wide,
+/// `offset_mm` in from their outer edge, in its own colour. Built as a strip of its own sewn
+/// between the parts of the rib on either side of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TippingStripe {
+    pub color_rgb: [u8; 3],
+    pub width_mm: f64,
+    #[serde(default)]
+    pub offset_mm: f64,
 }
 
 /// Pockets. `welt` is reserved.
@@ -517,6 +559,12 @@ pub struct GarmentSpec {
     /// absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pouch: Option<Pouch>,
+    /// A polo's placket (or a shirt's buttoned front): depth, width and buttons.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placket: Option<PlacketSpec>,
+    /// Contrast stripes along a polo's ribbed collar and cuffs, 1 to 3.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tipping_stripes: Vec<TippingStripe>,
 }
 
 impl<'de> Deserialize<'de> for GarmentSpec {
@@ -549,6 +597,9 @@ impl Serialize for GarmentSpec {
 ///   trousers;
 /// - `overalls`: a jumpsuit, bib overalls unless sleeves or wide straps are asked for;
 /// - `cloak`: a cape;
+/// - `polo` (`polo_shirt`): a polo with a ribbed collar, a placket, short sleeves with ribbed
+///   arm bands, cut from jersey; `shirt` (`button_up`): a polo's block with a shirt collar,
+///   buttoned all down the front, long sleeves, cut from cotton;
 /// - `underwear`: briefs unless `underwear` says otherwise; `boxer_briefs`, `boxers`,
 ///   `trunks`: boxer briefs with a contoured pouch; `briefs`, `panties`, `bikini_bottom`:
 ///   briefs with a flat front; `bralette`, `bra`, `bikini_top`: a bralette; `bikini`,
@@ -594,6 +645,25 @@ pub fn resolve_style(map: &mut serde_json::Map<String, Value>) {
         "pants" => ("trousers", vec![]),
         "overalls" => ("jumpsuit", vec![]),
         "cloak" => ("cape", vec![]),
+        "polo" | "polo_shirt" => (
+            "polo",
+            vec![
+                ("collar", "polo_rib"),
+                ("front_opening", "placket"),
+                ("fabric", "jersey"),
+                ("straps", "short_sleeves"),
+                ("cuffs", "rib"),
+            ],
+        ),
+        "shirt" | "button_up" => (
+            "polo",
+            vec![
+                ("collar", "shirt_collar"),
+                ("front_opening", "single_breasted"),
+                ("fabric", "cotton"),
+                ("straps", "long_sleeves"),
+            ],
+        ),
         "underwear" => {
             let style = map
                 .get("underwear")
@@ -656,7 +726,7 @@ pub fn resolve_style(map: &mut serde_json::Map<String, Value>) {
 /// tool's).
 pub fn schema_properties() -> Value {
     json!({
-        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit", "jacket", "bomber", "hoodie", "coat", "blazer", "trousers", "pants", "cargo", "shorts", "jumpsuit", "overalls", "cape", "cloak", "underwear", "boxer_briefs", "boxers", "trunks", "briefs", "panties", "bikini_bottom", "bralette", "bra", "bikini_top", "bikini", "underwear_set"], "description": "underwear (stretch knit): boxer_briefs (boxers, trunks: short legs, gusset, waistband, a contoured pouch unless pouch flat), briefs (panties, bikini_bottom: leg_cut low, classic or high), bralette (bra, bikini_top: cups on an underbust band, straps to the back band), bikini (underwear_set: bralette and briefs). bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given. jacket: split front, set-in or raglan sleeves; bomber (cropped, zip, ribbed neck band, cuffs and hem), hoodie (hood, ribbed cuffs and hem, jersey), coat and blazer (knee length, zip) fill in their usual fields where the spec says nothing. trousers: four leg panels; shorts (mini length), cargo (cargo pockets). jumpsuit: an upper body sewn to trousers at the waist (with sleeves or wide_straps), bib overalls otherwise. cape: hangs from the shoulders, open at the front"},
+        "kind": {"type": "string", "enum": ["dress", "top", "skirt", "bodysuit", "jacket", "bomber", "hoodie", "coat", "blazer", "trousers", "pants", "cargo", "shorts", "jumpsuit", "overalls", "cape", "cloak", "underwear", "boxer_briefs", "boxers", "trunks", "briefs", "panties", "bikini_bottom", "bralette", "bra", "bikini_top", "bikini", "underwear_set", "polo", "polo_shirt", "shirt", "button_up"], "description": "polo (polo_shirt): a knit polo with set-in sleeves, a ribbed collar folded at its roll line (collar polo_rib) and a buttoned placket (front_opening placket), short sleeves and jersey unless given; shirt (button_up): the same block with a two-piece shirt collar (stand and fall) buttoned all down the front (single_breasted), long sleeves, cotton. underwear (stretch knit): boxer_briefs (boxers, trunks: short legs, gusset, waistband, a contoured pouch unless pouch flat), briefs (panties, bikini_bottom: leg_cut low, classic or high), bralette (bra, bikini_top: cups on an underbust band, straps to the back band), bikini (underwear_set: bralette and briefs). bodysuit: a close one-piece from the shoulders to the crotch, legs bare (bodysuits, gymnastics and dance leotards, one-piece swimsuits); cut from stretch knit unless fabric is given. jacket: split front, set-in or raglan sleeves; bomber (cropped, zip, ribbed neck band, cuffs and hem), hoodie (hood, ribbed cuffs and hem, jersey), coat and blazer (knee length, zip) fill in their usual fields where the spec says nothing. trousers: four leg panels; shorts (mini length), cargo (cargo pockets). jumpsuit: an upper body sewn to trousers at the waist (with sleeves or wide_straps), bib overalls otherwise. cape: hangs from the shoulders, open at the front"},
         "silhouette": {"type": "string", "enum": ["fitted", "a_line", "fit_and_flare", "shift"], "description": "fitted: close, straight skirt; a_line (default); fit_and_flare: full skirt; shift: loose"},
         "length": {"type": "string", "enum": ["crop", "waist", "hip", "mini", "knee", "midi", "ankle", "floor"], "description": "crop/waist/hip for tops and jackets (hip by default); knee by default for dresses and skirts; trousers: mini (shorts), knee, midi or ankle (default)"},
         "length_cm": {"type": "number", "description": "Instead of length: the skirt or trousers from the waist down, or a top, jacket or cape from the shoulder"},
@@ -701,10 +771,12 @@ pub fn schema_properties() -> Value {
             }
         },
         "sleeve_style": {"type": "string", "enum": ["set_in", "raglan"], "description": "A jacket's or jumpsuit's sleeves: set_in (default) or raglan"},
-        "collar": {"type": "string", "enum": ["none", "band_rib", "hood", "stand"], "description": "Jackets, jumpsuits, capes: band_rib (a bomber's ribbed neck band), hood, stand (a stand-up collar)"},
-        "cuffs": {"type": "string", "enum": ["none", "rib"], "description": "Ribbed cuffs on a jacket's or jumpsuit's sleeves"},
+        "collar": {"type": "string", "enum": ["none", "band_rib", "hood", "stand", "polo_rib", "shirt_collar"], "description": "Jackets, jumpsuits, capes: band_rib (a bomber's ribbed neck band), hood, stand (a stand-up collar). Polos: polo_rib (a one-piece ribbed collar, stand and fall folded at a roll line) or shirt_collar (a stand and a fall sewn at the roll seam)"},
+        "cuffs": {"type": "string", "enum": ["none", "rib"], "description": "Ribbed cuffs on a jacket's, jumpsuit's or polo's sleeves (a short sleeve's arm band)"},
         "hem_band": {"type": "string", "enum": ["none", "rib", "waistband"], "description": "A jacket's hem: rib (eased in) or waistband (straight); trousers: waistband"},
-        "front_opening": {"type": "string", "enum": ["closed", "zip", "open"], "description": "Jackets, jumpsuits, capes: closed (a pullover), zip (sewn shut, the zipper drawn), open. Capes are open by default"},
+        "front_opening": {"type": "string", "enum": ["closed", "zip", "open", "placket", "single_breasted"], "description": "Jackets, jumpsuits, capes: closed (a pullover), zip (sewn shut, the zipper drawn), open. Capes are open by default. Polos: placket (a buttoned slit from the neckline, the polo's default), single_breasted (buttoned to the hem, a shirt) or closed"},
+        "placket": {"type": "object", "properties": {"depth_cm": {"type": "number", "description": "A placket's slit from the neckline (13 by default)"}, "width_cm": {"type": "number", "description": "The placket's width (3; a buttoned front 3.5)"}, "buttons": {"type": "integer", "minimum": 1, "maximum": 10, "description": "2 on a placket; a buttoned front one about every 9 cm"}}, "description": "Polos: the placket's or buttoned front's size"},
+        "tipping_stripes": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"color_rgb": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 3}, "width_mm": {"type": "number", "minimum": 8, "maximum": 15}, "offset_mm": {"type": "number", "minimum": 0, "maximum": 30, "description": "From the outer edge: 0, or 8 or more, and 8 mm or more past the stripe before"}}, "required": ["color_rgb", "width_mm"]}, "description": "Polos: contrast stripes knitted along the ribbed collar's and cuffs' outer edges, e.g. [{\"color_rgb\": [245, 245, 245], \"width_mm\": 8, \"offset_mm\": 8}]"},
         "pockets": {"type": "string", "enum": ["none", "patch", "cargo"], "description": "patch: on a jacket's fronts or the trousers' back; cargo: larger, on a jacket's fronts or over the trousers' thighs"},
         "underwear": {"type": "string", "enum": ["boxer_briefs", "briefs", "bralette", "bikini"], "description": "Which underwear kind underwear is (briefs by default); the kind's own words (boxer_briefs, briefs, bralette, bikini...) set it"},
         "pouch": {"type": "string", "enum": ["flat", "contoured", "full"], "description": "Boxer briefs and briefs: flat (a plain front; boxer briefs' two fronts meet down a centre seam), contoured (a pouch set in along curved seams, standing out over the groin; boxer briefs' default) or full (more room)"}
@@ -743,6 +815,22 @@ pub struct Body {
     /// Round the forearm just above the wrist (the narrower arm's), where a full-length
     /// sleeve's hem ends.
     pub wrist_girth: f64,
+    /// Round the forearm at its fullest between elbow and wrist (the fuller arm's): what a
+    /// sleeve's hem or cuff that stops short of the wrist must pass.
+    pub forearm_girth: f64,
+    /// Round the upper arm halfway from shoulder to elbow (the fuller arm's).
+    pub upper_arm_girth: f64,
+    /// Round the neck 3 cm (on a 1.75 m body) above the shoulder line beside it, where a
+    /// collar sits.
+    pub neck_girth: f64,
+    /// How far the chest stands forward at the bust over the ribcage below it, metres: a
+    /// contoured bust 3 to 9 cm, a flat or muscular (pectoral) chest under about 2.5 cm.
+    /// Darts that shape the front over a bust are cut only past [`BUST_DART_PROJECTION`].
+    pub bust_projection: f64,
+    /// Where the arms part from the torso under the shoulders (the armpit, the higher arm's),
+    /// metres above the floor's origin: the highest horizontal section in which each upper
+    /// arm is a loop of its own.
+    pub underarm_y: f64,
     /// The torso's girth by height, (y, girth), every 2 cm from the hip to below the
     /// shoulders.
     pub torso: Vec<(f64, f64)>,
@@ -816,6 +904,114 @@ impl Body {
         } else {
             0.16 * (m.height_m / 1.75)
         };
+        let s = (m.height_m / 1.75).clamp(0.5, 1.5);
+        // Round a limb at `at`, across `up`: the section nearest the point, within 6 cm.
+        let round = |at: DVec3, up: DVec3| -> Option<f64> {
+            crate::avatar_landmarks::sections(surface, at, up)
+                .into_iter()
+                .filter(|c| c.centre.distance(at) < 0.06 && c.length < 0.6)
+                .min_by(|a, b| a.centre.distance(at).total_cmp(&b.centre.distance(at)))
+                .map(|c| c.length)
+        };
+        let elbows = [joint("joint-l-elbow")?, joint("joint-r-elbow")?];
+        let mut forearm_girth = 0f64;
+        let mut upper_arm_girth = 0f64;
+        for k in 0..2 {
+            let (shoulder, elbow, wrist) = ([l, r][k], elbows[k], wrists[k]);
+            let up = (elbow - wrist).normalize_or_zero();
+            for i in 1..=8 {
+                let at = elbow.lerp(wrist, 0.1 * f64::from(i));
+                if let Some(g) = round(at, up) {
+                    forearm_girth = forearm_girth.max(g);
+                }
+            }
+            let up = (shoulder - elbow).normalize_or_zero();
+            if let Some(g) = round(shoulder.lerp(elbow, 0.5), up) {
+                upper_arm_girth = upper_arm_girth.max(g);
+            }
+        }
+        let forearm_girth = if forearm_girth > wrist_girth {
+            forearm_girth
+        } else {
+            wrist_girth * 1.45
+        };
+        let upper_arm_girth = if upper_arm_girth > forearm_girth {
+            upper_arm_girth
+        } else {
+            0.28 * s
+        };
+        // The armpit: going down from each shoulder joint, the first horizontal section in which
+        // the upper arm is a loop of its own, apart from the torso.
+        let armpit = |shoulder: DVec3, elbow: DVec3| -> Option<f64> {
+            let drop = shoulder.y - elbow.y;
+            if drop < 0.05 {
+                return None;
+            }
+            (2..60)
+                .map(|i| shoulder.y - 0.005 * f64::from(i))
+                .find(|&y| {
+                    let t = (shoulder.y - y) / drop;
+                    let axis = shoulder.lerp(elbow, t);
+                    crate::avatar_landmarks::sections(surface, DVec3::new(0., y, 0.), DVec3::Y)
+                        .into_iter()
+                        .any(|c| {
+                            c.length < 0.6
+                                && DVec2::new(c.centre.x - axis.x, c.centre.z - axis.z).length()
+                                    < 0.05
+                        })
+                })
+        };
+        let neck_girth = crate::avatar_landmarks::sections(
+            surface,
+            DVec3::new(0., l.y.max(r.y) + 0.09 + 0.03 * s, 0.),
+            DVec3::Y,
+        )
+        .into_iter()
+        .filter(|c| c.centre.x.abs() < 0.05 && c.length < 0.8)
+        .map(|c| c.length)
+        .fold(0., f64::max);
+        let neck_girth = if neck_girth > 0.2 {
+            neck_girth
+        } else {
+            0.36 * s
+        };
+        let underarm_y = match (armpit(l, elbows[0]), armpit(r, elbows[1])) {
+            (Some(a), Some(b)) => a.max(b),
+            (Some(a), None) | (None, Some(a)) => a,
+            // Without arms parted from the torso: a 1.75 m body's 9 cm under the shoulders.
+            (None, None) => l.y.max(r.y) - 0.09 * s,
+        };
+        // The chest's reach forward at the bust over the ribcage under it: the torso's
+        // horizontal sections every centimetre, the furthest forward within 10 cm of the bust's
+        // girth (on a 1.75 m body) against the least far 6 to 16 cm under that.
+        let front = |y: f64| -> Option<f64> {
+            crate::avatar_landmarks::sections(surface, DVec3::new(0., y, 0.), DVec3::Y)
+                .into_iter()
+                .filter(|c| c.centre.x.abs() < 0.1)
+                .max_by(|a, b| a.length.total_cmp(&b.length))
+                .map(|c| c.hi.z)
+        };
+        let bust_projection = {
+            let fronts: Vec<(f64, f64)> = (0..36)
+                .map(|i| bust_y + 0.04 * s - 0.01 * f64::from(i))
+                .filter_map(|y| front(y).map(|z| (y, z)))
+                .collect();
+            let peak = fronts
+                .iter()
+                .filter(|(y, _)| *y > bust_y - 0.10 * s)
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            let under = peak.and_then(|&(yp, _)| {
+                fronts
+                    .iter()
+                    .filter(|(y, _)| *y < yp - 0.06 * s && *y > yp - 0.16 * s)
+                    .map(|(_, z)| *z)
+                    .reduce(f64::min)
+            });
+            match (peak, under) {
+                (Some(&(_, p)), Some(u)) => (p - u).max(0.),
+                _ => 0.,
+            }
+        };
         let mut profile = Vec::new();
         let mut y = floor_y;
         while y < top {
@@ -853,6 +1049,11 @@ impl Body {
             arms: [[l, joint("joint-l-elbow")?], [r, joint("joint-r-elbow")?]],
             wrists,
             wrist_girth,
+            forearm_girth,
+            upper_arm_girth,
+            neck_girth,
+            bust_projection,
+            underarm_y,
             torso,
             torso_z,
             profile,
@@ -896,6 +1097,12 @@ impl Body {
 
     fn scale(&self) -> f64 {
         (self.height / 1.75).clamp(0.5, 1.5)
+    }
+
+    /// Arm `k` (the +x arm first) from shoulder to elbow to wrist along its joints, metres.
+    pub fn arm_length(&self, k: usize) -> f64 {
+        let [shoulder, elbow] = self.arms[k];
+        shoulder.distance(elbow) + elbow.distance(self.wrists[k])
     }
 
     /// The hem of a full-length sleeve, round: the wrist with ease, and at least what a hand
@@ -945,6 +1152,17 @@ pub struct Compiled {
 
 /// How far above the wrist joint a full-length sleeve (with its cuff) ends, metres.
 pub const WRIST_GAP: f64 = 0.02;
+/// How deep a polo's round neckline drops at the centre front, metres (on a 1.75 m body).
+const POLO_NECK_DEPTH: f64 = 0.045;
+/// How much longer round than the neck a polo's neckline is at the least, metres.
+const POLO_NECK_EASE: f64 = 0.10;
+/// How far above the waist a bodice's underarm stays at the least, metres.
+const UNDERARM_ABOVE_WAIST: f64 = 0.065;
+/// How far a bust must stand forward over the ribcage ([`Body::bust_projection`]) for a woven
+/// front to be shaped over it by bust darts, metres. A flat or muscular chest is not: on a
+/// 180 cm man with 101 cm chest and 86 cm waist the athletic taper read as a bust cut two 14 cm
+/// darts into the side seams.
+pub const BUST_DART_PROJECTION: f64 = 0.025;
 /// Ease round the wrist of a full-length sleeve's hem, metres.
 const WRIST_EASE: f64 = 0.08;
 /// Least round a sleeve's hem a 1.75 m body's hand passes through, metres.
@@ -1137,6 +1355,10 @@ struct Sew {
 /// straps carry its weight and are stiffer still.
 const SEAM_STIFFER: f64 = 2.;
 const SHOULDER_STIFFER: f64 = 4.;
+/// A polo's shoulders and the seams round its collar and placket hold a collar folded over
+/// at its roll, which pulls on them: at the shoulders' stiffness the collar's seam stayed
+/// 10.5 mm open and the shoulders 6.3 mm after 6 s on a 180 cm muscular man.
+const HELD_STIFFER: f64 = 8.;
 
 /// Whether a seam carries the garment's weight (shoulders, straps sewn there, a bodysuit's
 /// crotch, which holds it down against the shoulders, the ends of underwear's elastic waistband,
@@ -1144,6 +1366,8 @@ const SHOULDER_STIFFER: f64 = 4.;
 fn carries_weight(seam: &str) -> bool {
     seam.starts_with("shoulder") || seam == "crotch" || seam.starts_with("elastic-end")
 }
+
+type NamedTack = (String, (String, DVec2), (String, DVec2));
 
 #[derive(Default)]
 struct Draft {
@@ -1165,6 +1389,30 @@ struct Draft {
     pockets: Vec<Pocket>,
     /// Zippers to draw along segments once the pattern is a template, as (piece, segment).
     zippers: Vec<(String, String)>,
+    /// Tacks with names of their own (a placket's box tack, buttons fastened to their holes),
+    /// each point in its piece's centred frame.
+    named_tacks: Vec<NamedTack>,
+    /// Buttons and buttonholes, in their pieces' centred frames.
+    trims: Vec<DraftTrim>,
+    /// Internal lines, each in its piece's centred frame, and the folds along them.
+    lines: Vec<(String, crate::garment::domain::InternalLine)>,
+    line_folds: Vec<crate::garment::template::LineFold>,
+    /// Seams folded at an angle of their own (a shirt collar's roll seam), by seam id.
+    seam_folds: Vec<(String, crate::garment::template::SeamFold)>,
+    /// Tipping stripes' fabrics (the garment's own, coloured), as (id, colour).
+    tipping: Vec<(String, [u8; 3])>,
+    /// Pieces meshed finer than the garment (narrow strips), by id: their target edge, metres.
+    meshing_edge: BTreeMap<String, f64>,
+    /// Seams sewn stiffest of all ([`HELD_STIFFER`]), by id.
+    held: BTreeSet<String>,
+}
+
+/// A button or a buttonhole on a draft's piece, in its centred frame.
+#[derive(Clone, Debug)]
+struct DraftTrim {
+    id: String,
+    piece: String,
+    kind: crate::garment::trims::TrimKind,
 }
 
 /// A patch pocket: on piece `host`, centred at `centre` in its frame, `size` across and down,
@@ -1266,34 +1514,94 @@ pub fn compile(
     if spec.kind == Kind::Underwear {
         return compile_underwear(spec, body, vertices);
     }
+    let polo = spec.kind == Kind::Polo;
+    if !polo {
+        for (given, field) in [
+            (spec.placket.is_some(), "placket"),
+            (!spec.tipping_stripes.is_empty(), "tipping_stripes"),
+        ] {
+            if given {
+                return Err(format!(
+                    "{field} is a polo's (kind polo or shirt): leave it out of a {}",
+                    spec.kind.word()
+                ));
+            }
+        }
+    }
     if spec.kind.is_v3() {
         return compile_v3(spec, body, vertices);
     }
     for (given, field) in [
         (spec.sleeve_style.is_some(), "sleeve_style"),
-        (spec.collar.is_some(), "collar"),
-        (spec.cuffs.is_some(), "cuffs"),
+        (spec.collar.is_some() && !polo, "collar"),
+        (spec.cuffs.is_some() && !polo, "cuffs"),
         (spec.hem_band.is_some(), "hem_band"),
-        (spec.front_opening.is_some(), "front_opening"),
+        (spec.front_opening.is_some() && !polo, "front_opening"),
         (spec.pockets.is_some(), "pockets"),
     ] {
         if given {
             return Err(format!(
-                "{field} is for jackets, trousers, jumpsuits and capes: leave it out of a {}",
+                "{field} is for jackets, trousers, jumpsuits and capes{}: leave it out of a {}",
+                if polo {
+                    ""
+                } else {
+                    " (collar, cuffs and front_opening for polos too)"
+                },
                 spec.kind.word()
             ));
+        }
+    }
+    if polo {
+        if !spec.style_cuts.is_empty() {
+            return Err("style_cuts are not drawn on polos yet: leave them out".into());
+        }
+        if !matches!(
+            spec.straps,
+            Straps::Sleeveless | Straps::ShortSleeves | Straps::LongSleeves
+        ) {
+            return Err("A polo has short or long sleeves, or none (sleeveless)".into());
+        }
+        if spec.bodice.is_some_and(|b| b != Bodice::Plain) {
+            return Err("A polo's bodice is plain: shaped at its side seams only".into());
         }
     }
     let mut d = Draft::default();
     let s = body.scale();
     let bodysuit = spec.kind == Kind::Bodysuit;
-    let bodice = spec
-        .bodice
-        .unwrap_or(if bodysuit || spec.silhouette == Silhouette::Shift {
+    let bodice = spec.bodice.unwrap_or(
+        if bodysuit || polo || spec.silhouette == Silhouette::Shift {
             Bodice::Plain
         } else {
             Bodice::Darts
-        });
+        },
+    );
+    // A polo's neckline takes its collar: round, or a V; a round one is shallow in front
+    // (POLO_NECK_DEPTH), as a collar band needs: on the dress's 7.5 cm the straight rib collar
+    // was pulled down into the U at the front and its seam stayed a centimetre open.
+    let polo_spec;
+    let spec = if polo {
+        if !matches!(spec.neckline, Neckline::Round | Neckline::V) {
+            d.notes.push(format!(
+                "A polo's collar sits on a round neckline: drawn round instead of a {}",
+                neckline_word(spec.neckline)
+            ));
+        }
+        let neckline = if spec.neckline == Neckline::V {
+            Neckline::V
+        } else {
+            Neckline::Round
+        };
+        polo_spec = GarmentSpec {
+            neckline,
+            neckline_depth_cm: spec
+                .neckline_depth_cm
+                .or((neckline == Neckline::Round).then_some(POLO_NECK_DEPTH * 100. * body.scale())),
+            ..spec.clone()
+        };
+        &polo_spec
+    } else {
+        spec
+    };
     // A bodysuit is shaped at its side seams: it has no waist seam for darts, gathers or
     // crossed fronts.
     let bodice = if bodysuit && bodice != Bodice::Plain {
@@ -1322,10 +1630,11 @@ pub fn compile(
     if !(1.0..=2.5).contains(&ruching) {
         return Err("ruching is 1 (none) to 2.5 times the back's length".into());
     }
-    let length = spec.length.unwrap_or(match spec.kind {
-        Kind::Top => Length::Hip,
-        _ => Length::Knee,
-    });
+    // A polo is a top as far as its length goes.
+    let top = matches!(spec.kind, Kind::Top | Kind::Polo);
+    let length = spec
+        .length
+        .unwrap_or(if top { Length::Hip } else { Length::Knee });
     match (spec.kind, length) {
         (Kind::Bodysuit, _) => {
             if spec.length.is_some() || spec.length_cm.is_some() {
@@ -1336,16 +1645,19 @@ pub fn compile(
                 );
             }
         }
-        (Kind::Top, Length::Crop | Length::Waist | Length::Hip) => {}
-        (Kind::Top, _) if spec.length_cm.is_none() => {
-            return Err("A top is crop, waist or hip length (or give length_cm)".into());
+        (Kind::Top | Kind::Polo, Length::Crop | Length::Waist | Length::Hip) => {}
+        (Kind::Top | Kind::Polo, _) if spec.length_cm.is_none() => {
+            return Err(format!(
+                "A {} is crop, waist or hip length (or give length_cm)",
+                spec.kind.word()
+            ));
         }
         (Kind::Dress | Kind::Skirt, Length::Crop | Length::Waist | Length::Hip) => {
             return Err("Dresses and skirts are mini, knee, midi, ankle or floor length".into());
         }
         _ => {}
     }
-    if spec.skirt != Skirt::Plain && matches!(spec.kind, Kind::Top | Kind::Bodysuit) {
+    if spec.skirt != Skirt::Plain && (top || bodysuit) {
         return Err(format!(
             "A {} has no skirt: leave skirt out",
             spec.kind.word()
@@ -1364,7 +1676,7 @@ pub fn compile(
             .push("A skirt has no bodice: neckline, straps and bodice were left out".into());
     }
     if let Some(slit) = spec.slit {
-        if matches!(spec.kind, Kind::Top | Kind::Bodysuit) {
+        if top || bodysuit {
             return Err("Slits open in skirts and dresses".into());
         }
         if matches!(spec.skirt, Skirt::HighLow | Skirt::Tiers | Skirt::RuffleHem) {
@@ -1384,6 +1696,8 @@ pub fn compile(
         Some(name) => preset_named(name)?,
         // A bodysuit is a stretch knit's (Lycra): it is cut smaller than the body.
         None if bodysuit => preset_named("stretch")?,
+        // A polo is knitted (pique, approximated by jersey).
+        None if polo => preset_named("jersey")?,
         None => crate::agent_build::fabric_for(match spec.kind {
             Kind::Skirt => "skirt",
             _ => "dress",
@@ -1394,7 +1708,12 @@ pub fn compile(
     let close = move |girth: f64| if knit { girth * 0.9 } else { girth - 0.01 };
 
     // The waist the bodice is sewn at and the skirt hangs from, a quarter of its girth.
-    let fitted = spec.silhouette != Silhouette::Shift;
+    // A polo hangs straight from the underarm unless asked to fit.
+    let fitted = if polo {
+        spec.silhouette == Silhouette::Fitted
+    } else {
+        spec.silhouette != Silhouette::Shift
+    };
     let strapless = spec.straps == Straps::Strapless;
     let bust_ease = if !fitted {
         0.10
@@ -1422,7 +1741,8 @@ pub fn compile(
         None => (body.bust + bust_ease) / 4.,
     };
     let sleeves = matches!(spec.straps, Straps::ShortSleeves | Straps::LongSleeves);
-    let upper_arm = 0.28 * s;
+    // Round the upper arm, at least the arm's own (a muscular arm's is 35 cm and more).
+    let upper_arm = (0.28 * s).max(body.upper_arm_girth);
     let sleeve_width = upper_arm + 0.06;
     let mut armhole = (4. * chest * 0.22).max(0.16);
     if sleeves {
@@ -1445,12 +1765,20 @@ pub fn compile(
         None if fitted => (body.waist + 0.03) / 4.,
         None => chest,
     };
+    // The underarm: the armhole's depth, but never so low that it reaches into the waist (a
+    // curvy short-waisted body's bust once put it there) nor above the avatar's own armpit.
+    let waist_depth = body.shoulder_y - body.waist_y;
+    let armpit_depth = body.shoulder_y - body.underarm_y;
+    let underarm = (0.04 + armhole)
+        .min(waist_depth - UNDERARM_ABOVE_WAIST)
+        .max((armpit_depth + 0.01).min(waist_depth - UNDERARM_ABOVE_WAIST));
+    let armhole = underarm - 0.04;
     let block = Block {
         neck,
         shoulder,
         drop: 0.04,
         chest,
-        underarm: 0.04 + armhole,
+        underarm,
         waist,
         waist_y: body.shoulder_y - body.waist_y,
         bust_y: body.shoulder_y - body.bust_y,
@@ -1490,11 +1818,36 @@ pub fn compile(
     if block.waist_y < block.underarm + 0.06 {
         return Err("This avatar's waist is too close to its underarm for a bodice".into());
     }
+    // A collar sits round the neck with ease: a polo's neckline is widened until it is at
+    // least the neck's girth and POLO_NECK_EASE round (on a 180 cm muscular man the drafted
+    // neckline was no longer than his neck, and its collar held the neck of the shirt
+    // stretched 60 % round it).
+    let mut block = block;
+    if polo {
+        let round = |b: &Block| -> Result<f64, String> {
+            let mut total = 0.;
+            for front in [true, false] {
+                let (right, _) = top_right(spec, b, front)?;
+                let neck = right
+                    .iter()
+                    .take_while(|s| s.name.starts_with("neck"))
+                    .count();
+                total += 2. * (0..neck).map(|i| style::seg_length(&right, i)).sum::<f64>();
+            }
+            Ok(total)
+        };
+        let want = body.neck_girth + POLO_NECK_EASE;
+        while round(&block)? < want && block.neck < block.shoulder - 0.05 {
+            block.neck += 0.002;
+        }
+    }
 
     if spec.kind != Kind::Skirt {
         let hem_y = match (spec.kind, spec.length_cm) {
-            (Kind::Top, Some(cm)) => Some((cm / 100.).clamp(block.underarm + 0.05, 1.0)),
-            (Kind::Top, None) => Some(body.shoulder_y - body.hem_y(length)),
+            (Kind::Top | Kind::Polo, Some(cm)) => {
+                Some((cm / 100.).clamp(block.underarm + 0.05, 1.0))
+            }
+            (Kind::Top | Kind::Polo, None) => Some(body.shoulder_y - body.hem_y(length)),
             _ => None,
         };
         if bodysuit {
@@ -1509,8 +1862,20 @@ pub fn compile(
         } else {
             bodice_pieces(&mut d, spec, body, &block, bodice, ruching, hem_y)?;
         }
-        if sleeves {
-            add_sleeves(&mut d, spec, body, &block, sleeve_width, vertices, 0., 0.)?;
+        if polo {
+            polo::finish_polo(&mut d, spec, body, &block, sleeve_width, vertices, knit)?;
+        } else if sleeves {
+            add_sleeves(
+                &mut d,
+                spec,
+                body,
+                &block,
+                sleeve_width,
+                vertices,
+                0.,
+                0.,
+                0.,
+            )?;
         }
     }
     if matches!(spec.kind, Kind::Dress | Kind::Skirt) {
@@ -1643,6 +2008,14 @@ fn finish(
         properties: preset.properties(),
     }];
     let mut looks = vec![(preset.id.to_owned(), preset, spec.color_rgb)];
+    for (id, rgb) in &d.tipping {
+        fabrics.push(Fabric {
+            id: id.clone(),
+            name: format!("{} (approx.), {}", preset.name, id.replace('-', " ")),
+            properties: preset.properties(),
+        });
+        looks.push((id.clone(), preset, Some(*rgb)));
+    }
     for c in &contrasts {
         fabrics.push(Fabric {
             id: c.id.clone(),
@@ -1665,8 +2038,15 @@ fn finish(
             );
         }
     }
-    let kind = spec.kind.word();
-    let what = if matches!(spec.kind, Kind::Bodysuit | Kind::Underwear) || spec.kind.is_v3() {
+    // A polo with a shirt's collar is a shirt.
+    let kind = if spec.kind == Kind::Polo && spec.collar == Some(Collar::ShirtCollar) {
+        "shirt"
+    } else {
+        spec.kind.word()
+    };
+    let what = if matches!(spec.kind, Kind::Bodysuit | Kind::Underwear | Kind::Polo)
+        || spec.kind.is_v3()
+    {
         let mut w = kind.to_owned();
         w[..1].make_ascii_uppercase();
         w
@@ -2109,7 +2489,11 @@ fn bodice_pieces(
         }
         // The front goes over the bust: it needs more length than the back, which a dart in the
         // side seam takes out again there (a ruched or crossed front has length to spare).
+        // Not on a knit, which stretches over the bust, nor over a flat or muscular chest:
+        // its taper from chest to waist is not a bust's.
         let bust_darts = front
+            && !b.close_knit
+            && body.bust_projection > BUST_DART_PROJECTION
             && matches!(bodice, Bodice::Plain | Bodice::Darts | Bodice::Gathered)
             && spec.straps != Straps::Strapless
             && bust_dart(&mut right, b.bust_x, b.bust_length);
@@ -2419,9 +2803,16 @@ fn crossed_fronts(
 
 /// Set-in sleeves, as draft_garment's shirt: a cap eased into each armhole, the underarm
 /// closed, wrapped round the arm to start. With `cuff` (a depth, metres) the sleeve is that
-/// much and a centimetre shorter, and a ribbed cuff fills the rest of its length (see
-/// `outerwear::cuff_on`). A long sleeve's hem is at least `hem_least` round. Returns the
-/// sleeve's length, its hem's width and the cuff's depth.
+/// much shorter, and a ribbed cuff fills the rest of its length (see `outerwear::cuff_on`),
+/// starting `cuff_drop` below the sleeve's hem in 3D (the band's gap and any tipping's). A
+/// long sleeve's hem is at least `hem_least` round. Returns the sleeve's length, its hem's
+/// width and the cuff's depth.
+///
+/// A long sleeve and its cuff are, at rest, as long as the arm along its joints (shoulder to
+/// elbow to wrist) less [`WRIST_GAP`]: the 2D outline is the cloth's rest geometry and never
+/// depends on where the sleeve starts in 3D. Until 30 November 2026 a sleeve started lower on
+/// a bulky arm (to clear it) was cut that much shorter, and once the cap's seams pulled it up
+/// onto the shoulder its rib cuff ended halfway up a muscular forearm, stretched 48 %.
 #[allow(clippy::too_many_arguments)]
 fn add_sleeves(
     d: &mut Draft,
@@ -2432,6 +2823,7 @@ fn add_sleeves(
     vertices: Option<&[DVec3]>,
     cuff: f64,
     hem_least: f64,
+    cuff_drop: f64,
 ) -> Result<(f64, f64, f64), String> {
     let long = spec.straps == Straps::LongSleeves;
     let reach = (b.chest - b.shoulder).abs();
@@ -2443,7 +2835,7 @@ fn add_sleeves(
     let short = (0.2 * body.scale()).max(cap + 0.05);
     // A long sleeve runs down the arm's straight line, shoulder to wrist (the forearm continues
     // the upper arm in the straight-arm draping A-pose), and with its cuff ends WRIST_GAP above
-    // the wrist: the lower its cap starts on the arm, the shorter it is.
+    // the wrist.
     let axis = |k: usize| {
         if long {
             [body.arms[k][0], body.wrists[k]]
@@ -2451,12 +2843,10 @@ fn add_sleeves(
             body.arms[k]
         }
     };
-    let whole = |k: usize, start: f64| {
-        if long {
-            (body.arms[k][0].distance(body.wrists[k]) - WRIST_GAP - start).max(cap + 0.05)
-        } else {
-            short
-        }
+    let whole = if long {
+        (body.arm_length(0).min(body.arm_length(1)) - WRIST_GAP).max(cap + 0.05)
+    } else {
+        short
     };
     // The hem: round the wrist with ease (and what a hand passes through) on a long sleeve,
     // tapering from the cap; nine tenths of the width on a short one.
@@ -2467,53 +2857,43 @@ fn add_sleeves(
     };
     // A long sleeve's tube narrows toward its hem round the forearm, kept clear of the wrist.
     let taper = long.then_some((hem, body.wrist_girth / std::f64::consts::TAU + 0.022));
-    // Where each sleeve starts and how long that leaves it; both are cut as long as the
-    // shorter, which starts as clear on the other arm (a shorter tube clears more).
-    let mut placed = Vec::new();
-    for k in 0..2 {
-        placed.push(presets::sleeve_on_arm_reaching(
-            axis(k),
-            k == 0,
-            width,
-            taper,
-            &|start| whole(k, start),
-            vertices,
-        )?);
-    }
-    let length = placed[0].2.min(placed[1].2);
-    for (k, p) in placed.iter_mut().enumerate() {
-        if p.2 > length + 1e-9 {
-            *p = presets::sleeve_on_arm_reaching(
-                axis(k),
-                k == 0,
-                width,
-                taper,
-                &|_| length,
-                vertices,
-            )?;
-        }
-    }
-    // The sleeve's own length, and the whole length it and its cuff take on the arm (checked
-    // clear of the arm all along).
-    // On a short arm the cuff gives up depth (to 2 cm) before the sleeve goes past the arm's
-    // clear length.
+    // The sleeve's own length and its cuff's depth: together the whole. On a short arm the cuff
+    // gives up depth (to 2 cm) before the sleeve does.
     let (length, cuff) = if cuff > 0. {
-        let own = (length - cuff - 0.01).max(cap + 0.02);
-        let cuff = cuff.min(length - own - 0.01).max(0.02);
-        (own, cuff)
+        let own = (whole - cuff).max(cap + 0.02);
+        (own, (whole - own).max(0.02))
     } else {
-        (length, 0.)
+        (whole, 0.)
     };
     let cuff_depth = cuff;
-    let cuff = hem;
     let outline = vec![
         seg(width / 2., 0., "cap-right"),
         seg(width, cap, "underarm-right"),
-        seg(width / 2. + cuff / 2., length, "hem"),
-        seg(width / 2. - cuff / 2., length, "underarm-left"),
+        seg(width / 2. + hem / 2., length, "hem"),
+        seg(width / 2. - hem / 2., length, "underarm-left"),
         seg(0., cap, "cap-left"),
     ];
-    for (side, (placement, wrap, _)) in ["right", "left"].into_iter().zip(placed) {
+    // Each sleeve starts at its shoulder joint, its tube widened and lifted off the arm until
+    // the cloth (and the cuff under it) clears the body; its length is not touched.
+    let points: Vec<DVec2> = outline.iter().map(|s| s.at).collect();
+    let strip = (cuff_depth > 0.).then_some((
+        width / 2. - hem / 2.,
+        width / 2. + hem / 2.,
+        cuff_drop + cuff_depth,
+    ));
+    let mut placed = Vec::new();
+    for k in 0..2 {
+        placed.push(presets::sleeve_on_arm_fitted(
+            axis(k),
+            k == 0,
+            &points,
+            strip,
+            taper,
+            if strip.is_some() { cuff_drop } else { 0. },
+            vertices,
+        )?);
+    }
+    for (side, (placement, wrap)) in ["right", "left"].into_iter().zip(placed) {
         let id = format!("sleeve-{side}");
         let world = |u: f64, v: f64| placement.transform(wrap.bend(DVec3::new(u, -v, 0.)));
         let right_in_front = world(width * 0.75, cap / 2.).z > world(width * 0.25, cap / 2.).z;
@@ -3075,7 +3455,12 @@ fn into_template(
                     .collect(),
                 // A panel cut off by a style line is often narrow and pointed where the line
                 // meets an edge: meshed twice as fine, its point is not one sliver triangle.
-                meshing: if p.id.contains("-style-") {
+                meshing: if let Some(edge) = d.meshing_edge.get(&p.id) {
+                    proto_polygon.meshing.clone().map(|m| MeshingSettings {
+                        target_edge_m: m.target_edge_m.min(*edge),
+                        ..m
+                    })
+                } else if p.id.contains("-style-") {
                     proto_polygon.meshing.clone().map(|m| MeshingSettings {
                         target_edge_m: m.target_edge_m / 2.,
                         ..m
@@ -3083,6 +3468,15 @@ fn into_template(
                 } else {
                     proto_polygon.meshing.clone()
                 },
+                lines: d
+                    .lines
+                    .iter()
+                    .filter(|(id, _)| *id == p.id)
+                    .map(|(_, l)| crate::garment::domain::InternalLine {
+                        points: l.points.iter().map(|q| *q + shift).collect(),
+                        ..l.clone()
+                    })
+                    .collect(),
                 ..proto_polygon.clone()
             };
             let placement = match sleeve {
@@ -3156,7 +3550,9 @@ fn into_template(
                 reverse_b: s.reverse_b,
                 notches: vec![],
                 stiffness: crate::garment::seam::DEFAULT_SEAM_STIFFNESS
-                    * if carries_weight(&s.id) {
+                    * if d.held.contains(&s.id) {
+                        HELD_STIFFER
+                    } else if carries_weight(&s.id) {
                         SHOULDER_STIFFER
                     } else {
                         SEAM_STIFFER
@@ -3190,6 +3586,50 @@ fn into_template(
             },
         })
         .collect();
+    t.tacks
+        .extend(d.named_tacks.iter().map(|(id, (pa, a), (pb, b))| Tack {
+            id: id.clone(),
+            a: TackPoint {
+                panel: pa.clone(),
+                uv: *a + shifts[pa],
+            },
+            b: TackPoint {
+                panel: pb.clone(),
+                uv: *b + shifts[pb],
+            },
+        }));
+    for trim in &d.trims {
+        use crate::garment::trims::{Trim, TrimKind};
+        let shift = shifts[&trim.piece];
+        let kind = match &trim.kind {
+            TrimKind::Button {
+                center_m,
+                diameter_m,
+            } => TrimKind::Button {
+                center_m: *center_m + shift,
+                diameter_m: *diameter_m,
+            },
+            TrimKind::Buttonhole {
+                start_m,
+                end_m,
+                width_m,
+            } => TrimKind::Buttonhole {
+                start_m: *start_m + shift,
+                end_m: *end_m + shift,
+                width_m: *width_m,
+            },
+            other => other.clone(),
+        };
+        t.trims.push(Trim {
+            id: trim.id.clone(),
+            panel_id: trim.piece.clone(),
+            kind,
+        });
+    }
+    t.line_folds.extend(d.line_folds.iter().cloned());
+    for (id, fold) in &d.seam_folds {
+        t.seam_folds.insert(id.clone(), fold.clone());
+    }
     t.compile()?;
     Ok((t, shifts))
 }
@@ -3204,6 +3644,36 @@ mod tests {
                 .join("assets/makehuman/mannequin.obj"),
         )
         .unwrap()
+    }
+
+    /// The mannequin reshaped to a curvy woman's girths (168 cm; bust 103.9, waist 62.4, hip
+    /// 111.3 cm): a contoured bust, which woven bodices take bust darts for.
+    fn contoured() -> Body {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/makehuman/mannequin.obj");
+        let surface = SurfaceMesh::load_obj(&path).unwrap();
+        let joints: BTreeMap<String, DVec3> = crate::garment::arrangement::load_sidecar(&path)
+            .unwrap()
+            .unwrap()
+            .landmarks
+            .into_iter()
+            .map(|l| (l.id, l.position_m))
+            .collect();
+        let now = crate::avatar_shape::measure(&surface, &joints).unwrap();
+        let (surface, joints) = crate::avatar_shape::reshape(
+            &surface,
+            &joints,
+            &crate::avatar_shape::BodyMeasurements {
+                height_m: 1.68,
+                bust_m: 1.039,
+                waist_m: 0.624,
+                hip_m: 1.113,
+                arm_m: now.arm_m * 1.68 / 1.75,
+                inseam_m: now.inseam_m * 1.68 / 1.75,
+            },
+        )
+        .unwrap();
+        Body::measure(&surface, &joints).unwrap()
     }
 
     fn bench() -> Vec<(String, GarmentSpec)> {
@@ -3371,7 +3841,8 @@ mod tests {
 
     #[test]
     fn a_shift_hangs_straight_from_the_underarm() {
-        let body = mannequin();
+        let body = contoured();
+        assert!(body.bust_projection > BUST_DART_PROJECTION, "{body:?}");
         let corners = |v: Value| {
             let t = compile(&spec(v), &body, None).unwrap().template;
             let front = t.panels.iter().find(|p| p.id == "bodice-front").unwrap();
@@ -3387,6 +3858,28 @@ mod tests {
         // A third of a fitted bodice's bust dart.
         let (_, _, fitted) = corners(json!({}));
         assert!((dart - 0.3 * fitted).abs() < 1e-6, "{dart} {fitted}");
+    }
+
+    #[test]
+    fn bust_darts_shape_a_woven_front_over_a_bust_only() {
+        let darts = |body: &Body, v: Value| {
+            compile(&spec(v), body, None)
+                .unwrap()
+                .template
+                .seams
+                .iter()
+                .filter(|s| s.id.starts_with("bust-dart"))
+                .count()
+        };
+        let curvy = contoured();
+        assert_eq!(darts(&curvy, json!({"silhouette": "fitted"})), 2);
+        assert_eq!(darts(&curvy, json!({"kind": "top", "fabric": "cotton"})), 2);
+        // A knit stretches over the bust.
+        assert_eq!(darts(&curvy, json!({"kind": "top", "fabric": "jersey"})), 0);
+        // The mannequin's chest stands about 2 cm forward of its ribcage: flat.
+        let flat = mannequin();
+        assert!(flat.bust_projection < BUST_DART_PROJECTION, "{flat:?}");
+        assert_eq!(darts(&flat, json!({"silhouette": "fitted"})), 0);
     }
 
     #[test]

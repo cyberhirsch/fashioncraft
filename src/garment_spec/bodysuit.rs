@@ -114,6 +114,7 @@ pub(super) fn pieces(
         // the side seam; a knit stretches over it.
         let bust_darts = front
             && !knit
+            && body.bust_projection > super::BUST_DART_PROJECTION
             && spec.straps != Straps::Strapless
             && bust_dart(&mut right, b.bust_x, b.bust_length);
         let mut outline: Vec<Seg> = right.clone();

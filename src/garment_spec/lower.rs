@@ -95,11 +95,19 @@ fn legs(
     }
     let [_, _, ankle] = body.leg;
     let y_ankle = (body.waist_y - ankle.y).max(y_hem);
-    let out_x = h_ease / 4.;
-    let (cf, cb) = (h_ease / 16., h_ease / 10.);
-    if w4 > out_x {
-        return Err("The waist is wider than the hip: trousers cannot be drafted".into());
+    // Where the waist is wider than the hip (a heavy or apple-shaped body), the side seam runs
+    // straight down from the waist past the hip, as wide as the waist: the leg is cut round
+    // the belly rather than refused. The crotch extensions stay the hip's.
+    let out_x = (h_ease / 4.).max(w4);
+    if w4 > h_ease / 4. {
+        d.notes.push(format!(
+            "The waist ({:.0} cm) is wider than the hip ({:.0} cm): the side seams run straight \
+             down from the waist past the hip",
+            body.waist * 100.,
+            body.hip * 100.
+        ));
     }
+    let (cf, cb) = (h_ease / 16., h_ease / 10.);
     // The front's crease halfway between its crotch fork and its outseam; the hem as wide
     // as asked at the ankle and the legs' lines cut where the hem falls.
     let crease = (out_x - cf) / 2.;

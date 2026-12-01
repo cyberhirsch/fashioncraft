@@ -37,7 +37,7 @@ const RIB_NECK: (f64, f64) = (0.92, 0.028);
 const STAND: (f64, f64) = (1.0, 0.036);
 const WAISTBAND: (f64, f64) = (1.0, 0.040);
 /// How far a band starts from its edge, metres.
-const BAND_GAP: f64 = 0.01;
+pub(super) const BAND_GAP: f64 = 0.01;
 /// How far a long raglan sleeve's hem hangs below the sides of its tapered wrap, metres (on a
 /// 1.75 m body).
 const RAGLAN_HEM_HANG: f64 = 0.03;
@@ -85,8 +85,17 @@ impl Options {
             return reserved("sleeve_style two_piece or kimono");
         }
         let collar = spec.collar.unwrap_or_default();
-        if matches!(collar, Collar::ShirtCollar | Collar::Lapel) {
-            return reserved("collar shirt_collar or lapel");
+        if collar == Collar::Lapel {
+            return reserved("collar lapel");
+        }
+        if matches!(collar, Collar::ShirtCollar | Collar::PoloRib)
+            && sleeve_style == SleeveStyle::Raglan
+        {
+            return Err(
+                "A shirt or polo collar is sewn to a neckline between set-in sleeves: leave \
+                 sleeve_style raglan out (or choose band_rib, stand or hood)"
+                    .into(),
+            );
         }
         let cuffs = spec.cuffs.unwrap_or_default();
         if cuffs == Cuffs::ShirtCuff {
@@ -97,11 +106,18 @@ impl Options {
         } else {
             FrontOpening::Closed
         });
+        if opening == FrontOpening::DoubleBreasted {
+            return reserved("front_opening double_breasted");
+        }
         if matches!(
             opening,
-            FrontOpening::SingleBreasted | FrontOpening::DoubleBreasted
+            FrontOpening::SingleBreasted | FrontOpening::Placket
         ) {
-            return reserved("front_opening single_breasted or double_breasted");
+            return Err(format!(
+                "A {}'s front is closed, zip or open; a placket and a front buttoned to the \
+                 hem (single_breasted) are built on polos and shirts (kind polo or shirt)",
+                spec.kind.word()
+            ));
         }
         let pockets = spec.pockets.unwrap_or_default();
         if pockets == Pockets::Welt {
@@ -897,8 +913,17 @@ pub(super) fn finish_upper(
                 } else {
                     0.
                 };
-                let (length, hem, depth) =
-                    add_sleeves(d, top, body, b, width, vertices, cuff.unwrap_or(0.), least)?;
+                let (length, hem, depth) = add_sleeves(
+                    d,
+                    top,
+                    body,
+                    b,
+                    width,
+                    vertices,
+                    cuff.unwrap_or(0.),
+                    least,
+                    BAND_GAP,
+                )?;
                 if cuff.is_some() {
                     for id in ["sleeve-right", "sleeve-left"] {
                         let x = width / 2.;
@@ -1019,7 +1044,11 @@ pub(super) fn finish_upper(
             )?;
             d.built.push("a two-panel hood".into());
         }
-        Collar::ShirtCollar | Collar::Lapel => unreachable!("refused in Options::of"),
+        Collar::ShirtCollar | Collar::PoloRib => {
+            let chain = super::polo::neck_chain(d, false);
+            super::polo::collar(d, body, o.collar, chain, vertices, &[])?;
+        }
+        Collar::Lapel => unreachable!("refused in Options::of"),
     }
     if let Some((ratio, depth)) = hem_band {
         let hem_fr = named(d, fr, "hem");
@@ -1117,7 +1146,7 @@ pub(super) fn finish_upper(
 /// A ribbed cuff under a sleeve's hem (`hem`: its start and end in the sleeve's frame),
 /// `ratio` times its length, starting in the sleeve's own placement (and wrap) a centimetre
 /// below it, eased on (when shorter) and closed into a tube.
-fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64, ratio: f64) {
+pub(super) fn cuff_on(d: &mut Draft, sleeve: &str, hem: (DVec2, DVec2), depth: f64, ratio: f64) {
     let (a, b) = hem;
     let len = ratio * a.distance(b);
     let mid = (a + b) / 2.;
