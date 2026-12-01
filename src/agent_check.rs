@@ -6,8 +6,10 @@
 //! window.
 use crate::agent_ops::{self, Live, cm};
 use crate::avatar::MeshCollider;
+use crate::body_comfort::{self, ComfortReport};
 use crate::garment::template::Fabric;
 use crate::garment::{CompiledGarment, GarmentTemplate};
+use crate::ogc::OgcSettings;
 use glam::{DVec2, DVec3};
 use serde_json::{Value, json};
 
@@ -54,12 +56,42 @@ pub struct Input<'a> {
     /// The cloth's velocities, m/s.
     pub v: &'a [DVec3],
     pub body: Option<&'a MeshCollider>,
-    /// Pressure the cloth puts on the body, by triangle, Pa (the window works it out with the
-    /// 3D view's smoothed normals). None leaves pressure out.
+    /// Legacy per-triangle pressure fallback, Pa, used only when no OGC [`ComfortReport`] is
+    /// provided. None leaves pressure out unless evaluated via [`check_with_ogc`] /
+    /// [`check_with_comfort`].
     pub pressure: Option<Vec<f64>>,
     /// The avatar's height, bust, waist, hip, arm and inseam, cm, for the pattern's sanity
     /// checks.
     pub body_cm: Option<[f64; 6]>,
+}
+
+impl<'a> Input<'a> {
+    /// Evaluate the pure-CPU 9-zone OGC [`ComfortReport`] for this input using `contact`.
+    pub fn evaluate_comfort(&self, contact: &OgcSettings) -> Result<ComfortReport, String> {
+        let body = self
+            .body
+            .filter(|b| !b.surface.vertices.is_empty())
+            .ok_or_else(|| "No avatar mesh for BodyComfort evaluation".to_owned())?;
+        let trims = body_comfort::trim_sites(self.template, self.live.garment, self.live.x);
+        body_comfort::evaluate_static(
+            self.live.garment,
+            self.live.x,
+            &body.surface,
+            contact,
+            &trims,
+            true,
+        )
+    }
+
+    /// Run [`check_with_ogc`] using `contact`.
+    pub fn check_with_ogc(&self, contact: &OgcSettings) -> Value {
+        check_with_ogc(self, contact)
+    }
+
+    /// Run [`check_with_comfort`] with an already-computed [`ComfortReport`].
+    pub fn check_with_comfort(&self, comfort: Option<&ComfortReport>) -> Value {
+        check_with_comfort(self, comfort)
+    }
 }
 
 /// check_garment's answer unless details are asked for: ok, one list of problems, each with
@@ -76,6 +108,13 @@ pub fn brief(report: &Value) -> Value {
         },
         "settled": report["settling"]["settled"],
     });
+    if let Some(comfort) = report.get("comfort").filter(|v| v.is_object()) {
+        out["comfort"] = json!({
+            "peak_p95_kpa": comfort["peak_p95_kpa"],
+            "worst_ratio": comfort["worst_ratio"],
+            "worst_zone": comfort["worst_zone"],
+        });
+    }
     if report.get("simulation_paused").is_some() {
         out["simulation_paused"] = report["simulation_paused"].clone();
     }
@@ -534,8 +573,64 @@ fn worst_fin(
     worst
 }
 
+fn kpa(pa: f64) -> f64 {
+    (pa / 10.0).round() / 100.0
+}
+
+fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+fn round3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
+
+fn nearest_cloth_vertex(
+    garment: &CompiledGarment,
+    x: &[DVec3],
+    anchor: DVec3,
+    panel_hint: Option<&str>,
+) -> Option<usize> {
+    let best_in = |range: std::ops::Range<usize>| {
+        range.filter(|&v| v < x.len()).min_by(|&a, &b| {
+            x[a].distance_squared(anchor)
+                .total_cmp(&x[b].distance_squared(anchor))
+        })
+    };
+    if let Some(panel_id) = panel_hint
+        && let Some(range) = garment.panels.iter().find(|p| p.id == panel_id)
+        && let Some(v) = best_in(range.vertices.clone())
+    {
+        return Some(v);
+    }
+    best_in(0..x.len())
+}
+
 /// Every signal, and the problems they show, most serious first.
 pub fn check(input: &Input) -> Value {
+    check_with_comfort(input, None)
+}
+
+/// [`check`] with pure-CPU 9-zone OGC [`ComfortReport`] evaluation when `input.body` is present
+/// and the garment has been simulated.
+pub fn check_with_ogc(input: &Input, contact: &OgcSettings) -> Value {
+    let evaluated = if input.live.simulated {
+        input.evaluate_comfort(contact).ok()
+    } else {
+        None
+    };
+    check_with_comfort(input, evaluated.as_ref())
+}
+
+/// [`check`] unified with an OGC 9-zone [`ComfortReport`]. When `comfort` is `Some` and the
+/// garment has been simulated, hotspots with `ratio >= body_comfort::SHOW_RATIO` are reported
+/// in `problems` and `pressure_over_limit`, and structured 9-zone metrics are exposed in
+/// `report["comfort"]`.
+pub fn check_with_comfort(input: &Input, comfort: Option<&ComfortReport>) -> Value {
     let garment: &CompiledGarment = input.live.garment;
     let x = input.live.x;
     let mut problems: Vec<String> = Vec::new();
@@ -645,29 +740,109 @@ pub fn check(input: &Input) -> Value {
         strained.push(s);
     }
 
-    // Pressure on the body.
-    let pressure_spots = match (&input.pressure, input.live.simulated) {
-        (Some(p), true) => hot_spots(
-            input,
-            p,
-            |_| PRESSURE_LIMIT_PA,
-            floor,
-            |v| (v / 10.).round() / 100.,
-        ),
-        _ => Vec::new(),
-    };
+    // Pressure on the body: prefer real 9-zone OGC BodyComfort when available; fall back to
+    // legacy per-triangle pressure only when no ComfortReport was supplied.
     let mut pressed = Vec::new();
-    for (s, limit_kpa) in pressure_spots {
-        if significant(&s, limit_kpa) {
-            problems.push(format!(
-                "Tight: {} kPa on the body at {}",
-                s["worst"],
-                where_text(&s["where"])
-            ));
-        } else {
-            small_spots.push(format!("{} kPa at {}", s["worst"], where_text(&s["where"])));
+    let mut comfort_json = Value::Null;
+    let mut pressure_measured = input.pressure.is_some();
+    if let Some(report) = comfort.filter(|_| input.live.simulated) {
+        pressure_measured = true;
+        let mut hotspot_rows = Vec::with_capacity(report.hotspots.len());
+        for h in &report.hotspots {
+            let p95_kpa = kpa(h.p95_pa);
+            let peak_kpa = kpa(h.peak_pa);
+            let limit_kpa = kpa(h.limit_pa);
+            let ratio_r = round2(h.ratio);
+            let at = nearest_cloth_vertex(garment, x, h.anchor, h.cause.panel())
+                .map_or_else(|| json!({}), |v| place(input, v, floor));
+            let piece = h
+                .cause
+                .panel()
+                .map(str::to_owned)
+                .or_else(|| at["piece"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| h.cause.label());
+            let entry = json!({
+                "piece": piece,
+                "zone": h.zone.id(),
+                "zone_label": h.zone.label(),
+                "limit_kpa": limit_kpa,
+                "worst": p95_kpa,
+                "p95_kpa": p95_kpa,
+                "peak_kpa": peak_kpa,
+                "ratio": ratio_r,
+                "over_limit": h.over_limit,
+                "cause": h.cause.label(),
+                "cause_kind": h.cause.kind_label(),
+                "area_cm2": round1(h.area_m2 * 1e4),
+                "force_n": round2(h.force_n),
+                "height_cm": cm(h.anchor.y - floor),
+                "where": at,
+            });
+            if h.ratio >= body_comfort::SHOW_RATIO {
+                problems.push(format!(
+                    "Tight ({}): {:.2} kPa ({:.2}× the {:.1} kPa limit, peak {:.2} kPa) — {}: {} at {}",
+                    h.zone.label(),
+                    p95_kpa,
+                    ratio_r,
+                    limit_kpa,
+                    peak_kpa,
+                    h.cause.kind_label(),
+                    h.cause.label(),
+                    where_text(&entry["where"]),
+                ));
+                pressed.push(entry.clone());
+            } else if h.over_limit {
+                small_spots.push(format!(
+                    "{:.2} kPa ({:.2}×) at {} ({})",
+                    p95_kpa,
+                    ratio_r,
+                    h.zone.label(),
+                    h.cause.label(),
+                ));
+            }
+            hotspot_rows.push(entry);
         }
-        pressed.push(s);
+        let peak_vertex_pa = report.pressure_pa.iter().copied().fold(0.0_f64, f64::max);
+        let worst = report.worst();
+        comfort_json = json!({
+            "zone_weighting": report.zone_weighting,
+            "show_ratio": body_comfort::SHOW_RATIO,
+            "peak_p95_kpa": kpa(report.peak_p95_pa()),
+            "peak_kpa": kpa(peak_vertex_pa),
+            "worst_ratio": round2(worst.map_or(0.0, |h| h.ratio)),
+            "worst_zone": worst.map(|h| h.zone.id()),
+            "worst_zone_label": worst.map(|h| h.zone.label()),
+            "total_normal_force_n": round2(report.total_normal_force_n),
+            "contact_area_cm2": round1(report.contact_area_m2 * 1e4),
+            "over_limit_area_cm2": round1(report.over_limit_area_m2 * 1e4),
+            "membrane_share": round3(report.membrane_share),
+            "line_share": round3(report.line_share),
+            "contacts": report.contacts,
+            "hotspots": hotspot_rows,
+        });
+    } else {
+        let pressure_spots = match (&input.pressure, input.live.simulated) {
+            (Some(p), true) => hot_spots(
+                input,
+                p,
+                |_| PRESSURE_LIMIT_PA,
+                floor,
+                |v| (v / 10.).round() / 100.,
+            ),
+            _ => Vec::new(),
+        };
+        for (s, limit_kpa) in pressure_spots {
+            if significant(&s, limit_kpa) {
+                problems.push(format!(
+                    "Tight: {} kPa on the body at {}",
+                    s["worst"],
+                    where_text(&s["where"])
+                ));
+            } else {
+                small_spots.push(format!("{} kPa at {}", s["worst"], where_text(&s["where"])));
+            }
+            pressed.push(s);
+        }
     }
 
     // Cloth inside the body.
@@ -789,7 +964,8 @@ pub fn check(input: &Input) -> Value {
         "small_spots": small_spots,
         "pressure_over_limit": pressed,
         "pressure_limit_kpa": PRESSURE_LIMIT_PA / 1000.,
-        "pressure_measured": input.pressure.is_some(),
+        "pressure_measured": pressure_measured,
+        "comfort": comfort_json,
         "inside_body": inside,
         "bust_cover": cover_report,
         "side_fins": fins,

@@ -587,8 +587,10 @@ impl Atelier {
         project.animation_take = self.take_to_save();
         project
     }
-    /// Saves to `path` without a dialog, as Save does (agents use it). Returns the path.
-    pub(super) fn save_document_to(
+    /// Saves a copy of the project to `path` without a dialog (agents use it). Unlike Save As,
+    /// the open document stays tied to its own file, keeps its unsaved mark and its recovery
+    /// snapshot: the copy is not where the person's next Save goes. Returns the path.
+    pub(super) fn save_document_copy(
         &mut self,
         ctx: &egui::Context,
         path: PathBuf,
@@ -600,11 +602,8 @@ impl Atelier {
         self.snapshot_document()
             .save(&path)
             .map_err(|e| e.to_string())?;
-        self.document.path = Some(path.clone());
-        self.document.dirty = false;
-        self.remove_recovery();
         self.remember_recent(&path);
-        self.status = format!("Saved {}", path.display());
+        self.status = format!("Saved a copy at {}", path.display());
         Ok(path.display().to_string())
     }
     pub(super) fn save_document(&mut self, ctx: &egui::Context, save_as: bool) -> bool {

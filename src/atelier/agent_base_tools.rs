@@ -567,6 +567,9 @@ impl Atelier {
         if clear_before && self.start_problem().is_some() {
             self.relay_hanging_details();
         }
+        if clear_before && self.start_problem().is_some() {
+            self.separate_ogc_for_panels(&[]);
+        }
         // A change must not leave cloth starting inside other cloth or the body: the simulation
         // would refuse to run.
         if clear_before && let Some(problem) = self.start_problem() {
@@ -601,23 +604,49 @@ impl Atelier {
             Vec<Command>,
         ),
     ) -> Result<(), String> {
+        use fashioncraft::garment::sdf_arrange::{self, ArrangeOptions};
         let body = self.scene.collider.surface.clone();
+        let active_collider = (!self.project.avatar_removed && !body.vertices.is_empty())
+            .then_some(&*self.scene.collider);
+        let (piece_id, host_id) = match lay {
+            Lay::Over { piece, host, .. } => (piece.clone(), Some(host.clone())),
+            Lay::Up { piece, .. } | Lay::Down { piece, .. } => (piece.clone(), None),
+        };
         // Every other piece where it was draped (as far as the change allows).
-        let start = agent_build::compose(&template, &commands)
+        let mut start = agent_build::compose(&template, &commands)
             .map(|edit| edit.state_keeping_drape(&garment, &state))
             .ok()
             .filter(|s| s.x.len() == self.scene.state.x.len())
             .unwrap_or_else(|| self.scene.state.clone());
+        // Adding a stitching line remeshes `host`; lift any sub-millimetre chordal dip of the
+        // retriangulated host out of the avatar before projecting the overlay onto it.
+        if let (Some(host), Some(collider)) = (&host_id, active_collider) {
+            let trigger = (self.settings.contact.radius * 0.7).max(0.002);
+            let target = self.settings.contact.radius + 0.001;
+            sdf_arrange::lift_remeshed_panel_clear(
+                &self.scene.garment,
+                &mut start.x,
+                host,
+                collider,
+                trigger,
+                target,
+            );
+        }
+        let mut sep_panels = vec![piece_id];
+        if let Some(host) = host_id {
+            sep_panels.push(host);
+        }
         let base = self.settings.contact.radius * 2. + 0.002;
         let mut last = String::new();
         // Off the cloth by the contact distance, or further where the drape curves or folds.
         for clearance in [base, 2. * base, 4. * base] {
-            let placed = agent_build::lay(
+            let placed = agent_build::lay_with_collider(
                 &self.scene.garment,
                 &start.x,
                 lay,
                 clearance,
                 self.body_axis(),
+                active_collider,
             );
             if placed.is_empty() {
                 return Err("nothing to lay".into());
@@ -629,24 +658,71 @@ impl Atelier {
                     candidate.v[v] = DVec3::ZERO;
                 }
             }
-            match fashioncraft::vbd::VbdSolver::new(
+            let valid = fashioncraft::vbd::VbdSolver::new(
                 self.scene.garment.clone(),
                 Some(&body),
                 &candidate,
-            ) {
-                Ok(_) => {
+            )
+            .map(|_| ())
+            .or_else(|_| {
+                let mut opts = ArrangeOptions::from_contact_radius(self.settings.contact.radius);
+                opts.cloth_clearance_m = opts.cloth_clearance_m.max(clearance);
+                sdf_arrange::separate_for_ogc(
+                    &self.project.template,
+                    &self.scene.garment,
+                    &mut candidate,
+                    active_collider,
+                    &sep_panels,
+                    opts,
+                )
+                .map(|_| ())
+            });
+            match valid {
+                Ok(()) => {
                     self.playing = false;
                     self.scene.state = candidate;
                     self.issue.invalidate();
                     self.generation += 1;
                     self.metrics = None;
                     self.grab = None;
+                    self.agent.blocker = None;
                     return Ok(());
                 }
                 Err(e) => last = e,
             }
         }
         Err(self.name_faces(&last))
+    }
+
+    /// Separate `edited_panels` and their directly sewn child bands/cuffs in 3D initial
+    /// coordinates only (never altering 2D rest coordinates) so `VbdSolver::new` passes without
+    /// OGC initial intersections. Returns whether separation succeeded.
+    pub(super) fn separate_ogc_for_panels(&mut self, edited_panels: &[String]) -> bool {
+        use fashioncraft::garment::sdf_arrange::{self, ArrangeOptions};
+        let active_collider = (!self.project.avatar_removed
+            && !self.scene.collider.surface.vertices.is_empty())
+        .then_some(&*self.scene.collider);
+        let mut candidate = self.scene.state.clone();
+        let opts = ArrangeOptions::from_contact_radius(self.settings.contact.radius);
+        match sdf_arrange::separate_for_ogc(
+            &self.project.template,
+            &self.scene.garment,
+            &mut candidate,
+            active_collider,
+            edited_panels,
+            opts,
+        ) {
+            Ok(report) if report.cleared => {
+                self.scene.state = candidate;
+                self.issue.invalidate();
+                self.generation += 1;
+                self.metrics = None;
+                self.grab = None;
+                self.agent.blocker = None;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Lays the ruffles again, hanging from what they are sewn to as it is now: after a reset
@@ -659,16 +735,19 @@ impl Atelier {
             return false;
         }
         let body = self.scene.collider.surface.clone();
+        let active_collider = (!self.project.avatar_removed && !body.vertices.is_empty())
+            .then_some(&*self.scene.collider);
         let base = self.settings.contact.radius * 2. + 0.002;
         for clearance in [base, 2. * base, 4. * base] {
             let mut candidate = self.scene.state.clone();
             for lay in &lays {
-                let placed = agent_build::lay(
+                let placed = agent_build::lay_with_collider(
                     &self.scene.garment,
                     &candidate.x,
                     lay,
                     clearance,
                     self.body_axis(),
+                    active_collider,
                 );
                 for (v, p) in placed {
                     if v < candidate.x.len() {
@@ -688,6 +767,7 @@ impl Atelier {
                 self.issue.invalidate();
                 self.generation += 1;
                 self.metrics = None;
+                self.agent.blocker = None;
                 return true;
             }
         }
@@ -713,11 +793,13 @@ impl Atelier {
     }
 
     /// After a change: if it left cloth starting inside other cloth or the body where it did
-    /// not before, it is taken back (when it is on Undo) and refused with the pieces named.
-    pub(super) fn guard_change(
+    /// not before, try OGC separation on `edited_panels` and their directly sewn child bands/cuffs
+    /// first; if a conflict still stands, take the change back (when undoable) and refuse.
+    pub(super) fn guard_change_for(
         &mut self,
         clear_before: bool,
         undoable: bool,
+        edited_panels: &[String],
     ) -> Result<(), String> {
         if !clear_before {
             return Ok(());
@@ -726,6 +808,11 @@ impl Atelier {
         // change may start clear after all.
         if self.blocker().is_some() {
             self.relay_hanging_details();
+        }
+        // Coupled OGC separator on the edited panel(s) and their directly sewn child bands/cuffs
+        // (3D initial positions only; never touches 2D rest geometry).
+        if self.blocker().is_some() {
+            self.separate_ogc_for_panels(edited_panels);
         }
         let Some(problem) = self.blocker() else {
             return Ok(());
@@ -743,6 +830,15 @@ impl Atelier {
              it before anything else: move that piece clear (place_piece, transform_piece) or \
              lay everything out again (command_run simulation.reset)"
         ))
+    }
+
+    /// [`Self::guard_change_for`] with inferred conflicting panels.
+    pub(super) fn guard_change(
+        &mut self,
+        clear_before: bool,
+        undoable: bool,
+    ) -> Result<(), String> {
+        self.guard_change_for(clear_before, undoable, &[])
     }
 
     /// Tools that build on the garment wait while cloth starts inside cloth: clearing that comes
@@ -1494,9 +1590,25 @@ impl Atelier {
                 return Err(self.status.clone());
             }
         }
+        // The friction is a simulation setting, as in the Measure fabric window: it is not on
+        // the Undo history, so the reply says how to put it back.
+        let friction_before = self.settings.friction;
         if let Some(mu) = report.friction {
             self.settings.friction = mu;
         }
+        let shown = |v: f64| (v * 1000.).round() / 1000.;
+        let undo = match report.friction {
+            Some(mu) if mu != friction_before => format!(
+                "Edit › Undo (command_run edit.undo) gives the pieces their earlier fabric. The \
+                 simulation's friction changed from {} to {}: that is a simulation setting, not \
+                 on the Undo history; simulation_settings with friction {} puts it back.",
+                shown(friction_before),
+                shown(mu),
+                shown(friction_before)
+            ),
+            _ => "Edit › Undo (command_run edit.undo) gives the pieces their earlier fabric."
+                .to_owned(),
+        };
         let p = &report.properties;
         Ok(ToolResult::json(&json!({
             "fabric": name,
@@ -1510,7 +1622,8 @@ impl Atelier {
             "checks": report.checks.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>(),
             "notes": report.notes.iter().map(|n| n.english()).collect::<Vec<_>>(),
             "virtual_tests": report.solves,
-            "undoable": true,
+            "undoable": report.friction.is_none_or(|mu| mu == friction_before),
+            "undo": undo,
         })))
     }
 
@@ -1769,21 +1882,51 @@ impl Atelier {
     }
 
     pub(super) fn garment_check(&mut self) -> Value {
-        let pressure = self.pressure_by_triangle();
         let body_cm = if self.project.avatar_removed {
             None
         } else {
             self.avatar_body_cm().ok()
         };
         let body = (!self.project.avatar_removed).then_some(&*self.scene.collider);
-        let mut report = agent_check::check(&agent_check::Input {
-            template: &self.project.template,
-            live: self.live(),
-            v: &self.scene.state.v,
-            body,
-            pressure,
-            body_cm,
-        });
+        let live = self.live();
+        // Prefer real 9-zone OGC BodyComfort when an avatar is present and the drape is simulated;
+        // fall back to the membrane estimate only if OGC evaluation fails (e.g. penetrated drape).
+        let comfort = if live.simulated
+            && let Some(collider) = body.filter(|b| !b.surface.vertices.is_empty())
+        {
+            let trims = fashioncraft::body_comfort::trim_sites(
+                &self.project.template,
+                &self.scene.garment,
+                &self.scene.state.x,
+            );
+            fashioncraft::body_comfort::evaluate_static(
+                &self.scene.garment,
+                &self.scene.state.x,
+                &collider.surface,
+                &self.settings.contact,
+                &trims,
+                true,
+            )
+            .ok()
+        } else {
+            None
+        };
+        let pressure = if comfort.is_none() {
+            self.pressure_by_triangle()
+        } else {
+            None
+        };
+        let mut report = agent_check::check_with_comfort(
+            &agent_check::Input {
+                template: &self.project.template,
+                live,
+                v: &self.scene.state.v,
+                body,
+                pressure,
+                body_cm,
+            },
+            comfort.as_ref(),
+        );
         if let Some(problem) = self.simulation_problem() {
             if let Some(p) = report["problems"].as_array_mut() {
                 p.retain(|w| !w.as_str().is_some_and(|w| w.starts_with("Simulation: ")));

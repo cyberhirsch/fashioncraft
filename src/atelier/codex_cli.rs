@@ -35,6 +35,37 @@ fn executable() -> PathBuf {
     name.into()
 }
 
+/// What Codex reads before the conversation. Codex is an agent with tools of its own (a
+/// shell, files), all turned off here; FashionCraft's tools are not among them and must not
+/// look as if they were: given as the JSON request, they read as native functions Codex does
+/// not have, and it answered "No puedo acceder a las herramientas de FashionCraft". They are
+/// used only by filling in the structured reply, and the instructions say so.
+fn instructions(tools: &[String], screenshots: usize) -> String {
+    let pictures = if screenshots > 0 {
+        " The screenshots the conversation mentions are attached to this message as images, in \
+         order."
+    } else {
+        ""
+    };
+    format!(
+        "You are the FashionCraft assistant. FashionCraft is a desktop app for drafting sewing \
+         patterns and draping them on a 3D avatar, open in front of the person now. Follow the \
+         SYSTEM message below; the conversation so far comes after the tool list.{pictures}\n\n\
+         FashionCraft's tools ARE available to you in this turn, but only through your \
+         structured reply: fill in its \"tool\" field with a tool's name and its \"arguments\" \
+         field with the tool's arguments as a JSON object encoded as a string. They are not \
+         native tools or function calls, and you have none of those here: never call a tool \
+         natively, run commands, read files or search the web. FashionCraft runs the tool you \
+         name in the open window and sends you its result in the next request. One tool per \
+         reply. When the job is done, or you must ask the person something, set \"tool\" to \
+         \"\" and \"arguments\" to \"{{}}\" and write the answer in \"text\". Never tell the \
+         person that you cannot use FashionCraft's tools or cannot simulate: simulate, \
+         screenshot and the others are listed below, and more_tools and use_tool reach the \
+         rest.\n\nThe tool field takes one of: {}.\n\n",
+        tools.join(", ")
+    )
+}
+
 fn prompt(dir: &Path, body: &Value, command: &mut Command) -> io::Result<File> {
     let mut history = super::cli_process::history(body);
     let mut n = 0;
@@ -56,11 +87,10 @@ fn prompt(dir: &Path, body: &Value, command: &mut Command) -> io::Result<File> {
         }
     }
     let mut file = tempfile::tempfile()?;
-    writeln!(
-        file,
-        "You are the FashionCraft assistant. Follow the supplied system message. Use the attached conversation and tool catalogue. Return either a final answer (tool empty) or one FashionCraft tool request (arguments is a JSON object encoded as a string). The application executes it and returns the result. Do not run commands or inspect files."
-    )?;
-    serde_json::to_writer(&mut file, &history)?;
+    // The conversation as compacted plain text (as for Antigravity): the system message, one line
+    // per tool, then each turn with superseded verbose read-only payloads compacted.
+    file.write_all(instructions(&super::cli_process::tool_names(&history), n).as_bytes())?;
+    file.write_all(super::cli_process::transcript(&history).as_bytes())?;
     file.rewind()?;
     Ok(file)
 }
@@ -76,7 +106,12 @@ impl Cli<'_> {
         let dir = tempfile::tempdir()?;
         let schema = dir.path().join("response.schema.json");
         let answer = dir.path().join("answer.json");
-        fs::write(&schema, super::cli_process::schema().to_string())?;
+        // The reply can name only the tools this request declares.
+        let tools = super::cli_process::tool_names(body);
+        fs::write(
+            &schema,
+            super::cli_process::schema_with_tools(&tools).to_string(),
+        )?;
         let mut command = Command::new(executable);
         command
             .current_dir(dir.path())
@@ -126,6 +161,16 @@ impl Cli<'_> {
         let reply: Value = serde_json::from_slice(&fs::read(answer)?)?;
         let mut answer = super::cli_process::response(&reply, body)?;
         super::cli_process::attach_usage(&mut answer, &mut events);
+        // A final answer that says the tools are out of reach: Codex's own events go to the
+        // conversation's log, to see what it was thinking.
+        if reply["tool"].as_str().is_some_and(str::is_empty)
+            && super::cli_process::claims_no_tools(reply["text"].as_str().unwrap_or_default())
+        {
+            answer["x_cli_log"] = json!({
+                "why": "the reply says FashionCraft's tools are out of reach",
+                "events": super::cli_process::log_excerpt(&mut events),
+            });
+        }
         Ok(answer)
     }
 }
@@ -190,6 +235,71 @@ fi
         assert_eq!(
             conversation.messages().last().unwrap()["content"],
             "Two pieces"
+        );
+    }
+
+    #[test]
+    fn codex_is_told_its_tools_are_the_structured_reply_and_can_only_name_them() {
+        let body = json!({
+            "model": "",
+            "tools": [
+                {"type": "function", "function": {"name": "simulate", "description": "Simulate.",
+                    "parameters": {"type": "object", "properties": {"seconds": {"type": "number"}}}}},
+                {"type": "function", "function": {"name": "use_tool", "description": "Run another tool.",
+                    "parameters": {"type": "object", "properties": {"name": {"type": "string"}}}}}
+            ],
+            "messages": [
+                {"role": "system", "content": "You are FashionCraft's assistant."},
+                {"role": "user", "content": "crea un camisón"}
+            ]
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let mut file = prompt(dir.path(), &body, &mut Command::new("codex")).unwrap();
+        let mut text = String::new();
+        io::Read::read_to_string(&mut file, &mut text).unwrap();
+        assert!(text.contains("FashionCraft's tools ARE available to you in this turn"));
+        assert!(text.contains("not native tools or function calls"));
+        assert!(text.contains("The tool field takes one of: simulate, use_tool."));
+        assert!(text.contains("SYSTEM\nYou are FashionCraft's assistant."));
+        assert!(text.contains("- simulate(seconds?: number): Simulate."));
+        assert!(text.contains("PERSON: crea un camisón"));
+        // Not the JSON request: no function objects that read as native tools.
+        assert!(!text.contains("\"type\":\"function\""));
+    }
+
+    #[test]
+    fn a_reply_that_says_the_tools_are_out_of_reach_keeps_codexs_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("codex");
+        fs::write(
+            &exe,
+            r#"#!/bin/sh
+schema=""
+for a in "$@"; do [ "$prev" = "--output-schema" ] && schema="$a"; prev="$a"; done
+cp "$schema" "$(dirname "$0")/schema.json"
+while [ "$1" != "--output-last-message" ]; do shift || exit 2; done
+echo '{"type":"thread.started","thread_id":"t1"}'
+echo '{"type":"item.completed","item":{"type":"reasoning","text":"no tools here"}}'
+echo '{"text":"No puedo acceder a las herramientas de FashionCraft en este turno.","tool":"","arguments":"{}"}' > "$2"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+        let body = json!({"model": "", "messages": [{"role": "user", "content": "crea un camisón"}],
+            "tools": [{"type": "function", "function": {"name": "garment_spec", "parameters": {}}}]});
+        let answer = Cli(&AtomicBool::new(false)).run(&exe, &body).unwrap();
+        let log = answer["x_cli_log"]["events"].as_str().unwrap();
+        assert!(
+            log.contains("thread.started") && log.contains("no tools here"),
+            "{log}"
+        );
+        // The schema Codex got names the declared tools.
+        let schema: Value =
+            serde_json::from_str(&fs::read_to_string(dir.path().join("schema.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            schema["properties"]["tool"]["enum"],
+            json!(["", "garment_spec"])
         );
     }
 

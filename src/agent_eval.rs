@@ -209,12 +209,18 @@ const ENGLISH: [&str; 12] = [
 
 /// "es" or "en", whichever's common words the text has more of.
 pub fn language(text: &str) -> &'static str {
+    language_of(text).unwrap_or("en")
+}
+
+/// "es" or "en", whichever's common words the text has more of; None when it has as many of
+/// each (or none), as a short request may.
+pub fn language_of(text: &str) -> Option<&'static str> {
     let t = format!(" {} ", text.to_lowercase());
     let score = |words: &[&str]| -> usize { words.iter().map(|w| t.matches(w).count()).sum() };
-    if score(&SPANISH) > score(&ENGLISH) {
-        "es"
-    } else {
-        "en"
+    match score(&SPANISH).cmp(&score(&ENGLISH)) {
+        std::cmp::Ordering::Greater => Some("es"),
+        std::cmp::Ordering::Less => Some("en"),
+        std::cmp::Ordering::Equal => None,
     }
 }
 
@@ -572,5 +578,7 @@ mod tests {
             language("La costura está cerrada y el ajuste es bueno"),
             "es"
         );
+        assert_eq!(language_of("crea un camisón"), Some("es"));
+        assert_eq!(language_of("ok"), None);
     }
 }

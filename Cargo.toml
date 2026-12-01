@@ -60,6 +60,9 @@ pollster = { version = "1.0.1", optional = true }
 # Fabric maps: exports convert them (green flip, glossiness, packing); the studio reads the
 # formats texture tools export, and Radiance HDR environments for the photoreal render.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "tga", "bmp", "hdr"] }
+# The Assistant reads a very large attached PNG a row at a time (src/attachments.rs); already in
+# image's tree.
+png = "0.18.1"
 miniz_oxide = "0.8.9"
 # The Assistant panel's calls to Claude and OpenAI-compatible APIs (rustls, Mozilla's roots).
 ureq = { version = "3", optional = true, features = ["json"] }
