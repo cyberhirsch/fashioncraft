@@ -747,6 +747,15 @@ pub fn check_with_comfort(input: &Input, comfort: Option<&ComfortReport>) -> Val
     let mut pressure_measured = input.pressure.is_some();
     if let Some(report) = comfort.filter(|_| input.live.simulated) {
         pressure_measured = true;
+        let panel_area = |id: &str| -> Option<f64> {
+            garment.panels.iter().find(|p| p.id == id).map(|p| {
+                garment.mesh.triangles[p.triangles.clone()]
+                    .iter()
+                    .map(|t| t.area)
+                    .sum::<f64>()
+            })
+        };
+        let total_garment_area: f64 = garment.mesh.triangles.iter().map(|t| t.area).sum();
         let mut hotspot_rows = Vec::with_capacity(report.hotspots.len());
         for h in &report.hotspots {
             let p95_kpa = kpa(h.p95_pa);
@@ -761,6 +770,11 @@ pub fn check_with_comfort(input: &Input, comfort: Option<&ComfortReport>) -> Val
                 .map(str::to_owned)
                 .or_else(|| at["piece"].as_str().map(str::to_owned))
                 .unwrap_or_else(|| h.cause.label());
+            let piece_area_m2 = panel_area(&piece)
+                .or_else(|| at["piece"].as_str().and_then(panel_area))
+                .filter(|&a| a > 1e-12)
+                .unwrap_or_else(|| total_garment_area.max(1e-12));
+            let share_percent = round1((h.area_m2 / piece_area_m2 * 100.0).min(100.0));
             let entry = json!({
                 "piece": piece,
                 "zone": h.zone.id(),
@@ -774,11 +788,12 @@ pub fn check_with_comfort(input: &Input, comfort: Option<&ComfortReport>) -> Val
                 "cause": h.cause.label(),
                 "cause_kind": h.cause.kind_label(),
                 "area_cm2": round1(h.area_m2 * 1e4),
+                "share_of_piece_over_limit_percent": share_percent,
                 "force_n": round2(h.force_n),
                 "height_cm": cm(h.anchor.y - floor),
                 "where": at,
             });
-            if h.ratio >= body_comfort::SHOW_RATIO {
+            if h.ratio >= body_comfort::SHOW_RATIO && significant(&entry, limit_kpa) {
                 problems.push(format!(
                     "Tight ({}): {:.2} kPa ({:.2}× the {:.1} kPa limit, peak {:.2} kPa) — {}: {} at {}",
                     h.zone.label(),
@@ -791,7 +806,7 @@ pub fn check_with_comfort(input: &Input, comfort: Option<&ComfortReport>) -> Val
                     where_text(&entry["where"]),
                 ));
                 pressed.push(entry.clone());
-            } else if h.over_limit {
+            } else if h.ratio >= body_comfort::SHOW_RATIO || h.over_limit {
                 small_spots.push(format!(
                     "{:.2} kPa ({:.2}×) at {} ({})",
                     p95_kpa,
@@ -1334,5 +1349,98 @@ mod tests {
         let found = pattern_checks(&odd, None);
         assert!(found.iter().any(|f| f.contains("side seam")), "{found:?}");
         assert!(found.iter().any(|f| f.contains("neckline")), "{found:?}");
+    }
+
+    #[test]
+    fn comfort_hotspot_requires_minimum_area_or_double_limit_to_flag_problem() {
+        let mut template = GarmentTemplate::two_panel_demo();
+        template.panels.truncate(1);
+        template.seams.clear();
+        template.panels[0].id = "front".into();
+        template.panels[0].pattern.width = 0.25;
+        template.panels[0].pattern.height = 0.25;
+        template.panels[0].polygon = None;
+        let garment = template.compile().unwrap();
+        let x = garment.initial_state.x.clone();
+        let v = vec![DVec3::ZERO; x.len()];
+        let anchor = x[0];
+        let input = Input {
+            template: &template,
+            live: Live {
+                garment: &garment,
+                x: &x,
+                simulated: true,
+            },
+            v: &v,
+            body: None,
+            pressure: None,
+            body_cm: None,
+        };
+        let make_report = |area_m2: f64, ratio: f64| -> body_comfort::ComfortReport {
+            let limit_pa = body_comfort::Zone::NeckClavicle.limit_pa();
+            let p95_pa = limit_pa * ratio;
+            body_comfort::ComfortReport {
+                pressure_pa: vec![p95_pa],
+                total_normal_force_n: 0.5,
+                contact_area_m2: area_m2,
+                over_limit_area_m2: area_m2,
+                contacts: 1,
+                zone_weighting: true,
+                hotspots: vec![body_comfort::Hotspot {
+                    p95_pa,
+                    peak_pa: p95_pa * 1.05,
+                    ratio,
+                    zone: body_comfort::Zone::NeckClavicle,
+                    limit_pa,
+                    anchor,
+                    normal: DVec3::Z,
+                    centroid: anchor,
+                    area_m2,
+                    force_n: 0.5,
+                    cause: body_comfort::Cause::Membrane {
+                        panel: "front".into(),
+                    },
+                    over_limit: true,
+                }],
+                ..Default::default()
+            }
+        };
+
+        // 1. Tiny pinprick (1 cm² = 0.16% < 1.0% of 625 cm² panel) at 1.30x (< 2.0x):
+        //    must NOT fail `ok` and must be routed to `small_spots`.
+        let tiny_report = make_report(1e-4, 1.30);
+        let res_tiny = check_with_comfort(&input, Some(&tiny_report));
+        assert_eq!(res_tiny["ok"], json!(true), "{res_tiny:#}");
+        assert!(res_tiny["problems"].as_array().unwrap().is_empty());
+        assert!(
+            !res_tiny["small_spots"].as_array().unwrap().is_empty(),
+            "tiny comfort hotspot should be recorded in small_spots: {res_tiny:#}"
+        );
+
+        // 2. Significant area (100 cm² = 16% >= 1.0%) at 1.30x: must flag a Tight problem.
+        let wide_report = make_report(0.01, 1.30);
+        let res_wide = check_with_comfort(&input, Some(&wide_report));
+        assert_eq!(res_wide["ok"], json!(false), "{res_wide:#}");
+        assert!(
+            res_wide["problems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p.as_str().is_some_and(|s| s.starts_with("Tight ("))),
+            "expected Tight problem for significant-area hotspot: {res_wide:#}"
+        );
+
+        // 3. Tiny area (1 cm² < 1.0%) at >= 2.0x limit (2.10x): severe peak still flags a problem.
+        let severe_report = make_report(1e-4, 2.10);
+        let res_severe = check_with_comfort(&input, Some(&severe_report));
+        assert_eq!(res_severe["ok"], json!(false), "{res_severe:#}");
+        assert!(
+            res_severe["problems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p.as_str().is_some_and(|s| s.starts_with("Tight ("))),
+            "expected Tight problem for >= 2x severity hotspot: {res_severe:#}"
+        );
     }
 }

@@ -981,35 +981,84 @@ impl Body {
             // Without arms parted from the torso: a 1.75 m body's 9 cm under the shoulders.
             (None, None) => l.y.max(r.y) - 0.09 * s,
         };
-        // The chest's reach forward at the bust over the ribcage under it: the torso's
-        // horizontal sections every centimetre, the furthest forward within 10 cm of the bust's
-        // girth (on a 1.75 m body) against the least far 6 to 16 cm under that.
-        let front = |y: f64| -> Option<f64> {
-            crate::avatar_landmarks::sections(surface, DVec3::new(0., y, 0.), DVec3::Y)
-                .into_iter()
-                .filter(|c| c.centre.x.abs() < 0.1)
-                .max_by(|a, b| a.length.total_cmp(&b.length))
-                .map(|c| c.hi.z)
-        };
+        // Local vertical sagitta along the breast meridian lines `x = ±0.085 * s` over
+        // `[0.68 * height, 0.77 * height]` sampled every 5 mm: peak forward z minus the mean
+        // of z at `yp + 0.06 * s` and `yp - 0.06 * s`. Isolates local breast curvature from
+        // the athletic chest-to-waist ribcage taper on flat or muscular torsos.
         let bust_projection = {
-            let fronts: Vec<(f64, f64)> = (0..36)
-                .map(|i| bust_y + 0.04 * s - 0.01 * f64::from(i))
-                .filter_map(|y| front(y).map(|z| (y, z)))
-                .collect();
-            let peak = fronts
-                .iter()
-                .filter(|(y, _)| *y > bust_y - 0.10 * s)
-                .max_by(|a, b| a.1.total_cmp(&b.1));
-            let under = peak.and_then(|&(yp, _)| {
-                fronts
+            let meridian_x = 0.085 * s;
+            let y_lo = floor_y + 0.68 * m.height_m;
+            let y_hi = floor_y + 0.77 * m.height_m;
+            let y_pad = 0.06 * s + 0.01;
+            let collect_strip = |x_target: f64| -> Vec<[DVec3; 3]> {
+                surface
+                    .triangles
                     .iter()
-                    .filter(|(y, _)| *y < yp - 0.06 * s && *y > yp - 0.16 * s)
-                    .map(|(_, z)| *z)
-                    .reduce(f64::min)
-            });
-            match (peak, under) {
-                (Some(&(_, p)), Some(u)) => (p - u).max(0.),
-                _ => 0.,
+                    .filter_map(|&[ia, ib, ic]| {
+                        let (a, b, c) = (
+                            surface.vertices[ia],
+                            surface.vertices[ib],
+                            surface.vertices[ic],
+                        );
+                        let min_x = a.x.min(b.x).min(c.x);
+                        let max_x = a.x.max(b.x).max(c.x);
+                        if x_target < min_x - 1e-9 || x_target > max_x + 1e-9 {
+                            return None;
+                        }
+                        let min_y = a.y.min(b.y).min(c.y);
+                        let max_y = a.y.max(b.y).max(c.y);
+                        if max_y < y_lo - y_pad || min_y > y_hi + y_pad {
+                            return None;
+                        }
+                        Some([a, b, c])
+                    })
+                    .collect()
+            };
+            let left_tris = collect_strip(-meridian_x);
+            let right_tris = collect_strip(meridian_x);
+            let front_z = |tris: &[[DVec3; 3]], x: f64, y: f64| -> Option<f64> {
+                let mut best = f64::NEG_INFINITY;
+                for &[a, b, c] in tris {
+                    let (v0x, v0y) = (b.x - a.x, b.y - a.y);
+                    let (v1x, v1y) = (c.x - a.x, c.y - a.y);
+                    let denom = v0x * v1y - v0y * v1x;
+                    if denom.abs() < 1e-18 {
+                        continue;
+                    }
+                    let (px, py) = (x - a.x, y - a.y);
+                    let u = (px * v1y - py * v1x) / denom;
+                    let v = (v0x * py - v0y * px) / denom;
+                    let w = 1.0 - u - v;
+                    if u >= -1e-9 && v >= -1e-9 && w >= -1e-9 {
+                        let z = w * a.z + u * b.z + v * c.z;
+                        if z > best {
+                            best = z;
+                        }
+                    }
+                }
+                best.is_finite().then_some(best)
+            };
+            let meridian_z = |y: f64| -> Option<f64> {
+                match (
+                    front_z(&left_tris, -meridian_x, y),
+                    front_z(&right_tris, meridian_x, y),
+                ) {
+                    (Some(zl), Some(zr)) => Some(0.5 * (zl + zr)),
+                    (Some(z), None) | (None, Some(z)) => Some(z),
+                    (None, None) => None,
+                }
+            };
+            let steps = ((y_hi - y_lo) / 0.005).floor().max(0.0) as usize;
+            let peak = (0..=steps)
+                .map(|i| (y_lo + 0.005 * i as f64).min(y_hi))
+                .filter_map(|y| meridian_z(y).map(|z| (y, z)))
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            match peak {
+                Some((yp, zp)) => match (meridian_z(yp + 0.06 * s), meridian_z(yp - 0.06 * s)) {
+                    (Some(za), Some(zb)) => (zp - 0.5 * (za + zb)).max(0.0),
+                    _ => 0.0,
+                },
+                None => 0.0,
             }
         };
         let mut profile = Vec::new();
@@ -1158,11 +1207,11 @@ const POLO_NECK_DEPTH: f64 = 0.045;
 const POLO_NECK_EASE: f64 = 0.10;
 /// How far above the waist a bodice's underarm stays at the least, metres.
 const UNDERARM_ABOVE_WAIST: f64 = 0.065;
-/// How far a bust must stand forward over the ribcage ([`Body::bust_projection`]) for a woven
-/// front to be shaped over it by bust darts, metres. A flat or muscular chest is not: on a
-/// 180 cm man with 101 cm chest and 86 cm waist the athletic taper read as a bust cut two 14 cm
-/// darts into the side seams.
-pub const BUST_DART_PROJECTION: f64 = 0.025;
+/// Minimum local vertical sagitta along the breast meridians ([`Body::bust_projection`])
+/// for a woven front to be shaped over the bust by bust darts, metres. Isolates contoured
+/// female busts (including the bundled mannequin and medium-cup bodies) from flat or
+/// muscular male chests whose ribcage taper is not a bust.
+pub const BUST_DART_PROJECTION: f64 = 0.019;
 /// Ease round the wrist of a full-length sleeve's hem, metres.
 const WRIST_EASE: f64 = 0.08;
 /// Least round a sleeve's hem a 1.75 m body's hand passes through, metres.
@@ -3841,7 +3890,7 @@ mod tests {
 
     #[test]
     fn a_shift_hangs_straight_from_the_underarm() {
-        let body = contoured();
+        let body = mannequin();
         assert!(body.bust_projection > BUST_DART_PROJECTION, "{body:?}");
         let corners = |v: Value| {
             let t = compile(&spec(v), &body, None).unwrap().template;
@@ -3876,10 +3925,90 @@ mod tests {
         assert_eq!(darts(&curvy, json!({"kind": "top", "fabric": "cotton"})), 2);
         // A knit stretches over the bust.
         assert_eq!(darts(&curvy, json!({"kind": "top", "fabric": "jersey"})), 0);
-        // The mannequin's chest stands about 2 cm forward of its ribcage: flat.
-        let flat = mannequin();
-        assert!(flat.bust_projection < BUST_DART_PROJECTION, "{flat:?}");
-        assert_eq!(darts(&flat, json!({"silhouette": "fitted"})), 0);
+
+        // Bundled mannequin and medium-cup female body both receive bust darts on woven bodices.
+        let man = mannequin();
+        let targets = crate::avatar_maker::MacroTargets::bundled().unwrap();
+        let medium_woman_made = targets
+            .make(&crate::avatar_maker::MacroBody::typical(0.0, 28.0))
+            .unwrap();
+        let medium_woman =
+            Body::measure(&medium_woman_made.surface, &medium_woman_made.joints).unwrap();
+        let mut male_settings = crate::avatar_maker::MacroBody {
+            muscle: 0.85,
+            weight: 0.7,
+            ..crate::avatar_maker::MacroBody::typical(1.0, 25.0)
+        };
+        male_settings.height = targets.height_for(&male_settings, 180.2).unwrap();
+        let male_made = targets.make(&male_settings).unwrap();
+        let muscular_man = Body::measure(&male_made.surface, &male_made.joints).unwrap();
+        let avg_male_made = targets
+            .make(&crate::avatar_maker::MacroBody::typical(1.0, 28.0))
+            .unwrap();
+        let avg_man = Body::measure(&avg_male_made.surface, &avg_male_made.joints).unwrap();
+        let mut heavy_settings = crate::avatar_maker::MacroBody {
+            weight: 1.0,
+            muscle: 0.3,
+            ..crate::avatar_maker::MacroBody::typical(1.0, 50.0)
+        };
+        heavy_settings.measures[2] = 1.0;
+        heavy_settings.height = targets.height_for(&heavy_settings, 176.0).unwrap();
+        let heavy_made = targets.make(&heavy_settings).unwrap();
+        let heavy_man = Body::measure(&heavy_made.surface, &heavy_made.joints).unwrap();
+        println!(
+            "bust_projection (cm): mannequin={:.2}, medium_woman={:.2}, contoured={:.2}, muscular_man={:.2}, avg_man={:.2}, heavy_man={:.2}",
+            man.bust_projection * 100.0,
+            medium_woman.bust_projection * 100.0,
+            curvy.bust_projection * 100.0,
+            muscular_man.bust_projection * 100.0,
+            avg_man.bust_projection * 100.0,
+            heavy_man.bust_projection * 100.0,
+        );
+        assert!(
+            man.bust_projection > BUST_DART_PROJECTION,
+            "mannequin bust_projection {:.4} m must exceed {:.4} m",
+            man.bust_projection,
+            BUST_DART_PROJECTION
+        );
+        assert_eq!(darts(&man, json!({"silhouette": "fitted"})), 2);
+        assert_eq!(darts(&man, json!({"kind": "top", "fabric": "cotton"})), 2);
+
+        assert!(
+            medium_woman.bust_projection > BUST_DART_PROJECTION,
+            "medium-cup woman bust_projection {:.4} m must exceed {:.4} m",
+            medium_woman.bust_projection,
+            BUST_DART_PROJECTION
+        );
+        assert_eq!(darts(&medium_woman, json!({"silhouette": "fitted"})), 2);
+        assert_eq!(
+            darts(&medium_woman, json!({"kind": "top", "fabric": "cotton"})),
+            2
+        );
+
+        // A 180.2 cm muscular man, average man, and heavy man must receive 0 bust darts.
+        assert!(
+            muscular_man.bust_projection < BUST_DART_PROJECTION,
+            "muscular man bust_projection {:.4} m must stay below {:.4} m",
+            muscular_man.bust_projection,
+            BUST_DART_PROJECTION
+        );
+        assert!(
+            avg_man.bust_projection < BUST_DART_PROJECTION,
+            "average man bust_projection {:.4} m must stay below {:.4} m",
+            avg_man.bust_projection,
+            BUST_DART_PROJECTION
+        );
+        assert!(
+            heavy_man.bust_projection < BUST_DART_PROJECTION,
+            "heavy man bust_projection {:.4} m must stay below {:.4} m",
+            heavy_man.bust_projection,
+            BUST_DART_PROJECTION
+        );
+        assert_eq!(darts(&muscular_man, json!({"silhouette": "fitted"})), 0);
+        assert_eq!(
+            darts(&muscular_man, json!({"kind": "top", "fabric": "cotton"})),
+            0
+        );
     }
 
     #[test]

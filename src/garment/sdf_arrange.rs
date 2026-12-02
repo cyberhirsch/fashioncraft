@@ -1540,6 +1540,158 @@ fn panels_overlap_or_close(
     false
 }
 
+/// Centroids `(seam_p, seam_c)` computed exclusively from compiled seam pairs that directly
+/// link `parent_idx` to `child_idx`, ignoring pairs on the same seam attached to other panels
+/// (such as a collar sewn across both `bodice-front` and `bodice-back`).
+fn parent_child_seam_centroids(
+    garment: &CompiledGarment,
+    x: &[DVec3],
+    compiled: &crate::garment::seam::CompiledSeam,
+    parent_idx: usize,
+    child_idx: usize,
+) -> Option<(DVec3, DVec3)> {
+    let p_range = &garment.panels[parent_idx].vertices;
+    let c_range = &garment.panels[child_idx].vertices;
+    let side_in = |side: &[(usize, f64); 2], range: &std::ops::Range<usize>| {
+        side.iter().all(|&(v, w)| w == 0.0 || range.contains(&v)) && range.contains(&side[0].0)
+    };
+    let (mut sum_p, mut cnt_p, mut sum_c, mut cnt_c) = (DVec3::ZERO, 0usize, DVec3::ZERO, 0usize);
+    for &[s0, s1] in &compiled.pairs {
+        let (p_side, c_side) = if side_in(&s0, p_range) && side_in(&s1, c_range) {
+            (s0, s1)
+        } else if side_in(&s0, c_range) && side_in(&s1, p_range) {
+            (s1, s0)
+        } else {
+            continue;
+        };
+        let pt_p: DVec3 = p_side.iter().map(|&(v, w)| x[v] * w).sum();
+        let pt_c: DVec3 = c_side.iter().map(|&(v, w)| x[v] * w).sum();
+        sum_p += pt_p;
+        cnt_p += 1;
+        sum_c += pt_c;
+        cnt_c += 1;
+    }
+    (cnt_p > 0 && cnt_c > 0).then(|| (sum_p / cnt_p as f64, sum_c / cnt_c as f64))
+}
+
+/// Whether `child` is actively sewn to any panel `other != parent` outside `movable`.
+/// Shifting such a child axially along `parent` (for example a collar sewn to both front and
+/// back when only front is movable) would pull it away from the stationary panel's seam.
+fn child_sewn_outside_movable(
+    template: &GarmentTemplate,
+    garment: &CompiledGarment,
+    child: usize,
+    parent: usize,
+    movable: &BTreeSet<usize>,
+) -> bool {
+    let panel_index = |id: &str| garment.panels.iter().position(|p| p.id == id);
+    for seam in &template.seams {
+        if template.inactive_seams.contains(&seam.id) {
+            continue;
+        }
+        let side_a: BTreeSet<usize> = seam
+            .side(false)
+            .filter_map(|r| panel_index(&r.panel))
+            .collect();
+        let side_b: BTreeSet<usize> = seam
+            .side(true)
+            .filter_map(|r| panel_index(&r.panel))
+            .collect();
+        if side_a.contains(&child)
+            && side_b
+                .iter()
+                .any(|&o| o != child && o != parent && !movable.contains(&o))
+        {
+            return true;
+        }
+        if side_b.contains(&child)
+            && side_a
+                .iter()
+                .any(|&o| o != child && o != parent && !movable.contains(&o))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Identify panels that currently violate OGC initialization: cloth–avatar vertex or triangle
+/// chordal penetration, non-excluded cloth–cloth triangle intersection or tight contact, plus
+/// any cloth panel owning a face reported in `first_err`.
+fn conflicting_panels(
+    garment: &CompiledGarment,
+    x: &[DVec3],
+    collider: Option<&MeshCollider>,
+    excluded: &BTreeSet<[usize; 2]>,
+    options: ArrangeOptions,
+    first_err: &str,
+) -> BTreeSet<usize> {
+    let mut conflicts = BTreeSet::new();
+    let owner_of_face = |face: usize| -> Option<usize> {
+        garment
+            .panels
+            .iter()
+            .position(|p| p.triangles.contains(&face))
+    };
+    if let Some((fa, fb)) = parse_conflict_faces(first_err) {
+        for f in [fa, fb] {
+            if let Some(p) = owner_of_face(f) {
+                conflicts.insert(p);
+            }
+        }
+    }
+
+    // 1. Cloth-avatar penetration (vertex or triangle chordal sample at or inside the surface).
+    let avatar_penetration_eps = 1e-4_f64;
+    if let Some(c) = collider {
+        for (p_idx, range) in garment.panels.iter().enumerate() {
+            if conflicts.contains(&p_idx) {
+                continue;
+            }
+            let vertex_penetrates = range
+                .vertices
+                .clone()
+                .any(|v| c.signed_distance(x[v]) <= avatar_penetration_eps);
+            if vertex_penetrates {
+                conflicts.insert(p_idx);
+                continue;
+            }
+            let chord_penetrates =
+                garment.mesh.triangles[range.triangles.clone()]
+                    .iter()
+                    .any(|t| {
+                        let pts = t.vertices.map(|v| x[v]);
+                        let samples = [
+                            (pts[0] + pts[1]) * 0.5,
+                            (pts[1] + pts[2]) * 0.5,
+                            (pts[2] + pts[0]) * 0.5,
+                            (pts[0] + pts[1] + pts[2]) / 3.0,
+                        ];
+                        samples
+                            .into_iter()
+                            .any(|q| c.signed_distance(q) <= avatar_penetration_eps)
+                    });
+            if chord_penetrates {
+                conflicts.insert(p_idx);
+            }
+        }
+    }
+
+    // 2. Non-excluded cloth-cloth intersection or touching/sub-clearance overlap.
+    let cloth_touch_eps = (options.contact_radius_m * 0.25)
+        .min(options.cloth_clearance_m)
+        .max(1e-4);
+    for p_idx in 0..garment.panels.len() {
+        for q_idx in (p_idx + 1)..garment.panels.len() {
+            if panels_overlap_or_close(garment, x, p_idx, q_idx, excluded, cloth_touch_eps) {
+                conflicts.insert(p_idx);
+                conflicts.insert(q_idx);
+            }
+        }
+    }
+    conflicts
+}
+
 /// Shift a directly sewn child band/cuff axially past its parent's seam edge when lengthening
 /// the parent (or resetting) caused them to overlap along the limb/garment axis.
 fn realign_coupled_child(
@@ -1557,27 +1709,13 @@ fn realign_coupled_child(
     let Some(compiled) = garment.seams.iter().find(|s| s.id == seam_spec.id) else {
         return false;
     };
+    let Some((seam_p, seam_c)) =
+        parent_child_seam_centroids(garment, x, compiled, parent_idx, child_idx)
+    else {
+        return false;
+    };
     let p_range = &garment.panels[parent_idx].vertices;
     let c_range = &garment.panels[child_idx].vertices;
-    let (mut sum_p, mut cnt_p, mut sum_c, mut cnt_c) = (DVec3::ZERO, 0usize, DVec3::ZERO, 0usize);
-    for pair in &compiled.pairs {
-        for side in pair {
-            let pt: DVec3 = side.iter().map(|&(v, w)| x[v] * w).sum();
-            let v0 = side[0].0;
-            if p_range.contains(&v0) {
-                sum_p += pt;
-                cnt_p += 1;
-            } else if c_range.contains(&v0) {
-                sum_c += pt;
-                cnt_c += 1;
-            }
-        }
-    }
-    if cnt_p == 0 || cnt_c == 0 {
-        return false;
-    }
-    let seam_p = sum_p / cnt_p as f64;
-    let seam_c = sum_c / cnt_c as f64;
     let centre_p = panel_centroid(garment, x, parent_idx);
     let centre_c = panel_centroid(garment, x, child_idx);
     let axial = (seam_p - centre_p).normalize_or_zero();
@@ -1660,37 +1798,53 @@ pub fn separate_for_ogc(
             .unwrap_or(0)
     };
 
-    let mut movable: BTreeSet<usize> = BTreeSet::new();
+    let mut edited_scope: BTreeSet<usize> = BTreeSet::new();
     for id in edited_panels {
         if let Some(i) = garment.panels.iter().position(|p| &p.id == id) {
-            movable.insert(i);
+            edited_scope.insert(i);
         }
     }
-    let open_scope = movable.is_empty();
-    if let Some((fa, fb)) = parse_conflict_faces(&first_err) {
-        for f in [fa, fb] {
-            if let Some(p) = owner_of_face(f)
-                && (open_scope || movable.is_empty())
-            {
-                movable.insert(p);
-            }
+    let open_scope = edited_scope.is_empty();
+    let conflicting = conflicting_panels(
+        garment,
+        &state.x,
+        active_collider,
+        &excluded,
+        options,
+        &first_err,
+    );
+    let parent_conflicts: BTreeSet<usize> = if !open_scope {
+        let scoped: BTreeSet<usize> = edited_scope.intersection(&conflicting).copied().collect();
+        if scoped.is_empty() {
+            edited_scope.clone()
+        } else {
+            scoped
         }
-    }
-    if movable.is_empty() {
-        for i in 0..garment.panels.len() {
-            movable.insert(i);
+    } else if !conflicting.is_empty() {
+        conflicting.clone()
+    } else {
+        (0..garment.panels.len()).collect()
+    };
+    let mut movable = parent_conflicts.clone();
+
+    // Expand coupled children ONLY from parent panels that actually conflict, and only include
+    // a child panel when that child itself conflicts with OGC initialization.
+    let mut children: Vec<(usize, usize, usize)> = Vec::new();
+    for link @ (_, child, _) in coupled_children(template, garment, &parent_conflicts) {
+        if conflicting.contains(&child) {
+            movable.insert(child);
+            children.push(link);
         }
     }
 
-    // Expand to include directly sewn child bands/cuffs (e.g. sleeve -> cuff).
-    let mut children = coupled_children(template, garment, &movable);
-    for &(_, child, _) in &children {
-        movable.insert(child);
-    }
-
-    // Step A: axial realignment of coupled child bands/cuffs before local separation.
+    // Step A: axial realignment of conflicting coupled child bands/cuffs before local separation.
+    // Never shift a child axially along one parent if it is actively sewn to another stationary
+    // panel outside `movable` (e.g. a collar shared across front and back).
     let mut moved_set: BTreeSet<usize> = BTreeSet::new();
-    for &link @ (_, child, _) in &children {
+    for &link @ (parent, child, _) in &children {
+        if child_sewn_outside_movable(template, garment, child, parent, &movable) {
+            continue;
+        }
         if realign_coupled_child(
             template,
             garment,
@@ -1945,10 +2099,6 @@ pub fn separate_for_ogc(
                         (Some(p), None) | (None, Some(p)) => {
                             if open_scope {
                                 movable.insert(p);
-                                children = coupled_children(template, garment, &movable);
-                                for &(_, ch, _) in &children {
-                                    movable.insert(ch);
-                                }
                             }
                             if movable.contains(&p)
                                 && let Some(c) = active_collider
@@ -2059,6 +2209,21 @@ pub fn separate_for_ogc(
                             if open_scope {
                                 movable.insert(p);
                                 movable.insert(q);
+                            } else {
+                                // If a newly-conflicting panel is a directly sewn coupled child
+                                // of a movable parent, include it now so local separation can
+                                // resolve the parent-child overlap without touching unrelated
+                                // children.
+                                for link @ (par, ch, _) in
+                                    coupled_children(template, garment, &movable)
+                                {
+                                    if (par == p && ch == q) || (par == q && ch == p) {
+                                        movable.insert(ch);
+                                        if !children.contains(&link) {
+                                            children.push(link);
+                                        }
+                                    }
+                                }
                             }
                             // Check if one is a coupled child of the other and needs axial shift.
                             let coupled = children
@@ -2067,7 +2232,10 @@ pub fn separate_for_ogc(
                                     (par == p && ch == q) || (par == q && ch == p)
                                 })
                                 .copied();
-                            let shifted = if let Some(link) = coupled {
+                            let shifted = if let Some(link) = coupled
+                                && !child_sewn_outside_movable(
+                                    template, garment, link.1, link.0, &movable,
+                                ) {
                                 realign_coupled_child(
                                     template,
                                     garment,
@@ -2148,4 +2316,147 @@ pub fn separate_for_ogc(
     // Transactional rollback on failure.
     *state = original_state;
     Err(last_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::garment::{
+        polygon::PolygonPattern,
+        presets,
+        seam::{BoundaryRef, SeamSpec, Side},
+        template::{CutInfo, Panel, Placement},
+    };
+    use crate::model::Pattern;
+    use glam::DVec2;
+
+    fn rect_panel(id: &str, fabric: &str, w: f64, h: f64, translation: DVec3) -> Panel {
+        Panel {
+            id: id.into(),
+            name: id.into(),
+            fabric: fabric.into(),
+            grain_degrees: 0.0,
+            pattern: Pattern {
+                width: w,
+                height: h,
+                nx: 2,
+                ny: 2,
+            },
+            polygon: Some(PolygonPattern {
+                points: vec![
+                    DVec2::new(0.0, 0.0),
+                    DVec2::new(w, 0.0),
+                    DVec2::new(w, h),
+                    DVec2::new(0.0, h),
+                ],
+                edges: vec!["top".into(), "right".into(), "bottom".into(), "left".into()],
+                subdivisions: 2,
+                meshing: None,
+                curves: Default::default(),
+                holes: Vec::new(),
+                lines: Vec::new(),
+                target_lengths: Default::default(),
+                seam_allowances: Default::default(),
+                notches: Default::default(),
+            }),
+            placement: Placement {
+                translation,
+                rotation_degrees: DVec3::ZERO,
+            },
+            layout_2d: None,
+            layout_rotation_degrees: 0.0,
+            pins: Vec::new(),
+            pin_points: Vec::new(),
+            cutting: CutInfo::default(),
+        }
+    }
+
+    fn edge_ref(panel: &str, edge: &str, range: [f64; 2]) -> BoundaryRef {
+        BoundaryRef {
+            panel: panel.into(),
+            side: Side::Top,
+            edge: Some(edge.into()),
+            range,
+            reversed: false,
+        }
+    }
+
+    #[test]
+    fn realign_coupled_child_uses_only_parent_child_pairs_when_seam_spans_front_and_back() {
+        // Front panel at z = +0.10, back panel at z = -0.10, collar sewn across BOTH front and
+        // back (first half of collar bottom edge to front top, second half to back top).
+        let mut template = presets::empty();
+        let fabric = template.fabrics[0].id.clone();
+        let front = rect_panel(
+            "bodice-front",
+            &fabric,
+            0.20,
+            0.30,
+            DVec3::new(-0.10, 1.00, 0.10),
+        );
+        let back = rect_panel(
+            "bodice-back",
+            &fabric,
+            0.20,
+            0.30,
+            DVec3::new(-0.10, 1.00, -0.10),
+        );
+        let collar = rect_panel("collar", &fabric, 0.40, 0.05, DVec3::new(-0.20, 1.05, 0.10));
+        template.panels = vec![front, back, collar];
+        template.seams.push(SeamSpec {
+            id: "neck-seam".into(),
+            a: edge_ref("bodice-front", "top", [0.0, 1.0]),
+            a_tail: vec![edge_ref("bodice-back", "top", [0.0, 1.0])],
+            b: edge_ref("collar", "bottom", [0.0, 1.0]),
+            b_tail: Vec::new(),
+            stiffness: 100.0,
+            reverse_b: true,
+            allow_ease: false,
+            notches: Vec::new(),
+        });
+        let garment = template.compile().unwrap();
+        let mut x = garment.initial_state.x.clone();
+        // With `reverse_b: true`, collar bottom runs from uv.x = 0 -> 0.40, so uv.x <= 0.20 is
+        // sewn to bodice-front (z = +0.10) and uv.x > 0.20 is sewn to bodice-back (z = -0.10).
+        // Shift the collar down by 1.5 cm so its front-attached half overlaps bodice-front along
+        // y and triggers realign_coupled_child.
+        let c_range = &garment.panels[2].vertices;
+        for v in c_range.clone() {
+            let uv = garment.mesh.uv[v];
+            if uv.x > 0.20 + 1e-6 {
+                x[v].z = -0.10;
+            } else {
+                x[v].z = 0.10;
+            }
+            x[v].y -= 0.015;
+        }
+
+        let compiled_seam = garment.seams.iter().find(|s| s.id == "neck-seam").unwrap();
+        let (seam_p, seam_c) =
+            parent_child_seam_centroids(&garment, &x, compiled_seam, 0, 2).unwrap();
+        // Both centroids must sit on the front plane z = +0.10 (NOT averaged with back z = -0.10!).
+        assert!(
+            (seam_p.z - 0.10).abs() < 1e-6,
+            "seam_p.z={:.4} should stay on front plane 0.10",
+            seam_p.z
+        );
+        assert!(
+            (seam_c.z - 0.10).abs() < 1e-6,
+            "seam_c.z={:.4} must ignore back-attached collar pairs (would drift toward 0.0 if mixed)",
+            seam_c.z
+        );
+
+        let before_z: Vec<f64> = c_range.clone().map(|v| x[v].z).collect();
+        let excluded = seam_exclusions(&garment);
+        let moved = realign_coupled_child(&template, &garment, &mut x, (0, 2, 0), 0.008, &excluded);
+        assert!(moved, "overlapping collar should realign axially along +y");
+        // Axial realignment must shift along +y without dragging collar vertices in z!
+        for (k, v) in c_range.clone().enumerate() {
+            let dz = (x[v].z - before_z[k]).abs();
+            assert!(
+                dz < 1e-4,
+                "collar vertex {v} shifted in z by {dz:.4} m (back-seam contamination)"
+            );
+        }
+    }
 }

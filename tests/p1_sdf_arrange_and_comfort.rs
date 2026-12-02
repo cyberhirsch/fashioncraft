@@ -501,6 +501,235 @@ fn lengthening_sleeve_with_attached_cuff_and_reset_never_deadlocks_ogc() {
 }
 
 #[test]
+fn editing_front_away_from_neck_keeps_shared_band_collar_stationary_during_ogc_separation() {
+    let (_, surface, joints) = mannequin();
+    let collider = MeshCollider::new(Arc::new(surface.clone()), 1e5).unwrap();
+    let contact = OgcSettings::default();
+    let template = fitted_shirt_for(&surface, &joints);
+    let flat_garment = template.compile().unwrap();
+    let mut state = flat_garment.initial_state.clone();
+    if check_vbd_initialization(Arc::new(flat_garment.clone()), &collider.surface, &state).is_err()
+    {
+        sdf_arrange::separate_for_ogc(
+            &template,
+            &flat_garment,
+            &mut state,
+            Some(&collider),
+            &[],
+            ArrangeOptions::from_contact_radius(contact.radius),
+        )
+        .unwrap();
+    }
+    // Drape briefly so front/back hug the torso and neckline.
+    let mut solver = VbdSolver::new(
+        Arc::new(flat_garment.clone()),
+        Some(&collider.surface),
+        &state,
+    )
+    .unwrap();
+    let sim_settings = VbdSettings {
+        dt: 1.0 / 60.0,
+        iterations: 10,
+        friction: 0.3,
+        ..Default::default()
+    };
+    while state.time < 0.55 {
+        solver.step(&mut state, &sim_settings, None).unwrap();
+    }
+
+    // 1. Attach a band_collar sewn to both front and back.
+    let collar_args = json!({
+        "kind": "band_collar",
+        "height_cm": 3.5,
+        "segments": [
+            {"piece": "front", "segment": "neck-left"},
+            {"piece": "front", "segment": "neck-bottom"},
+            {"piece": "front", "segment": "neck-right"},
+            {"piece": "back", "segment": "neck-right"},
+            {"piece": "back", "segment": "neck-bottom"},
+            {"piece": "back", "segment": "neck-left"},
+        ]
+    });
+    let collar_build = agent_build::add_detail(&template, &collar_args).unwrap();
+    let collar_id = match collar_build.lay.as_ref().unwrap() {
+        Lay::Up { piece, .. } | Lay::Down { piece, .. } | Lay::Over { piece, .. } => piece.clone(),
+    };
+    let (t1, g1, s1) = lay_and_validate_detail(
+        &template,
+        &flat_garment,
+        &state,
+        &collider,
+        &collar_build,
+        contact.radius,
+    )
+    .expect("band_collar attaches cleanly on draped shirt");
+
+    // 2. Attach a patch_pocket on front.
+    let front_panel = t1.panels.iter().find(|p| p.id == "front").unwrap();
+    let poly = front_panel.polygon.as_ref().unwrap();
+    let lo = poly
+        .points
+        .iter()
+        .fold(DVec2::splat(f64::INFINITY), |a, b| a.min(*b));
+    let hi = poly
+        .points
+        .iter()
+        .fold(DVec2::splat(f64::NEG_INFINITY), |a, b| a.max(*b));
+    let centre_cm = ((lo + hi) * 0.5) * 100.0;
+    let pocket_args = json!({
+        "kind": "patch_pocket",
+        "piece": "front",
+        "width_cm": 11.0,
+        "height_cm": 12.0,
+        "centre_cm": [centre_cm.x, centre_cm.y],
+    });
+    let pocket_build = agent_build::add_detail(&t1, &pocket_args).unwrap();
+    let (t2, g2, s2) =
+        lay_and_validate_detail(&t1, &g1, &s1, &collider, &pocket_build, contact.radius)
+            .expect("patch_pocket attaches cleanly on draped shirt with collar");
+
+    // 3. Apply a MovePoints authoring edit on `front` hem (away from the neck).
+    let mut t2 = t2;
+    for seam in &mut t2.seams {
+        if seam.id == "side-left" || seam.id == "side-right" {
+            seam.allow_ease = true;
+        }
+    }
+    let front_poly = t2
+        .panels
+        .iter()
+        .find(|p| p.id == "front")
+        .unwrap()
+        .polygon
+        .as_ref()
+        .unwrap();
+    let max_y = front_poly
+        .points
+        .iter()
+        .map(|p| p.y)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let hem_pts: Vec<usize> = front_poly
+        .points
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| (max_y - p.y).abs() < 0.03)
+        .map(|(i, _)| i)
+        .collect();
+    assert!(!hem_pts.is_empty(), "front panel has hem vertices");
+    let plan = agent_ops::plan(
+        &t2,
+        "move_points",
+        &json!({
+            "piece": "front",
+            "points": hem_pts,
+            "dx_cm": 0.0,
+            "dy_cm": 3.0,
+        }),
+    )
+    .unwrap();
+    let edit = authoring::apply(&t2, plan.command).unwrap();
+    let mut edited_state = edit.state_keeping_drape(&g2, &s2);
+    let after_template = edit.template;
+    let after_garment = edit.garment;
+
+    // Ensure `front` triggers an OGC conflict away from the neck (colliding front with body/pocket)
+    // while leaving the collar and neckline completely untouched.
+    let front_idx = after_garment
+        .panels
+        .iter()
+        .position(|p| p.id == "front")
+        .unwrap();
+    let collar_idx = after_garment
+        .panels
+        .iter()
+        .position(|p| p.id == collar_id)
+        .unwrap();
+    let collar_min_y = after_garment.panels[collar_idx]
+        .vertices
+        .clone()
+        .map(|v| edited_state.x[v].y)
+        .fold(f64::INFINITY, f64::min);
+    if check_vbd_initialization(
+        Arc::new(after_garment.clone()),
+        &collider.surface,
+        &edited_state,
+    )
+    .is_ok()
+    {
+        for v in after_garment.panels[front_idx].vertices.clone() {
+            if edited_state.x[v].y < collar_min_y - 0.14 {
+                edited_state.x[v].z -= 0.025;
+            }
+        }
+    }
+    assert!(
+        check_vbd_initialization(
+            Arc::new(after_garment.clone()),
+            &collider.surface,
+            &edited_state,
+        )
+        .is_err(),
+        "expected front edit away from neck to require OGC separation"
+    );
+
+    let collar_before: Vec<DVec3> = after_garment.panels[collar_idx]
+        .vertices
+        .clone()
+        .map(|v| edited_state.x[v])
+        .collect();
+    let collar_seam_id = after_template
+        .seams
+        .iter()
+        .find(|s| s.references().any(|r| r.panel == collar_id))
+        .expect("collar seam exists")
+        .id
+        .clone();
+    let collar_seam = after_garment
+        .seams
+        .iter()
+        .find(|s| s.id == collar_seam_id)
+        .unwrap();
+    let gap_before = collar_seam.max_gap(&edited_state.x);
+
+    let report = sdf_arrange::separate_for_ogc(
+        &after_template,
+        &after_garment,
+        &mut edited_state,
+        Some(&collider),
+        &["front".to_owned()],
+        ArrangeOptions::from_contact_radius(contact.radius),
+    )
+    .expect("separate_for_ogc should clear front conflict without disturbing collar");
+    assert!(report.cleared);
+    VbdSolver::new(
+        Arc::new(after_garment.clone()),
+        Some(&collider.surface),
+        &edited_state,
+    )
+    .expect("post-separation state must pass VbdSolver::new");
+
+    let max_collar_disp = after_garment.panels[collar_idx]
+        .vertices
+        .clone()
+        .zip(&collar_before)
+        .map(|(v, &p0)| edited_state.x[v].distance(p0))
+        .fold(0.0_f64, f64::max);
+    assert!(
+        max_collar_disp < 0.001,
+        "shared band_collar moved by {:.4} m (>= 1 mm) during unrelated front edit; moved_panels={:?}",
+        max_collar_disp,
+        report.moved_panels
+    );
+    let gap_after = collar_seam.max_gap(&edited_state.x);
+    assert!(
+        (gap_after - gap_before).abs() < 0.001,
+        "collar neckline seam gap changed from {:.4} m to {:.4} m",
+        gap_before,
+        gap_after
+    );
+}
+
+#[test]
 fn check_garment_matches_body_comfort_within_0_01_kpa_and_catches_neck_tightness() {
     let (_, surface, _) = mannequin();
     let collider = MeshCollider::new(Arc::new(surface.clone()), 1e5).unwrap();
@@ -888,6 +1117,7 @@ fn stateless_cli_transcript_compaction_cuts_verbose_history_over_50_percent() {
     assert!(!compacted.contains("back-rev1-old"));
     assert!(!compacted.contains("check-rev1-old"));
     assert!(!compacted.contains("check-rev2-old"));
+    // Older duplicate `more_tools({})` is compacted, while the latest lookup stays intact.
     assert!(!compacted.contains("tool_1_0"));
-    assert!(!compacted.contains("tool_2_0"));
+    assert!(compacted.contains("tool_2_0"));
 }

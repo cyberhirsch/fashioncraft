@@ -47,6 +47,13 @@ Preserve user files and existing changes. Do not publish, push or choose a distr
 
 Write code comments, UI text and documentation in English; localization is future work. Preserve serialized identifiers, existing document compatibility, source quotations and attribution. Report observed results rather than claiming a test passed because it was intended to pass.
 
+Branch and merge gating:
+- Every task starts from an up-to-date `main`.
+- Never copy uncommitted changes from another checkout.
+- Every branch must compile on its own (`cargo build --locked -j 2`) and pass the CPU tests before merging.
+- A separate thread reviews the diff before merging.
+- Nothing enters `main` without the owner's approval.
+
 ## Editing and product research
 
 `src/authoring.rs` owns CPU transactions and history. `src/atelier/authoring_ui.rs` and `gizmo.rs` are graphical adapters. Read `docs/authoring.md` before changing them. A placement preview is not new rest geometry; committing it resets dependent caches. Public manuals actually consulted are recorded in `docs/manual-study.md`. Do not advertise planned formats from `ROADMAP.md` as supported. The solver comparison contract is in `docs/solver-challenge.md`.

@@ -302,8 +302,9 @@ pub(super) fn response(reply: &Value, body: &Value) -> io::Result<Value> {
         .ok_or_else(|| io::Error::other("Missing CLI tool field"))?;
     let mut message = json!({"role":"assistant","content":text});
     if !tool.is_empty() {
-        let index = body["messages"].as_array().map_or(0, Vec::len);
-        message["tool_calls"] = json!([{"id":format!("fc_{index}"),"type":"function",
+        let messages = body["messages"].as_array().map_or(&[][..], Vec::as_slice);
+        let id = fashioncraft::assistant::next_tool_call_id(messages);
+        message["tool_calls"] = json!([{"id":id,"type":"function",
                 "function":{"name":tool,"arguments":reply["arguments"]}}]);
     }
     Ok(json!({"choices":[{"message":message}]}))

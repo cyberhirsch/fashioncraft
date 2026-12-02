@@ -787,6 +787,235 @@ fn hud_field_id(k: usize) -> egui::Id {
     egui::Id::new(("board.hud.field", k))
 }
 
+/// Pure numeric-pill frame update; returns `(pill_open, commit_rectangle)`.
+fn tick_numeric_hud(
+    authoring: &mut super::authoring_ui::AuthoringUi,
+    ctx: &egui::Context,
+    rect: egui::Rect,
+    hover_pos: Option<egui::Pos2>,
+) -> (bool, bool) {
+    use super::board_hud::{CursorNumericHud, HudEvent, HudMode};
+    let tool = authoring.tool;
+    let line = matches!(tool, Tool::Draw | Tool::InternalLine) && !authoring.draft.is_empty();
+    let rectangle = tool == Tool::Rectangle;
+    let pointer = authoring
+        .board
+        .hover_snap
+        .as_ref()
+        .map(|s| s.point)
+        .or_else(|| hover_pos.map(|pos| authoring.board.world(rect, pos)));
+    if authoring.numeric_hud.is_none() {
+        let typing = ctx.egui_wants_keyboard_input();
+        if !(line || rectangle) || typing {
+            return (false, false);
+        }
+        let Some(pointer) = pointer else {
+            return (false, false);
+        };
+        if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)) {
+            return (false, false);
+        }
+        let hud = if line {
+            let anchor = *authoring.draft.last().unwrap();
+            CursorNumericHud::open(HudMode::LenAngle, anchor, pointer)
+        } else {
+            // A rectangle being dragged keeps its first corner; else it starts here.
+            let anchor = match &authoring.board.drag {
+                Some(Drag::Rectangle(start)) => *start,
+                _ => pointer,
+            };
+            authoring.board.drag = None;
+            authoring.draft.clear();
+            authoring.tangents.clear();
+            CursorNumericHud::open(HudMode::Size, anchor, pointer)
+        };
+        authoring.numeric_hud = Some(hud);
+        ctx.memory_mut(|m| m.request_focus(hud_field_id(0)));
+    }
+    // A tool change, or a contour finished elsewhere, closes the pill.
+    let still = match authoring.numeric_hud.as_ref().map(|h| h.mode) {
+        Some(HudMode::LenAngle) => line,
+        Some(HudMode::Size) => rectangle,
+        None => false,
+    };
+    if !still {
+        authoring.numeric_hud = None;
+        return (false, false);
+    }
+    let hud_focused = ctx.memory(|m| m.has_focus(hud_field_id(0)) || m.has_focus(hud_field_id(1)));
+    let hud = authoring.numeric_hud.as_mut().unwrap();
+    if let Some(pointer) = pointer {
+        hud.follow(pointer);
+    }
+    if !hud_focused {
+        return (true, false);
+    }
+    let (tab, enter, escape) = ctx.input_mut(|i| {
+        (
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+        )
+    });
+    let before = hud.focus;
+    let event = hud.on_keys(tab, enter, escape);
+    if hud.focus != before {
+        ctx.memory_mut(|m| m.request_focus(hud_field_id(hud.focus)));
+    }
+    let pointer = pointer.unwrap_or(hud.anchor);
+    match event {
+        HudEvent::None => (true, false),
+        HudEvent::Cancel => {
+            authoring.numeric_hud = None;
+            ctx.memory_mut(|m| m.surrender_focus(hud_field_id(0)));
+            ctx.memory_mut(|m| m.surrender_focus(hud_field_id(1)));
+            (false, false)
+        }
+        HudEvent::Commit => {
+            let hud = authoring.numeric_hud.clone().unwrap();
+            let mut commit_rectangle = false;
+            match hud.mode {
+                HudMode::LenAngle => match hud.resolve_point(pointer) {
+                    Some(p) if authoring.draft.len() < 64 => {
+                        authoring.draft.push(p);
+                        authoring.tangents.push(DVec2::ZERO);
+                        authoring.numeric_hud = None;
+                    }
+                    _ => {
+                        authoring.numeric_hud.as_mut().unwrap().error =
+                            Some("Type a length above zero and an angle");
+                    }
+                },
+                HudMode::Size => match hud.resolve_rectangle(pointer) {
+                    Some(corners) => {
+                        authoring.draft = corners.to_vec();
+                        authoring.tangents = vec![DVec2::ZERO; 4];
+                        authoring.numeric_hud = None;
+                        commit_rectangle = true;
+                    }
+                    None => {
+                        authoring.numeric_hud.as_mut().unwrap().error =
+                            Some("Type a width and a height of at least 1 mm");
+                    }
+                },
+            }
+            (authoring.numeric_hud.is_some(), commit_rectangle)
+        }
+    }
+}
+
+fn show_numeric_hud(
+    authoring: &mut super::authoring_ui::AuthoringUi,
+    lang: i18n::Language,
+    ctx: &egui::Context,
+    rect: egui::Rect,
+) {
+    use super::board_hud::HudMode;
+    let Some(hud) = authoring.numeric_hud.as_mut() else {
+        return;
+    };
+    let board = &authoring.board;
+    let pointer = board
+        .hover_snap
+        .as_ref()
+        .map(|s| s.point)
+        .unwrap_or(hud.anchor);
+    let accent = super::workspace::ACCENT;
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("board.hud.preview"),
+    ));
+    let painter = painter.with_clip_rect(rect);
+    match hud.mode {
+        HudMode::LenAngle => {
+            if let Some(p) = hud.resolve_point(pointer) {
+                painter.line_segment(
+                    [board.screen(rect, hud.anchor), board.screen(rect, p)],
+                    Stroke::new(1.5, accent),
+                );
+                painter.circle_stroke(board.screen(rect, p), 4., Stroke::new(1.5, accent));
+            }
+        }
+        HudMode::Size => {
+            if let Some([lo, _, hi, _]) = hud.resolve_rectangle(pointer) {
+                painter.rect_stroke(
+                    egui::Rect::from_two_pos(board.screen(rect, lo), board.screen(rect, hi)),
+                    0.,
+                    Stroke::new(1.5, accent),
+                    egui::StrokeKind::Middle,
+                );
+            }
+        }
+    }
+    let at = ctx
+        .pointer_hover_pos()
+        .unwrap_or_else(|| board.screen(rect, hud.anchor))
+        + Vec2::new(16., 18.);
+    let at = egui::pos2(
+        at.x.clamp(
+            rect.left() + 4.,
+            (rect.right() - 230.).max(rect.left() + 4.),
+        ),
+        at.y.clamp(rect.top() + 4., (rect.bottom() - 60.).max(rect.top() + 4.)),
+    );
+    let labels = hud.labels();
+    let units = hud.units();
+    egui::Area::new(egui::Id::new("board.hud"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(at)
+        .show(ctx, |ui| {
+            let visuals = ui.visuals().clone();
+            egui::Frame::new()
+                .fill(visuals.window_fill)
+                .stroke(Stroke::new(1.5, super::workspace::accent(&visuals)))
+                .corner_radius(12)
+                .inner_margin(egui::Margin::symmetric(8, 4))
+                .shadow(visuals.popup_shadow)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for k in 0..2 {
+                            let field = &mut hud.fields[k];
+                            let label = if field.locked {
+                                format!("{} ✓", labels[k])
+                            } else {
+                                labels[k].to_owned()
+                            };
+                            ui.label(
+                                egui::RichText::new(label)
+                                    .strong()
+                                    .color(super::workspace::accent(&visuals)),
+                            );
+                            let edit = ui.add(
+                                egui::TextEdit::singleline(&mut field.text)
+                                    .id(hud_field_id(k))
+                                    .lock_focus(true)
+                                    .desired_width(56.),
+                            );
+                            if edit.has_focus() {
+                                hud.focus = k;
+                            }
+                            if edit.changed() {
+                                hud.typed(k);
+                            }
+                            ui.label(egui::RichText::new(units[k]).small().weak());
+                        }
+                    });
+                    let hint = match hud.error {
+                        Some(error) => egui::RichText::new(i18n::tr(lang, error))
+                            .small()
+                            .color(visuals.error_fg_color),
+                        None => egui::RichText::new(i18n::tr(
+                            lang,
+                            "Tab locks and moves on · Enter places · Esc cancels",
+                        ))
+                        .small()
+                        .weak(),
+                    };
+                    ui.label(hint);
+                });
+        });
+}
+
 pub(super) struct Hit {
     pub(super) index: usize,
     pub(super) part: Part,
@@ -2480,222 +2709,18 @@ impl Atelier {
         rect: egui::Rect,
         response: &egui::Response,
     ) -> bool {
-        use super::board_hud::{CursorNumericHud, HudEvent, HudMode};
-        let tool = self.authoring.tool;
-        let line =
-            matches!(tool, Tool::Draw | Tool::InternalLine) && !self.authoring.draft.is_empty();
-        let rectangle = tool == Tool::Rectangle;
-        let pointer = self
-            .authoring
-            .board
-            .hover_snap
-            .as_ref()
-            .map(|s| s.point)
-            .or_else(|| {
-                response
-                    .hover_pos()
-                    .map(|pos| self.authoring.board.world(rect, pos))
-            });
-        if self.authoring.numeric_hud.is_none() {
-            let typing = ctx.egui_wants_keyboard_input();
-            if !(line || rectangle) || typing {
-                return false;
-            }
-            let Some(pointer) = pointer else {
-                return false;
-            };
-            if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)) {
-                return false;
-            }
-            let hud = if line {
-                let anchor = *self.authoring.draft.last().unwrap();
-                CursorNumericHud::open(HudMode::LenAngle, anchor, pointer)
-            } else {
-                // A rectangle being dragged keeps its first corner; else it starts here.
-                let anchor = match &self.authoring.board.drag {
-                    Some(Drag::Rectangle(start)) => *start,
-                    _ => pointer,
-                };
-                self.authoring.board.drag = None;
-                self.authoring.draft.clear();
-                self.authoring.tangents.clear();
-                CursorNumericHud::open(HudMode::Size, anchor, pointer)
-            };
-            self.authoring.numeric_hud = Some(hud);
-            ctx.memory_mut(|m| m.request_focus(hud_field_id(0)));
+        let (open, create_rect) =
+            tick_numeric_hud(&mut self.authoring, ctx, rect, response.hover_pos());
+        if create_rect {
+            // One edit, one undo step.
+            self.create_polygon();
         }
-        // A tool change, or a contour finished elsewhere, closes the pill.
-        let still = match self.authoring.numeric_hud.as_ref().map(|h| h.mode) {
-            Some(HudMode::LenAngle) => line,
-            Some(HudMode::Size) => rectangle,
-            None => false,
-        };
-        if !still {
-            self.authoring.numeric_hud = None;
-            return false;
-        }
-        let (tab, enter, escape) = ctx.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-            )
-        });
-        let hud = self.authoring.numeric_hud.as_mut().unwrap();
-        if let Some(pointer) = pointer {
-            hud.follow(pointer);
-        }
-        let before = hud.focus;
-        let event = hud.on_keys(tab, enter, escape);
-        if hud.focus != before {
-            ctx.memory_mut(|m| m.request_focus(hud_field_id(hud.focus)));
-        }
-        let pointer = pointer.unwrap_or(hud.anchor);
-        match event {
-            HudEvent::None => true,
-            HudEvent::Cancel => {
-                self.authoring.numeric_hud = None;
-                ctx.memory_mut(|m| m.surrender_focus(hud_field_id(0)));
-                ctx.memory_mut(|m| m.surrender_focus(hud_field_id(1)));
-                false
-            }
-            HudEvent::Commit => {
-                let hud = self.authoring.numeric_hud.clone().unwrap();
-                match hud.mode {
-                    HudMode::LenAngle => match hud.resolve_point(pointer) {
-                        Some(p) if self.authoring.draft.len() < 64 => {
-                            self.authoring.draft.push(p);
-                            self.authoring.tangents.push(DVec2::ZERO);
-                            self.authoring.numeric_hud = None;
-                        }
-                        _ => {
-                            self.authoring.numeric_hud.as_mut().unwrap().error =
-                                Some("Type a length above zero and an angle");
-                        }
-                    },
-                    HudMode::Size => match hud.resolve_rectangle(pointer) {
-                        Some(corners) => {
-                            self.authoring.draft = corners.to_vec();
-                            self.authoring.tangents = vec![DVec2::ZERO; 4];
-                            self.authoring.numeric_hud = None;
-                            // One edit, one undo step.
-                            self.create_polygon();
-                        }
-                        None => {
-                            self.authoring.numeric_hud.as_mut().unwrap().error =
-                                Some("Type a width and a height of at least 1 mm");
-                        }
-                    },
-                }
-                self.authoring.numeric_hud.is_some()
-            }
-        }
+        open
     }
 
     /// The numeric pill beside the pointer, with a fuchsia line to where Enter puts the point.
     fn numeric_hud_show(&mut self, ctx: &egui::Context, rect: egui::Rect) {
-        use super::board_hud::HudMode;
-        let lang = self.prefs.language;
-        let Some(hud) = self.authoring.numeric_hud.as_mut() else {
-            return;
-        };
-        let board = &self.authoring.board;
-        let pointer = board
-            .hover_snap
-            .as_ref()
-            .map(|s| s.point)
-            .unwrap_or(hud.anchor);
-        let accent = super::workspace::ACCENT;
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::new("board.hud.preview"),
-        ));
-        let painter = painter.with_clip_rect(rect);
-        match hud.mode {
-            HudMode::LenAngle => {
-                if let Some(p) = hud.resolve_point(pointer) {
-                    painter.line_segment(
-                        [board.screen(rect, hud.anchor), board.screen(rect, p)],
-                        Stroke::new(1.5, accent),
-                    );
-                    painter.circle_stroke(board.screen(rect, p), 4., Stroke::new(1.5, accent));
-                }
-            }
-            HudMode::Size => {
-                if let Some([lo, _, hi, _]) = hud.resolve_rectangle(pointer) {
-                    painter.rect_stroke(
-                        egui::Rect::from_two_pos(board.screen(rect, lo), board.screen(rect, hi)),
-                        0.,
-                        Stroke::new(1.5, accent),
-                        egui::StrokeKind::Middle,
-                    );
-                }
-            }
-        }
-        let at = ctx
-            .pointer_hover_pos()
-            .unwrap_or_else(|| board.screen(rect, hud.anchor))
-            + Vec2::new(16., 18.);
-        let at = egui::pos2(
-            at.x.clamp(
-                rect.left() + 4.,
-                (rect.right() - 230.).max(rect.left() + 4.),
-            ),
-            at.y.clamp(rect.top() + 4., (rect.bottom() - 60.).max(rect.top() + 4.)),
-        );
-        let labels = hud.labels();
-        let units = hud.units();
-        egui::Area::new(egui::Id::new("board.hud"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(at)
-            .show(ctx, |ui| {
-                let visuals = ui.visuals().clone();
-                egui::Frame::new()
-                    .fill(visuals.window_fill)
-                    .stroke(Stroke::new(1.5, super::workspace::accent(&visuals)))
-                    .corner_radius(12)
-                    .inner_margin(egui::Margin::symmetric(8, 4))
-                    .shadow(visuals.popup_shadow)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            for k in 0..2 {
-                                let field = &mut hud.fields[k];
-                                let label = if field.locked {
-                                    format!("{} ✓", labels[k])
-                                } else {
-                                    labels[k].to_owned()
-                                };
-                                ui.label(
-                                    egui::RichText::new(label)
-                                        .strong()
-                                        .color(super::workspace::accent(&visuals)),
-                                );
-                                let edit = ui.add(
-                                    egui::TextEdit::singleline(&mut field.text)
-                                        .id(hud_field_id(k))
-                                        .lock_focus(true)
-                                        .desired_width(56.),
-                                );
-                                if edit.changed() {
-                                    hud.typed(k);
-                                }
-                                ui.label(egui::RichText::new(units[k]).small().weak());
-                            }
-                        });
-                        let hint = match hud.error {
-                            Some(error) => egui::RichText::new(i18n::tr(lang, error))
-                                .small()
-                                .color(visuals.error_fg_color),
-                            None => egui::RichText::new(i18n::tr(
-                                lang,
-                                "Tab locks and moves on · Enter places · Esc cancels",
-                            ))
-                            .small()
-                            .weak(),
-                        };
-                        ui.label(hint);
-                    });
-            });
+        show_numeric_hud(&mut self.authoring, self.prefs.language, ctx, rect);
     }
 
     /// Corner tools for the point picked on the board. A boundary's target length is edited
@@ -6095,5 +6120,113 @@ mod tests {
                 contrast_ratio(bar.ink, chip_bg)
             );
         }
+    }
+
+    #[test]
+    fn numeric_hud_yields_keys_when_focus_moves_to_another_field() {
+        let ctx = egui::Context::default();
+        let rect = canvas(900., 700.);
+        let mut authoring = super::super::authoring_ui::AuthoringUi {
+            tool: Tool::Rectangle,
+            ..Default::default()
+        };
+        let mut chat = String::from("shorten hem by 2 cm");
+        let chat_id = egui::Id::new("assistant.chat.input");
+        let hover = Some(egui::pos2(300., 300.));
+        let key_event = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let run_frame = |authoring: &mut super::super::authoring_ui::AuthoringUi,
+                         chat: &mut String,
+                         events: Vec<egui::Event>,
+                         probe_key: Option<egui::Key>| {
+            let mut result = (false, false);
+            let mut key_still_available = false;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(rect),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    result = tick_numeric_hud(authoring, ui.ctx(), rect, hover);
+                    if let Some(key) = probe_key {
+                        key_still_available = ui
+                            .ctx()
+                            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+                    }
+                    if result.0 {
+                        show_numeric_hud(authoring, i18n::Language::English, ui.ctx(), rect);
+                    }
+                    egui::Window::new("Assistant").show(ui.ctx(), |ui| {
+                        ui.add(egui::TextEdit::singleline(chat).id(chat_id));
+                    });
+                },
+            );
+            out.textures_delta.clear();
+            (result, key_still_available)
+        };
+
+        // 1. Open the numeric pill with Tab while hovering over the board.
+        let ((open, committed), _) = run_frame(
+            &mut authoring,
+            &mut chat,
+            vec![key_event(egui::Key::Tab)],
+            None,
+        );
+        assert!(open && !committed);
+        assert!(authoring.numeric_hud.is_some());
+        // Give the rectangle a valid non-zero size so Enter would commit if stolen.
+        {
+            let hud = authoring.numeric_hud.as_mut().unwrap();
+            hud.fields[0].text = "200".into();
+            hud.typed(0);
+            hud.fields[1].text = "150".into();
+            hud.typed(1);
+        }
+
+        // 2. Move focus to the separate chat TextEdit; Enter, Tab, and Escape must NOT be
+        //    consumed by the numeric pill and must not create a rectangle or cancel the pill.
+        ctx.memory_mut(|m| m.request_focus(chat_id));
+        for key in [egui::Key::Enter, egui::Key::Tab, egui::Key::Escape] {
+            let ((open, committed), available) =
+                run_frame(&mut authoring, &mut chat, vec![key_event(key)], Some(key));
+            assert!(
+                open && !committed,
+                "key {key:?} must not commit or close the pill while another widget has focus"
+            );
+            assert!(
+                available,
+                "key {key:?} must remain unconsumed for the focused widget"
+            );
+            assert!(authoring.numeric_hud.is_some());
+            assert!(authoring.draft.is_empty());
+        }
+
+        // 3. Clicking/focusing field 1 syncs hud.focus in show_numeric_hud.
+        ctx.memory_mut(|m| m.request_focus(hud_field_id(1)));
+        let ((open, committed), _) = run_frame(&mut authoring, &mut chat, vec![], None);
+        assert!(open && !committed);
+        assert_eq!(authoring.numeric_hud.as_ref().unwrap().focus, 1);
+
+        // 4. Returning focus to field 0 and pressing Enter commits the rectangle.
+        ctx.memory_mut(|m| m.request_focus(hud_field_id(0)));
+        let ((open, committed), available) = run_frame(
+            &mut authoring,
+            &mut chat,
+            vec![key_event(egui::Key::Enter)],
+            Some(egui::Key::Enter),
+        );
+        assert!(
+            !open && committed,
+            "Enter in HUD field 0 must commit the rectangle"
+        );
+        assert!(!available, "HUD must consume Enter when it owns focus");
+        assert!(authoring.numeric_hud.is_none());
+        assert_eq!(authoring.draft.len(), 4);
     }
 }

@@ -1133,11 +1133,33 @@ impl Conversation {
                 model,
             });
         }
+        // Defense-in-depth: bump any colliding synthetic `fc_*` tool_use ID before recording.
+        let mut content = content.clone();
+        if !calls.is_empty() {
+            let mut used = existing_tool_call_ids(&self.messages);
+            let base_len = self.messages.len();
+            let mut call_idx = 0usize;
+            for block in &mut content {
+                if block["type"] == "tool_use" {
+                    let id = block["id"].as_str().unwrap_or_default().to_owned();
+                    if id.starts_with("fc_") && used.contains(&id) {
+                        let unique = next_unique_fc_id(&mut used, base_len);
+                        block["id"] = json!(unique.clone());
+                        if let Some(c) = calls.get_mut(call_idx) {
+                            c.id = unique;
+                        }
+                    } else if !id.is_empty() {
+                        used.insert(id);
+                    }
+                    call_idx += 1;
+                }
+            }
+        }
         // Everything goes back as it came, thinking blocks included. An empty answer cannot
         // be sent back, and is not needed.
         if !content.is_empty() {
             self.messages
-                .push(json!({"role": "assistant", "content": content.clone()}));
+                .push(json!({"role": "assistant", "content": content}));
         }
         if stop_reason == Some("max_tokens") {
             events(Event::Notice(
@@ -1229,7 +1251,7 @@ impl Conversation {
                 .join(""),
             _ => String::new(),
         };
-        let tool_calls = message["tool_calls"]
+        let mut tool_calls = message["tool_calls"]
             .as_array()
             .cloned()
             .unwrap_or_default();
@@ -1237,6 +1259,20 @@ impl Conversation {
         // it is shown, run or kept; the loop asks again.
         if finish == Some("length") && !tool_calls.is_empty() {
             return Ok(Answer { calls: None, model });
+        }
+        // Defense-in-depth: bump any colliding synthetic `fc_*` tool-call ID before recording.
+        if !tool_calls.is_empty() {
+            let mut used = existing_tool_call_ids(&self.messages);
+            let base_len = self.messages.len();
+            for call in &mut tool_calls {
+                let id = call["id"].as_str().unwrap_or_default().to_owned();
+                if id.starts_with("fc_") && used.contains(&id) {
+                    let unique = next_unique_fc_id(&mut used, base_len);
+                    call["id"] = json!(unique);
+                } else if !id.is_empty() {
+                    used.insert(id);
+                }
+            }
         }
         if !text.trim().is_empty() {
             events(Event::Text(text.clone()));
@@ -1630,11 +1666,129 @@ fn piece_key_for(args: &Value, parsed_result: Option<&Value>) -> String {
         .to_ascii_lowercase()
 }
 
+fn existing_tool_call_ids(messages: &[Value]) -> std::collections::HashSet<String> {
+    let mut ids = std::collections::HashSet::new();
+    for m in messages {
+        for call in m["tool_calls"].as_array().into_iter().flatten() {
+            if let Some(id) = call["id"].as_str()
+                && !id.is_empty()
+            {
+                ids.insert(id.to_owned());
+            }
+        }
+        if let Some(id) = m["tool_call_id"].as_str()
+            && !id.is_empty()
+        {
+            ids.insert(id.to_owned());
+        }
+        for block in m["content"].as_array().into_iter().flatten() {
+            if block["type"] == "tool_use"
+                && let Some(id) = block["id"].as_str()
+                && !id.is_empty()
+            {
+                ids.insert(id.to_owned());
+            }
+            if block["type"] == "tool_result"
+                && let Some(id) = block["tool_use_id"].as_str()
+                && !id.is_empty()
+            {
+                ids.insert(id.to_owned());
+            }
+        }
+    }
+    ids
+}
+
+/// Next unused synthetic CLI tool-call id `fc_{n}` across `messages`, guaranteed never to collide
+/// with any existing `fc_*` id even after [`compact`] shrinks the message slice.
+pub fn next_tool_call_id(messages: &[Value]) -> String {
+    let mut max_plus_one = 0usize;
+    let mut consider = |id: &str| {
+        if let Some(rest) = id.strip_prefix("fc_")
+            && let Ok(n) = rest.parse::<usize>()
+        {
+            max_plus_one = max_plus_one.max(n.saturating_add(1));
+        }
+    };
+    for m in messages {
+        for call in m["tool_calls"].as_array().into_iter().flatten() {
+            if let Some(id) = call["id"].as_str() {
+                consider(id);
+            }
+        }
+        if let Some(id) = m["tool_call_id"].as_str() {
+            consider(id);
+        }
+        for block in m["content"].as_array().into_iter().flatten() {
+            if block["type"] == "tool_use"
+                && let Some(id) = block["id"].as_str()
+            {
+                consider(id);
+            }
+            if block["type"] == "tool_result"
+                && let Some(id) = block["tool_use_id"].as_str()
+            {
+                consider(id);
+            }
+        }
+    }
+    let next = messages.len().max(max_plus_one);
+    format!("fc_{next}")
+}
+
+fn next_unique_fc_id(used: &mut std::collections::HashSet<String>, base_len: usize) -> String {
+    let mut max_plus_one = base_len;
+    for id in used.iter() {
+        if let Some(rest) = id.strip_prefix("fc_")
+            && let Ok(n) = rest.parse::<usize>()
+        {
+            max_plus_one = max_plus_one.max(n.saturating_add(1));
+        }
+    }
+    let mut candidate = format!("fc_{max_plus_one}");
+    while !used.insert(candidate.clone()) {
+        max_plus_one = max_plus_one.saturating_add(1);
+        candidate = format!("fc_{max_plus_one}");
+    }
+    candidate
+}
+
+fn canonical_json_key(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => serde_json::to_string(s.trim()).unwrap_or_default(),
+        Value::Array(items) => {
+            let parts: Vec<String> = items.iter().map(canonical_json_key).collect();
+            format!("[{}]", parts.join(","))
+        }
+        Value::Object(map) => {
+            let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+            entries.sort_by_key(|(k, _)| *k);
+            let parts: Vec<String> = entries
+                .into_iter()
+                .map(|(k, val)| {
+                    format!(
+                        "{}:{}",
+                        serde_json::to_string(k).unwrap_or_default(),
+                        canonical_json_key(val)
+                    )
+                })
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+    }
+}
+
 fn is_full_scene_summary(parsed: Option<&Value>) -> bool {
     let Some(obj) = parsed.and_then(Value::as_object) else {
         return false;
     };
-    obj.contains_key("pieces") && !obj.contains_key("unchanged") && !obj.contains_key("changes")
+    obj.contains_key("pieces")
+        && !obj.contains_key("since_your_last_scene_summary")
+        && !obj.contains_key("unchanged")
+        && !obj.contains_key("changes")
 }
 
 fn compact_tool_digest(tool: &str, args: &Value, text: &str, parsed: Option<&Value>) -> String {
@@ -1737,8 +1891,10 @@ fn compact_tool_digest(tool: &str, args: &Value, text: &str, parsed: Option<&Val
 /// details) from older turns for stateless CLIs that do not cache prefixes across requests.
 ///
 /// Always keeps system/user messages, assistant prose, recent tool turns, errors, the newest
-/// `scene_summary` (and newest full snapshot if followed only by diffs), the newest
-/// `piece_detail` per piece, and the newest `check_garment` / `simulate` result intact.
+/// full `scene_summary` snapshot along with every subsequent `scene_summary` diff, the newest
+/// `piece_detail` per piece, the latest distinct `(tool, arguments)` lookup for reference tools
+/// (`more_tools`, `edit_ops`, `command_list`, `guide`), and the newest `check_garment` /
+/// `simulate` result intact.
 pub fn compact_stateless_messages(messages: &[Value]) -> Vec<Value> {
     use std::collections::{HashMap, VecDeque};
 
@@ -1771,9 +1927,9 @@ pub fn compact_stateless_messages(messages: &[Value]) -> Vec<Value> {
     }
 
     let recent_cutoff = tool_indices.len().saturating_sub(STATELESS_RECENT_TOOLS);
-    let mut latest_scene_any: Option<usize> = None;
     let mut latest_scene_full: Option<usize> = None;
     let mut latest_piece_detail: HashMap<String, usize> = HashMap::new();
+    let mut latest_lookup: HashMap<(String, String), usize> = HashMap::new();
     let mut latest_check: Option<usize> = None;
     let mut latest_sim: Option<usize> = None;
 
@@ -1785,7 +1941,6 @@ pub fn compact_stateless_messages(messages: &[Value]) -> Vec<Value> {
         let parsed: Option<Value> = serde_json::from_str(&text).ok();
         match tool.as_str() {
             "scene_summary" => {
-                latest_scene_any = Some(idx);
                 if is_full_scene_summary(parsed.as_ref()) {
                     latest_scene_full = Some(idx);
                 }
@@ -1793,6 +1948,9 @@ pub fn compact_stateless_messages(messages: &[Value]) -> Vec<Value> {
             "piece_detail" => {
                 let key = piece_key_for(args, parsed.as_ref());
                 latest_piece_detail.insert(key, idx);
+            }
+            "more_tools" | "edit_ops" | "command_list" | "guide" => {
+                latest_lookup.insert((tool.clone(), canonical_json_key(args)), idx);
             }
             "check_garment" => latest_check = Some(idx),
             "simulate" | "garment_spec" => latest_sim = Some(idx),
@@ -1827,15 +1985,14 @@ pub fn compact_stateless_messages(messages: &[Value]) -> Vec<Value> {
             }
             let parsed: Option<Value> = serde_json::from_str(&text).ok();
             let keep = match tool.as_str() {
-                "scene_summary" => {
-                    Some(i) == latest_scene_any
-                        || (Some(i) == latest_scene_full && latest_scene_any.is_some_and(|a| a > i))
-                }
+                "scene_summary" => latest_scene_full.is_none_or(|full| i >= full),
                 "piece_detail" => {
                     let key = piece_key_for(args, parsed.as_ref());
                     latest_piece_detail.get(&key) == Some(&i)
                 }
-                "more_tools" | "edit_ops" | "command_list" | "guide" => false,
+                "more_tools" | "edit_ops" | "command_list" | "guide" => {
+                    latest_lookup.get(&(tool.clone(), canonical_json_key(args))) == Some(&i)
+                }
                 "check_garment" => Some(i) == latest_check,
                 "simulate" | "garment_spec" => {
                     Some(i) == latest_sim
@@ -3455,5 +3612,276 @@ picture the person attached",
                 assert_eq!(s.missing(), None);
             }
         }
+    }
+
+    #[test]
+    fn stateless_compaction_keeps_latest_full_scene_summary_and_all_subsequent_diffs() {
+        let push =
+            |messages: &mut Vec<Value>, id: &str, name: &str, args: Value, content: Value| {
+                messages.push(json!({
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": id,
+                        "type": "function",
+                        "function": {"name": name, "arguments": args.to_string()}
+                    }]
+                }));
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": content.to_string()
+                }));
+            };
+        let pad = "x".repeat(260);
+        let mut messages = vec![json!({"role": "user", "content": "Adjust the shirt."})];
+        // Superseded full snapshot + superseded diff before the latest full snapshot.
+        push(
+            &mut messages,
+            "fc_1",
+            "scene_summary",
+            json!({}),
+            json!({"pieces": [{"id": "old-full", "note": pad}], "seams": []}),
+        );
+        push(
+            &mut messages,
+            "fc_2",
+            "scene_summary",
+            json!({}),
+            json!({"since_your_last_scene_summary": {"changed": "old-diff", "pad": pad}, "unchanged": ["back"]}),
+        );
+        // Latest full snapshot followed by two incremental diffs, then three other tool calls so
+        // the diffs fall outside STATELESS_RECENT_TOOLS.
+        push(
+            &mut messages,
+            "fc_3",
+            "scene_summary",
+            json!({}),
+            json!({"pieces": [{"id": "latest-full", "note": pad}], "seams": []}),
+        );
+        push(
+            &mut messages,
+            "fc_4",
+            "scene_summary",
+            json!({}),
+            json!({"since_your_last_scene_summary": {"changed": "diff-after-full-1", "pad": pad}, "unchanged": ["back"]}),
+        );
+        push(
+            &mut messages,
+            "fc_5",
+            "scene_summary",
+            json!({}),
+            json!({"since_your_last_scene_summary": {"changed": "diff-after-full-2", "pad": pad}, "unchanged": ["back"]}),
+        );
+        for k in 6..=8 {
+            push(
+                &mut messages,
+                &format!("fc_{k}"),
+                "check_garment",
+                json!({}),
+                json!({"ok": true, "note": pad}),
+            );
+        }
+
+        let compacted = compact_stateless_messages(&messages);
+        let joined: String = compacted
+            .iter()
+            .map(|m| m["content"].as_str().unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !joined.contains("old-full") && !joined.contains("old-diff"),
+            "summaries before latest full snapshot must be compacted"
+        );
+        assert!(
+            joined.contains("latest-full"),
+            "latest full scene_summary must remain intact"
+        );
+        assert!(
+            joined.contains("diff-after-full-1") && joined.contains("diff-after-full-2"),
+            "every intermediate scene_summary diff after the latest full snapshot must remain intact"
+        );
+    }
+
+    #[test]
+    fn stateless_compaction_keeps_distinct_reference_lookups_and_compacts_duplicates() {
+        let push =
+            |messages: &mut Vec<Value>, id: &str, name: &str, args: Value, content: Value| {
+                messages.push(json!({
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": id,
+                        "type": "function",
+                        "function": {"name": name, "arguments": args.to_string()}
+                    }]
+                }));
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": content.to_string()
+                }));
+            };
+        let pad = "d".repeat(260);
+        let mut messages = vec![json!({"role": "user", "content": "Look up guides and tools."})];
+        push(
+            &mut messages,
+            "fc_1",
+            "guide",
+            json!({"topic": "darts"}),
+            json!({"guide": "darts-v1-old", "text": pad}),
+        );
+        push(
+            &mut messages,
+            "fc_2",
+            "guide",
+            json!({"topic": "sleeves"}),
+            json!({"guide": "sleeves-distinct", "text": pad}),
+        );
+        push(
+            &mut messages,
+            "fc_3",
+            "edit_ops",
+            json!({}),
+            json!({"ops": ["move_points"], "tag": "edit-ops-distinct", "text": pad}),
+        );
+        push(
+            &mut messages,
+            "fc_4",
+            "guide",
+            json!({"topic": "darts"}),
+            json!({"guide": "darts-v2-latest", "text": pad}),
+        );
+        push(
+            &mut messages,
+            "fc_5",
+            "more_tools",
+            json!({}),
+            json!({"tools": ["more-tools-distinct"], "text": pad}),
+        );
+        // Push trailing tool calls so all earlier lookups fall outside STATELESS_RECENT_TOOLS.
+        for k in 6..=8 {
+            push(
+                &mut messages,
+                &format!("fc_{k}"),
+                "check_garment",
+                json!({}),
+                json!({"ok": true, "text": pad}),
+            );
+        }
+
+        let compacted = compact_stateless_messages(&messages);
+        let joined: String = compacted
+            .iter()
+            .map(|m| m["content"].as_str().unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !joined.contains("darts-v1-old"),
+            "older duplicate guide(darts) must be compacted"
+        );
+        assert!(
+            joined.contains("darts-v2-latest"),
+            "latest guide(darts) must be kept"
+        );
+        assert!(
+            joined.contains("sleeves-distinct"),
+            "distinct guide(sleeves) must be kept"
+        );
+        assert!(
+            joined.contains("edit-ops-distinct"),
+            "distinct edit_ops lookup must be kept"
+        );
+        assert!(
+            joined.contains("more-tools-distinct"),
+            "distinct more_tools lookup must be kept"
+        );
+    }
+
+    #[test]
+    fn synthetic_fc_tool_call_ids_never_collide_after_compaction() {
+        let mut messages = vec![json!({"role": "user", "content": "Long iterative session."})];
+        // Exceed MAX_MESSAGES so `openai_request` (`system` + `compact()`) shrinks the sent
+        // message list while high `fc_*` IDs remain inside it.
+        for _ in 0..(MAX_MESSAGES / 2 + 12) {
+            let id = next_tool_call_id(&messages);
+            messages.push(json!({
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": id,
+                    "type": "function",
+                    "function": {"name": "scene_summary", "arguments": "{}"}
+                }]
+            }));
+            messages.push(json!({
+                "role": "tool",
+                "tool_call_id": id,
+                "content": "{\"ok\":true}"
+            }));
+        }
+        let body = openai_request(&settings(Provider::OpenAi), &messages);
+        let sent = body["messages"].as_array().unwrap();
+        assert!(
+            sent.len() < messages.len(),
+            "compact() inside openai_request should shrink history past MAX_MESSAGES ({} vs {})",
+            sent.len(),
+            messages.len()
+        );
+        let existing = existing_tool_call_ids(sent);
+        let naive_collision = format!("fc_{}", sent.len());
+        assert!(
+            existing.contains(&naive_collision),
+            "expected naive fc_{{len}} ({naive_collision}) to collide in compacted request"
+        );
+        let next_id = next_tool_call_id(sent);
+        assert!(
+            !existing.contains(&next_id) && !existing_tool_call_ids(&messages).contains(&next_id),
+            "next_tool_call_id ({next_id}) must not collide with any existing fc_* id"
+        );
+
+        // Also verify Conversation::openai_step defense-in-depth bumps colliding `fc_*` ids.
+        let mut conv = Conversation::new(Provider::OpenAi);
+        conv.messages = compact(&messages);
+        let colliding_id = naive_collision;
+        struct FixedTransport(Value);
+        impl Transport for FixedTransport {
+            fn post(&mut self, _: &str, _: &[(&str, String)], _: &Value) -> Result<Value, String> {
+                Ok(self.0.clone())
+            }
+        }
+        let mut transport = FixedTransport(json!({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": colliding_id,
+                        "type": "function",
+                        "function": {"name": "scene_summary", "arguments": "{}"}
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }]
+        }));
+        let answer = conv
+            .openai_step(
+                &settings(Provider::OpenAi),
+                &mut transport,
+                &mut |_| {},
+                None,
+            )
+            .unwrap();
+        let calls = answer.calls.unwrap();
+        assert_eq!(calls.len(), 1);
+        assert!(
+            !existing.contains(&calls[0].id),
+            "openai_step must bump colliding fc_* id ({}) to a unique id",
+            calls[0].id
+        );
+        let recorded = conv.messages.last().unwrap()["tool_calls"][0]["id"]
+            .as_str()
+            .unwrap();
+        assert_eq!(recorded, calls[0].id);
     }
 }
