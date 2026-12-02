@@ -822,3 +822,25 @@ below were read for ideas; no code or data was copied from any of them.
 
 The drafting itself (blocks with ease, darts from the bust–waist difference, slash and spread for
 a cowl, ease-gathered seams for ruching) is textbook pattern making.
+
+## SDF shell arrangement, implicit seam ramp, and comfort checks
+
+Compiled garments and `add_detail` overlays use pure-CPU SDF shell placement (`src/garment/sdf_arrange.rs`)
+followed by unified 9-zone contact-pressure checks in `check_garment` (`src/agent_check.rs`,
+`src/body_comfort.rs`):
+
+- **Collider-aware `Lay::Up` neck frustum:** lays stand and rib collars along an elliptical
+  frustum clear of the avatar neck/trapezius and bodice neckline (`chain_top`) in both flat and
+  draped states.
+- **Bounded `Lay::Over` host projection:** projects added panels (`patch_pocket`, overlays) onto
+  remeshed host triangles using `(u, v)` coordinates with bounded smooth affine extrapolation and
+  smoothed outward host normals, removing out-of-range teleport fallbacks.
+- **3D-only OGC separation (`separate_for_ogc`):** when a 2D edit or placement creates an initial
+  collision, separates only the 3D starting positions of the edited piece and its directly sewn
+  child bands/cuffs, never altering 2D material rest geometry.
+- **Implicit seam stiffness ramp:** simulations starting with open seams wider than 5 cm ramp the
+  implicit seam stiffness across three stages (`0.25 -> 0.60 -> 1.00`, always restored to `1.00`
+  before rest evaluation) without post-Newton position projections.
+- **9-zone `BodyComfort` in `check_garment`:** `evaluate_static` runs inside `check_garment` when
+  an avatar and simulated state are present, returning per-zone metrics in `report["comfort"]` and
+  flagging hotspots over `1.05×` their zone threshold (`SHOW_RATIO`) in `problems`.

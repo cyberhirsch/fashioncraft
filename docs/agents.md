@@ -78,8 +78,10 @@ a list of objects, shows its fields (`side: array of {from_cm?: number, piece: s
 Antigravity's usual reasoning effort and the steps after it `--effort medium`; a small request
 asks for low, as with the other CLIs.
 
-**Using it.** **Assistant** in the main toolbar opens and closes it (its window stays below the toolbar); while it is closed, a fuchsia
+**Using it.** **Assistant** in the main toolbar (or the right-hand dock rail, [dock layout](ux-dock.md)) opens and closes it as a pinned drawer panel, rail flyout or floating window; while it is folded, a fuchsia
 dot on the button's vicuña means it is thinking or working and an amber one that it waits for you.
+
+Each spawned CLI run (`claude`, `codex`, `gemini`, `agy`) isolates its working directory and temporary-folder environment (`TMPDIR` on Unix; `TEMP`/`TMP` on Windows) inside a verified temporary directory created through `fashioncraft::document::temp_dir` (which falls back to `/tmp` on Unix if an inherited `TMPDIR` disappeared after launch), preventing `os error 2` failures in long-running desktop sessions.
 
 **Vicu.** The Assistant's mascot, a vicuña on a dark tile, stands in the toolbar button, the
 window's header, the new chat (a large portrait) and over each answer, under the name Vicu. A ring
@@ -476,10 +478,10 @@ arrangement.
 **Every menu command is covered.** Each command in the registry either runs with `command_run`,
 is done by an agent tool (`agent_instead` in `src/atelier/commands.rs`), or has a written reason
 why agents cannot do it (`agent_reason`), which `command_list` and `command_run` pass on. A test
-fails when a command has none, and `agent_use` has no catch-all, so a new command must be
-classified before it builds. Of 225 commands, 122 run, 63 are done by an agent tool and 40 have a
-reason: file dialogs (agents read and write only `Documents/FashionCraft`), the person's own
-settings, image graphics, UV islands by hand, and animation.
+(`tests/command_registry.rs`) fails when a command has none, and `agent_use` has no catch-all, so
+a new command must be classified before it builds. Currently **229 commands** are registered;
+commands with reasons cover file dialogs (agents read and write only `Documents/FashionCraft`), the
+person's own settings, image graphics, UV islands by hand, and animation.
 
 **What agents cannot do yet, and why.** Drawing freehand, file dialogs (import, open, export
 formats other than OBJ and GLB), placing image graphics, arranging UV islands by hand and

@@ -56,7 +56,7 @@ fn input(dir: &Path, body: &Value) -> io::Result<(File, Vec<String>)> {
             });
         }
     }
-    let mut stdin = tempfile::tempfile()?;
+    let mut stdin = cli_process::tempfile()?;
     writeln!(
         stdin,
         "You are the FashionCraft assistant. Follow the supplied system message. Use the attached conversation and tool catalogue. Return ONLY one raw JSON object with no markdown fences and no surrounding commentary, matching this exact schema: {{\"text\": string, \"tool\": string, \"arguments\": string}}. For a final answer set \"tool\" to \"\" and \"arguments\" to \"{{}}\". To call one FashionCraft tool set \"tool\" to the tool name and \"arguments\" to a JSON object encoded as a string. The application executes the tool and returns its result. Do not run commands or inspect files outside any attached screenshots."
@@ -108,7 +108,7 @@ impl Transport for Cli<'_> {
 
 impl Cli<'_> {
     fn run(&self, executable: &Path, body: &Value) -> io::Result<Value> {
-        let dir = tempfile::tempdir()?;
+        let dir = cli_process::tempdir()?;
         let (stdin_file, image_refs) = input(dir.path(), body)?;
         let prompt = if image_refs.is_empty() {
             "Follow the FashionCraft instructions and conversation from stdin. Reply with only the required JSON object and do not run tools.".to_owned()
@@ -118,10 +118,11 @@ impl Cli<'_> {
                 image_refs.join(" ")
             )
         };
-        let mut output = tempfile::tempfile()?;
-        let mut errors = tempfile::tempfile()?;
+        let mut output = cli_process::tempfile()?;
+        let mut errors = cli_process::tempfile()?;
         let mut cmd = Command::new(executable);
-        cmd.current_dir(dir.path()).args([
+        cli_process::isolate_temp(&mut cmd, dir.path());
+        cmd.args([
             "--skip-trust",
             "--approval-mode",
             "plan",

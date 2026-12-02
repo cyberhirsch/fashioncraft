@@ -1,9 +1,11 @@
 # Repository handoff
 
-## Assistant fixes, Pattern Compiler P1 & SDF Arrangement/Comfort — 1 December 2026
+## Dock workspace, Assistant P1, SDF Arrangement/Comfort & CLI `TMPDIR` isolation — 2 December 2026
 
-Read [agents.md](agents.md) and [garment-spec.md](garment-spec.md). Unified on `t3/ux-preview-v1`:
+Read [agents.md](agents.md), [garment-spec.md](garment-spec.md) and [ux-dock.md](ux-dock.md). Integrated onto `main` from `t3/ux-preview-v1`:
 
+- **Temporary-folder resilience & CLI `TMPDIR` isolation (`src/document.rs`, `src/avatar_import.rs`, `src/session_protocol.rs`, `src/atelier/cli_process.rs`, CLI adapters):**
+  Added `document::temp_dir` / `tempdir` / `tempfile` (falling back to `/tmp` on Unix if an inherited `TMPDIR` directory was removed after startup) and `cli_process::isolate_temp` so spawned Assistant CLIs (`agy`, `claude`, `codex`, `gemini`) receive a live working directory and `TMPDIR` (`TEMP`/`TMP` on Windows). Also synchronized `README.md`, `ROADMAP.md`, `AI_START_HERE.md`, and manuals (`docs/garment-spec.md`, `docs/agents.md`, `docs/ux-dock.md`).
 - **Assistant & attachments (`src/attachments.rs`, `src/assistant.rs`, `src/atelier/assistant_ui.rs`, CLI adapters):**
   `attachments::from_bytes` inspects image signatures (`image::guess_format`, TGA by extension) up to `MAX_PIXELS` with a 1 GiB decoder budget, row-downsampling non-interlaced PNGs over 1568 px via `png` to avoid multi-GB intermediate buffers. Files sent without text reuse the user's prior chat language (`agent_eval::language_of`). `Kind::of` now inspects tool arguments (`measure_fabric` and mutating `points_of_measure` actions ask as edits; `save_project` writes copies safely via `save_document_copy` and flags `overwrite: true`). `assistant.rs` drops refused Claude turns, retries once on `max_tokens`/`length`-truncated tool calls, normalizes empty/refused OpenAI turns, enforces a strict `tool` enum in Codex `--output-schema`, logs answering provider/model/CLI diagnostics (`Event::Answered`, `Event::Log`), and adds `compact_stateless_messages` / `stateless_transcript` to prune superseded verbose read-only payloads on stateless CLIs while leaving prompt-cached `cli_process::transcript_blocks` byte-stable.
 - **Pattern Compiler P1 (`src/garment_spec.rs`, `src/garment_spec/polo.rs`, `src/garment/presets.rs`):**

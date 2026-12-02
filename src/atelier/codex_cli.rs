@@ -86,7 +86,7 @@ fn prompt(dir: &Path, body: &Value, command: &mut Command) -> io::Result<File> {
             *part = json!({"type":"text","text":format!("Attached screenshot {n}")});
         }
     }
-    let mut file = tempfile::tempfile()?;
+    let mut file = super::cli_process::tempfile()?;
     // The conversation as compacted plain text (as for Antigravity): the system message, one line
     // per tool, then each turn with superseded verbose read-only payloads compacted.
     file.write_all(instructions(&super::cli_process::tool_names(&history), n).as_bytes())?;
@@ -103,7 +103,7 @@ impl Transport for Cli<'_> {
 
 impl Cli<'_> {
     fn run(&self, executable: &Path, body: &Value) -> io::Result<Value> {
-        let dir = tempfile::tempdir()?;
+        let dir = super::cli_process::tempdir()?;
         let schema = dir.path().join("response.schema.json");
         let answer = dir.path().join("answer.json");
         // The reply can name only the tools this request declares.
@@ -113,8 +113,8 @@ impl Cli<'_> {
             super::cli_process::schema_with_tools(&tools).to_string(),
         )?;
         let mut command = Command::new(executable);
+        super::cli_process::isolate_temp(&mut command, dir.path());
         command
-            .current_dir(dir.path())
             .args([
                 "exec",
                 "--ignore-user-config",
@@ -145,9 +145,9 @@ impl Cli<'_> {
                 .arg(format!("model_reasoning_effort=\"{effort}\""));
         }
         let input = prompt(dir.path(), body, &mut command)?;
-        let mut errors = tempfile::tempfile()?;
+        let mut errors = super::cli_process::tempfile()?;
         // Its JSON events go to a file: when it fails, that is where it says why.
-        let mut events = tempfile::tempfile()?;
+        let mut events = super::cli_process::tempfile()?;
         let mut child = command.arg("-").stdin(input).stdout(events.try_clone()?)
             .stderr(errors.try_clone()?).spawn().map_err(|e| io::Error::other(format!("Could not start Codex CLI: {e}. Install Codex CLI or set FASHIONCRAFT_CODEX to its executable.")))?;
         if let Err(error) = super::cli_process::wait(&mut child, &mut errors, self.0, "Codex") {

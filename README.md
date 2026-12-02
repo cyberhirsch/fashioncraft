@@ -53,7 +53,10 @@
 - **Exports for 3D pipelines.** OBJ, glTF/GLB, FBX, Alembic, USD/USDZ and point caches, fabric maps
   included in glTF, USD, OBJ and FBX, plus a photoreal GPU render.
 - **An Assistant that uses the AI you already have.** Claude Code, Codex (ChatGPT), Gemini CLI or
-  Antigravity with your own login, an API key, or a local model. Every step it takes can be undone.
+  Antigravity with your own login, an API key, or a local model, including parametric garment
+  compilation (`garment_spec`) across dresses, tops, polos/shirts, outerwear, trousers, jumpsuits,
+  bodysuits, capes and underwear/swimwear, plus **Body comfort (X-ray)** (`Alt+8`) checks. Every
+  step it takes can be undone.
 - **Free and open.** MIT-licensed, on Windows, macOS and Linux, in English and Spanish.
 
 ## See it in action
@@ -117,8 +120,10 @@ software and simulates on the CPU: it works, but slowly.
 5. Change fabrics and colours, then export the garment for 3D tools or the patterns as DXF-AAMA for
    your pattern CAD or cutter.
 
-Or open **Window › Assistant** and ask, for example: *"Draft a denim skirt for this avatar, simulate
-it and show me how it falls."*
+Or open **Window › Assistant** (or the right-hand dock) and ask, for example: *"Draft a denim
+skirt for this avatar, simulate it and show me how it falls."* You can also compile complete
+garments from descriptions or reference photos (`garment_spec`) and verify seam gaps, fabric
+strain and 9-zone body comfort (`check_garment`).
 
 ## Features
 
@@ -127,34 +132,44 @@ Materials, Avatar, Animation, Render, Display, Settings and Window.
 
 - **2D patterns:** polygons, rectangles, ellipses, arc sectors, spirals and freehand shapes;
   internal lines, shapes and darts; mirrored pieces, booleans, trace, cut and sew, slash and
-  spread, merge and unfold; rulers, smart guides and grid snapping. T-shirt, skirt and trousers
-  drafted from measurements. DXF-AAMA and DXF-ASTM import and export for pattern CAD, plotters
-  and cutters; DXF and SVG import; and a 1:1 PDF print of the patterns for a home printer, a
-  print shop, a plotter roll or a projector, with a test square on every page, a page of
-  instructions and a printer check ([printing](docs/printing.md)).
+  spread, merge and unfold; cut/seam-allowance lines (board and DXF layer 15), live `Tab`
+  numeric entry (`length`/`angle` or `width`/`height`), rulers, smart guides and grid snapping.
+  T-shirt, skirt and trousers drafted from measurements, plus parametric `*_specification.json`
+  garment import (**File › Add › Garment**). DXF-AAMA and DXF-ASTM import and export for pattern
+  CAD, plotters and cutters; DXF and SVG import; and a 1:1 PDF print of the patterns for a home
+  printer, a print shop, a plotter roll or a projector, with a test square on every page, a page
+  of instructions and a printer check ([printing](docs/printing.md)).
 - **Grading:** sizes and grade rules, points of measure with tolerances, a review that lays every
   size over the base, and the `.rul` rule table.
 - **Sewing:** segment, free and M:N sewing, automatic sewing, easing, length checks, pleats, seams
   that break under load, and torn seams.
-- **3D garment:** arrangement points on the body, fold arrangement, superimpose, re-drape and auto
-  fit. Cloth simulation on the GPU, with friction, pins, freezing, strengthening and layers.
-  Strain, stress and pressure maps; steam and puckering.
+- **3D garment:** arrangement points on the body, SDF collision-clear shell arrangement, fold
+  arrangement, superimpose, re-drape and auto fit on a straight-arm draping A-pose with
+  wrist-length sleeves. Cloth simulation on the GPU, with friction, pins, freezing, strengthening
+  and layers; strain, stress, pressure and **Body comfort (X-ray)** (`Alt+8`) maps with 9-zone
+  hotspots and seam/trim load attribution; steam and puckering.
 - **Fabrics and trims:** fabric presets with colour, normal, roughness, displacement, opacity and
   metalness maps; real fabrics measured from simple workshop tests; prints and logos on the pattern
   or on the 3D garment; buttons and buttonholes, zippers, piping, tape and topstitching; a UV
   editor.
-- **Avatars:** a library of twelve ready-made bodies with skin, eyes and hair. A body generator from
-  gender, age, build and twenty measurements, using MakeHuman's CC0 shapes with the settings of
-  NAVER LABS Europe's [Anny](https://github.com/naver/anny), and Anny's 104-bone skeleton with
-  hand-painted skin weights. Avatar import from OBJ, glTF, FBX, USD and Alembic, with an automatic
-  skeleton; an avatar editor, tape and girth measures, poses and BVH motion.
+- **Avatars:** a library of twelve ready-made bodies with skin, eyes and hair, and clean bare-skin
+  defaults on adult (`18+`) avatars. A two-tab **Quick | Measurements** body generator (`cm`
+  sliders, `Female | Male` selector, front contour) from gender, age, build and twenty
+  measurements, using MakeHuman's CC0 shapes with the settings of NAVER LABS Europe's
+  [Anny](https://github.com/naver/anny), and Anny's 104-bone skeleton with hand-painted skin
+  weights. Avatar import from OBJ, glTF/VRM, FBX, USD and Alembic, with an automatic skeleton;
+  an avatar editor, tape and girth measures, poses (`Rest`, `Relaxed`, `Arms down`, `T-pose`,
+  `Step`) and BVH motion.
 - **Animation, render and export:** record takes on the GPU or the CPU, with the cloth following a
-  walking body; a photoreal GPU path tracer with HDR light and depth of field; export OBJ,
-  glTF/GLB, FBX, Alembic, USD/USDZ, PC2 and MDD point caches and OBJ sequences; capture video of
-  the 3D view.
-- **Workspace:** a dark desktop-studio interface: each view has a header and a tool band, display
-  menus and the current tool's controls float over the view, and property rows carry info tips.
-  English and Spanish, a command palette, Python scripting and project recovery.
+  walking body; a photoreal GPU path tracer with HDR light and depth of field; export OBJ (with
+  optional quad retopology and welded seams), glTF/GLB, FBX, Alembic, USD/USDZ, PC2 and MDD point
+  caches and OBJ sequences; capture video of the 3D view.
+- **Workspace:** a dark/light desktop-studio interface: a right-hand dockable drawer with a 36 px
+  icon rail and pinnable, flyout or floating panels (`Object browser`, `Property editor`,
+  `Body comfort`, `Assistant`, `Avatar`, `Library`, `History`), bidirectional 2D↔3D edge hover
+  sync, 5-state simulation indicators (`Empty`, `Stale`, `Simulating`, `Settled`, `Paused`),
+  display menus and property rows with info tips. English and Spanish, a command palette, Python
+  scripting and project recovery.
 
 ![The avatar library](docs/screenshots/avatar-library.png)
 
@@ -182,7 +197,7 @@ MCP client. See [AI agents and the Assistant](docs/agents.md).
 | Data | Opens | Saves or exports |
 |---|---|---|
 | Project | FashionCraft project JSON (also ClothCraft's) | Project JSON with its `.assets` folder |
-| 2D patterns | DXF-AAMA and DXF-ASTM (D6673) pieces; closed outlines from DXF (generic planar) and SVG | DXF-AAMA, DXF-ASTM (D6673), 1:1 PDF, SVG |
+| 2D patterns | DXF-AAMA and DXF-ASTM (D6673) pieces; closed outlines from DXF (generic planar) and SVG; parametric `*_specification.json` | DXF-AAMA, DXF-ASTM (D6673), 1:1 PDF, SVG |
 | Avatar | OBJ, glTF/GLB, FBX, USD, Alembic; BVH motion | glTF/GLB, FBX |
 | Garment | — | OBJ + MTL, glTF/GLB, FBX, Alembic, USD/USDZ, PC2, MDD, OBJ sequence |
 

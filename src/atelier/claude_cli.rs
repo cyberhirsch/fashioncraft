@@ -96,7 +96,7 @@ fn input(body: &Value) -> io::Result<File> {
             content.push(json!({"type":"image","source":{"type":"base64","media_type":"image/png","data":data}}));
         }
     }
-    let mut stdin = tempfile::tempfile()?;
+    let mut stdin = cli_process::tempfile()?;
     serde_json::to_writer(
         &mut stdin,
         &json!({"type":"user","message":{"role":"user","content":content}}),
@@ -141,32 +141,32 @@ impl Transport for Cli<'_> {
 
 impl Cli<'_> {
     fn run(&self, executable: &Path, body: &Value) -> io::Result<Value> {
-        let dir = tempfile::tempdir()?;
-        let mut output = tempfile::tempfile()?;
-        let mut errors = tempfile::tempfile()?;
+        let dir = cli_process::tempdir()?;
+        let mut output = cli_process::tempfile()?;
+        let mut errors = cli_process::tempfile()?;
         let mut cmd = Command::new(executable);
-        cmd.current_dir(dir.path())
-            .args([
-                "-p",
-                "--no-session-persistence",
-                "--input-format",
-                "stream-json",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-                "--tools",
-                "",
-                "--strict-mcp-config",
-                "--disable-slash-commands",
-                "--setting-sources",
-                "",
-                "--permission-mode",
-                "dontAsk",
-                "--system-prompt",
-                SYSTEM_PROMPT,
-                "--json-schema",
-            ])
-            .arg(cli_process::schema().to_string());
+        cli_process::isolate_temp(&mut cmd, dir.path());
+        cmd.args([
+            "-p",
+            "--no-session-persistence",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--disable-slash-commands",
+            "--setting-sources",
+            "",
+            "--permission-mode",
+            "dontAsk",
+            "--system-prompt",
+            SYSTEM_PROMPT,
+            "--json-schema",
+        ])
+        .arg(cli_process::schema().to_string());
         if let Some(model) = body["model"].as_str().filter(|s| !s.is_empty()) {
             cmd.arg("--model").arg(model);
         }

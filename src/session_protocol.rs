@@ -240,7 +240,7 @@ pub struct Session {
 fn identity() -> io::Result<tempfile::TempDir> {
     tempfile::Builder::new()
         .prefix("clothcraft-session-")
-        .tempdir()
+        .tempdir_in(crate::document::temp_dir())
 }
 impl Session {
     pub fn new() -> io::Result<Self> {

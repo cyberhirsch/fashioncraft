@@ -9,6 +9,26 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Creates a temporary directory in [`fashioncraft::document::temp_dir`].
+pub(super) fn tempdir() -> io::Result<tempfile::TempDir> {
+    fashioncraft::document::tempdir()
+}
+
+/// Creates an anonymous temporary file in [`fashioncraft::document::temp_dir`].
+pub(super) fn tempfile() -> io::Result<File> {
+    fashioncraft::document::tempfile()
+}
+
+/// Sets the child CLI working directory and temporary-folder environment (`TMPDIR` on Unix,
+/// `TEMP`/`TMP` on Windows) to `dir` so child processes never inherit a removed parent `TMPDIR`.
+pub(super) fn isolate_temp(cmd: &mut std::process::Command, dir: &Path) {
+    cmd.current_dir(dir);
+    #[cfg(unix)]
+    cmd.env("TMPDIR", dir);
+    #[cfg(windows)]
+    cmd.env("TEMP", dir).env("TMP", dir);
+}
+
 /// The reasoning effort FashionCraft asks of a small request (`reasoning_effort` in the body),
 /// for the CLIs that take one. Low, medium or high only: anything else is not passed on.
 pub(super) fn effort(body: &Value) -> Option<&str> {

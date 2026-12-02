@@ -24,6 +24,47 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Returns `preferred` when it exists as a directory, otherwise falls back to `fallback` (or
+/// ensures `preferred` exists) so long-lived sessions survive inherited ephemeral `TMPDIR`s.
+#[cfg(any(unix, test))]
+fn resolve_temp_dir(preferred: &Path, fallback: &Path) -> PathBuf {
+    if preferred.is_dir() {
+        return preferred.to_path_buf();
+    }
+    if fallback.is_dir() {
+        return fallback.to_path_buf();
+    }
+    let _ = fs::create_dir_all(preferred);
+    preferred.to_path_buf()
+}
+
+/// An existing directory for scratch files, falling back to `/tmp` on Unix if the inherited
+/// temporary folder (`TMPDIR`) was removed after launch.
+pub fn temp_dir() -> PathBuf {
+    let preferred = std::env::temp_dir();
+    #[cfg(unix)]
+    {
+        resolve_temp_dir(&preferred, Path::new("/tmp"))
+    }
+    #[cfg(not(unix))]
+    {
+        if !preferred.is_dir() {
+            let _ = fs::create_dir_all(&preferred);
+        }
+        preferred
+    }
+}
+
+/// A fresh temporary directory created inside [`temp_dir`].
+pub fn tempdir() -> std::io::Result<tempfile::TempDir> {
+    tempfile::tempdir_in(temp_dir())
+}
+
+/// An unlinked temporary file created inside [`temp_dir`].
+pub fn tempfile() -> std::io::Result<fs::File> {
+    tempfile::tempfile_in(temp_dir())
+}
+
 /// Content-addressed OBJ next to the project. Existing asset names are never overwritten.
 /// Copy the project and its `.assets` directory together to relocate it.
 pub fn portable_avatar(source: &Path, project: &Path) -> Result<PathBuf, String> {
@@ -119,4 +160,23 @@ fn portable_asset(
         atomic_write(&destination, &bytes)?;
     }
     Ok(relative)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_temp_dir_falls_back_when_preferred_is_missing() {
+        let root = tempfile::tempdir().unwrap();
+        let fallback = root.path().join("fallback");
+        fs::create_dir_all(&fallback).unwrap();
+        let missing = root.path().join("removed-turn-dir");
+
+        assert_eq!(resolve_temp_dir(&missing, &fallback), fallback);
+
+        let existing = root.path().join("existing");
+        fs::create_dir_all(&existing).unwrap();
+        assert_eq!(resolve_temp_dir(&existing, &fallback), existing);
+    }
 }

@@ -1,7 +1,8 @@
-# Dock, rail and the UX preview session
+# Dock, rail and side-by-side preview sessions
 
 Presentation only: nothing here enters a garment file, and `model`, `energy`, `garment`,
-`contact` and `solver` are untouched.
+`contact` and `solver` are untouched. Shipped on `main` (and still isolated when run as a
+side-by-side UX preview bundle).
 
 ## The dock (`src/atelier/dock.rs`)
 

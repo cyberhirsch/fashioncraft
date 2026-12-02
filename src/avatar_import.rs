@@ -120,7 +120,9 @@ impl Candidate {
         {
             return Err("Avatar dimensions overflow geometry calculations".into());
         }
-        let asset = StagedAvatar(Arc::new(tempfile::tempdir().map_err(|e| e.to_string())?));
+        let asset = StagedAvatar(Arc::new(
+            crate::document::tempdir().map_err(|e| e.to_string())?,
+        ));
         let mut out = std::io::BufWriter::new(
             std::fs::File::create(asset.path()).map_err(|e| e.to_string())?,
         );

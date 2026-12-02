@@ -70,7 +70,7 @@ fn input(dir: &Path, body: &Value) -> io::Result<File> {
         "You are the FashionCraft assistant. Follow the system message below. Use the conversation and tool list below. Return either a final answer (tool empty, arguments \"{{}}\") or one FashionCraft tool request (arguments is a JSON object encoded as a string). The application executes the tool and returns the result. Do not run shell commands, edit files, or search the web.{screenshot_note}\n\n{}",
         super::cli_process::transcript(&history)
     );
-    let mut stdin = tempfile::tempfile()?;
+    let mut stdin = cli_process::tempfile()?;
     serde_json::to_writer(
         &mut stdin,
         &json!({"event": "user", "message": {"content": prompt}}),
@@ -134,23 +134,23 @@ impl Transport for Cli<'_> {
 
 impl Cli<'_> {
     fn run(&self, executable: &Path, body: &Value) -> io::Result<Value> {
-        let dir = tempfile::tempdir()?;
+        let dir = cli_process::tempdir()?;
         let schema = dir.path().join("response.schema.json");
         fs::write(&schema, cli_process::schema().to_string())?;
-        let mut output = tempfile::tempfile()?;
-        let mut errors = tempfile::tempfile()?;
+        let mut output = cli_process::tempfile()?;
+        let mut errors = cli_process::tempfile()?;
         let mut cmd = Command::new(executable);
-        cmd.current_dir(dir.path())
-            .args([
-                "--input-format",
-                "stream-json",
-                "--output-format",
-                "stream-json",
-                "--disable-slash-commands",
-                "--sandbox",
-                "--json-schema",
-            ])
-            .arg(&schema);
+        cli_process::isolate_temp(&mut cmd, dir.path());
+        cmd.args([
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--disable-slash-commands",
+            "--sandbox",
+            "--json-schema",
+        ])
+        .arg(&schema);
         if let Some(model) = body["model"].as_str().filter(|s| !s.is_empty()) {
             cmd.arg("--model").arg(model);
         }

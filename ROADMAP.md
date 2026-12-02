@@ -2,7 +2,7 @@
 
 Build a useful garment authoring tool whose physics can evolve independently. Public Marvelous Designer manuals inform expected interactions; ClothCraft implements its own code, data model, UI and test fixtures. This is an independent implementation effort, not an affiliated product or a claim of formal clean-room certification.
 
-Status: research prototype, October 2026. **Most of the product is still missing. A roadmap item is not a supported feature.** Read the [source/behavior ledger](docs/manual-study.md), [current authoring guide](docs/authoring.md) and [input/output capability matrix](docs/interoperability.md).
+Status: active alpha, December 2026. **Open roadmap items below are not supported features;** shipped capabilities carry explicit scope and limits in the [source/behavior ledger](docs/manual-study.md), [current authoring guide](docs/authoring.md), [input/output capability matrix](docs/interoperability.md) and [handoff log](docs/handoff.md).
 
 The [15 October essential-tool review](docs/essential-authoring-tools.md) compares the current code with official CLO/Marvelous workflows. It proposes user-visible slices and acceptance examples: reliable documents, partial and multi-edge sewing, pins/freeze, arrangement, measurements and visibility, offsets/cuts, linked symmetry and grain. Manufacturing-specific release gates are separate. This is research and planning, not an implementation update.
 
@@ -76,11 +76,11 @@ The format priorities below remain product priorities: a **critical** animation 
 - [ ] Same-panel symmetry, group rotation/3D transforms, 3D marquee, line offsets and dedicated hole point editing. Paired linked copies already exist.
 - [ ] Import verified reusable patterns: FreeSewing Teagan/Titan/Jett are linked from the Web menu; SVG geometry and semantic sewing adapters remain planned ([investigation](docs/drafting-tools.md#web-pattern-library-investigation)).
 - [x] Partial ranges in both views, numeric range editing, direction handles, ordered 1:N / M:N sewing and seam editing/deletion.
-- [ ] Dedicated notch editing, automatic correspondence and manufacturing sewing semantics.
-- [ ] Arrangement points, body-aware placement and useful preflight intersection feedback.
+- [ ] Dedicated workshop notch editing (T/castle/U notches on cut lines), automatic correspondence and manufacturing sewing semantics.
+- [x] Arrangement points, body-aware placement (`arrangement.rs` + `sdf_arrange.rs`) and preflight intersection feedback.
 - [x] Native project picker, Open/Save/Save As, dirty state, portable OBJ assets and local recovery.
 - [ ] Multi-document tabs, portable texture/material dependencies and managed recovery history.
-- [ ] Seam allowance, grain annotations, graded sizes and print layouts.
+- [x] Seam allowance (`docs/dxf-aama-astm.md`), grain annotations, graded sizes and `.rul` rules (`docs/grading.md`), and 1:1 tiled PDF print layouts (`docs/printing.md`); grain line markers inside printed PDF tiles remain open.
 
 Acceptance: an unfamiliar user can draft a simple top, join its intended boundaries, place it outside the avatar, simulate, save and reproduce the same editable garment. New formats must not store transient mesh indices as sewing references.
 
@@ -105,17 +105,18 @@ The priorities below are the product requirements. Within the critical group, im
 
 | Format | Industry use | Priority | Current support / next milestone |
 |---|---|---|---|
-| DXF-AAMA / DXF-ASTM | Industrial sewing pattern exchange | **Critical** | Planned. Layers, units, contours, notches, grain and piece IDs; independent AAMA/ASTM fixtures and explicit unsupported-entity diagnostics |
-| OBJ + MTL | Static garments, avatars, Blender, Maya | **Critical** | **Partial:** avatar OBJ import and garment OBJ export; no MTL/material round trip. Add groups, material assignments and documented axes/UV conventions |
-| glTF / GLB | Modern 3D assets, PBR, realtime visualization | **Critical** | Planned. Static garment/avatar round trip first, then materials, textures and animation capabilities |
-| Alembic `.abc` | Animated simulation caches for VFX/cinematics | **Critical** | Planned. Fixed-topology position/normal cache, timestamps, units and DCC playback fixture |
-| OpenUSD `.usd/.usda/.usdc` | Production pipelines and Chaos Cloth workflows | **Critical** | Planned. Mesh/material/time-sample interchange; validate any Chaos-specific schema separately |
-| FBX `.fbx` | Rigged characters, animation, Unreal, Unity, DCC | **High** | Planned. Avatar hierarchy, skinning, bind transforms and sampled animation; select dependency/distribution strategy before integrating |
-| PDF / SVG | Print and share 2D patterns | **High** | **Partial:** annotated preview and physical SVG sewing outlines with a 100 mm ruler. No PDF, tiling or allowances; physical printer validation remains open |
-| Grading rule files | S/M/L/XL size ranges, industrial manufacturing | **High** | Planned. Identify concrete dialects; explicit units, size tables, stable point identities and reversible grade application |
-| USDZ `.usdz` | AR and product presentation | **Medium** | Planned after USD: packaging, material/texture validation and viewer fixture |
-| MDD / PC2 | Legacy deformation-cache pipelines | **Secondary** | Planned. Fixed vertex order, frame/time conversion and topology mismatch rejection |
-| SBSAR | Procedural Substance materials | **Secondary** | Planned. Dependency/runtime evaluation and material baking workflow; appearance parameters are not calibrated cloth physics |
+| DXF-AAMA / DXF-ASTM | Industrial sewing pattern exchange | **Critical** | **Implemented** ([dxf-aama-astm](docs/dxf-aama-astm.md)): pieces, units, cut/sew lines, notches, grain, piece IDs, and `.rul` grading sidecars. **Next:** external pattern CAD/cutter workshop validation, fold lines and drill holes |
+| OBJ + MTL | Static garments, avatars, 3D DCCs | **Critical** | **Implemented:** avatar OBJ import and garment OBJ+MTL export with PBR texture maps, optional quad retopology and welded seams. **Next:** full MTL round-trip validation on imported props |
+| glTF / GLB | Modern 3D assets, PBR, realtime visualization | **Critical** | **Implemented:** avatar/prop import (including VRM bind pose) and garment export with PBR maps. **Next:** automatic skeleton skin-weight transfer and quad retopology on export |
+| Alembic `.abc` | Animated simulation caches for VFX/cinematics | **Critical** | **Implemented:** static avatar/prop import and fixed-topology Alembic garment animation export. **Next:** time-sampled animated avatar import and external DCC regression fixtures |
+| OpenUSD `.usd/.usda/.usdc` | Production pipelines | **Critical** | **Implemented:** USD avatar/prop import and garment USD export with materials. **Next:** full animated time-sample parity and Chaos schema validation |
+| FBX `.fbx` | Rigged characters, animation, game engines, DCCs | **High** | **Implemented:** FBX avatar import and garment FBX export. **Next:** skin-weight transfer and quad retopology parity on garment export |
+| PDF / SVG | Print and share 2D patterns | **High** | **Implemented:** 1:1 tiled/roll/projector PDF print with calibration square, cover page and printer check ([printing](docs/printing.md)), plus physical SVG export and bounded SVG import. **Next:** grain line inside printed tiles, workshop T/castle/U notches and physical printer tolerance sign-off |
+| Grading rule files | S/M/L/XL size ranges, industrial manufacturing | **High** | **Implemented** ([grading](docs/grading.md)): size rules, points of measure with tolerances, and AAMA/ASTM `.rul` import/export. **Next:** multi-size nested export and broader dialect coverage |
+| Parametric specs (`*_specification.json`) | Open parametric block interchange | **High** | **Implemented:** import of parametric MIT `*_specification.json` garments (**File › Add › Garment**) into editable `GarmentTemplate` v2 panels and seams |
+| USDZ `.usdz` | AR and product presentation | **Medium** | **Implemented:** USDZ avatar import and garment package export (`docs/architecture.md`). **Next:** viewer compatibility matrix for third-party AR tools |
+| MDD / PC2 | Deformation-cache pipelines | **Secondary** | **Implemented:** `.pc2` / `.mdd` garment point-cache export and `.pc2` avatar motion import (`src/avatar_animation.rs`). **Next:** broader external DCC round-trip fixtures |
+| SBSAR | Procedural Substance materials | **Secondary** | **Planned.** Dependency/runtime evaluation and material baking workflow; appearance parameters are not calibrated cloth physics |
 
 Every adapter must declare supported entities, units, axes/handedness, topology policy, material mapping and losses. Reject or report unsupported data instead of silently flattening it. Put adapters around the canonical garment model, not inside a solver. Add round-trip tests and open-source or self-authored fixtures with provenance. **Input and output have separate acceptance criteria** in [the interchange plan](docs/interoperability.md). Native CLO/Marvelous project files are not supported; do not infer editable garment support from mesh import.
 
