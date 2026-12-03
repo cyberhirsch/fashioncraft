@@ -396,20 +396,19 @@ pub(super) fn window(
                  Cmd+K freeze…). FashionCraft classic: this editor's earlier keys (G, R, M, K, D)",
             ));
             ui.horizontal(|ui| {
-                ui.label(super::i18n::tr(prefs.language, "Navigation"));
+                ui.label(t("Navigation"));
                 for mode in NavigationMode::ALL {
                     edited |= ui
                         .selectable_value(
                             &mut prefs.navigation,
                             mode,
-                            super::i18n::tr(prefs.language, mode.label()),
+                            t(mode.label()),
                         )
                         .changed();
                 }
             })
             .response
-            .on_hover_text(super::i18n::tr(
-                prefs.language,
+            .on_hover_text(t(
                 "Trackpad: two-finger pan (2D) or orbit (3D), Shift+scroll pans 3D, pinch or Cmd/Ctrl+scroll zooms, Option/Alt+drag orbits 3D. Mouse: wheel zooms, middle or right drag pans or orbits.",
             ));
 
@@ -476,16 +475,15 @@ pub(super) fn window(
                     .changed();
             });
             ui.separator();
-            let tr = |text| super::i18n::tr(prefs.language, text);
-            super::workspace::group_title(ui, tr("AI agents"));
+            super::workspace::group_title(ui, t("AI agents"));
             let allow = ui.horizontal(|ui| {
                 let allow = ui.checkbox(
                     &mut prefs.ai.agents_allowed,
-                    tr("Let AI agents use FashionCraft"),
+                    t("Let AI agents use FashionCraft"),
                 );
                 super::workspace::info_tip(
                     ui,
-                    tr("MCP clients such as Claude Desktop, Claude Code, Cursor or ArtCraft's \
+                    t("MCP clients such as Claude Desktop, Claude Code, Cursor or ArtCraft's \
                         gateway work in this window through fashioncraft-cli mcp. Off, nothing \
                         listens."),
                 );
@@ -493,7 +491,7 @@ pub(super) fn window(
             });
             edited |= allow.inner.changed();
             ui.label(
-                egui::RichText::new(tr(
+                egui::RichText::new(t(
                     "They work in the open window, with undo, and save and export only into \
                      Documents/FashionCraft.",
                 ))
@@ -511,13 +509,13 @@ pub(super) fn window(
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(tr("MCP client entry"))
+                            egui::RichText::new(t("MCP client entry"))
                                 .small()
                                 .strong()
                                 .color(super::workspace::accent(ui.visuals())),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button(tr("Copy")).clicked() {
+                            if ui.small_button(t("Copy")).clicked() {
                                 ui.ctx().copy_text(entry.clone());
                             }
                         });
@@ -527,7 +525,7 @@ pub(super) fn window(
                     );
                 });
             ui.label(
-                egui::RichText::new(tr(
+                egui::RichText::new(t(
                     "The Assistant (Window › Assistant) works in this window with Claude, ChatGPT, \
                      Gemini or a local model; set its connection in its own window.",
                 ))
@@ -578,6 +576,8 @@ fn mcp_entry() -> String {
 /// widgets that branch on `dark_mode` agree with the installed palette.
 pub(super) fn apply(ctx: &egui::Context, prefs: &Preferences) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new(super::i18n::LANGUAGE_KEY), prefs.language));
+    // Text drawn where no `Language` value is at hand follows the preferences as well.
+    super::i18n::Language::show(prefs.language);
     ctx.set_theme(match prefs.theme {
         ThemeChoice::Light => egui::Theme::Light,
         ThemeChoice::Dark => egui::Theme::Dark,
@@ -601,6 +601,11 @@ mod tests {
         assert_eq!(prefs.ai.base_url, "http://127.0.0.1:18765/v1");
         let spanish = super::parse(r#"{"language": "Spanish"}"#);
         assert_eq!(spanish.language, super::super::i18n::Language::Spanish);
+        // The language is saved in snake case, and reads under its own names too.
+        let saved = super::parse(r#"{"language": "chinese"}"#);
+        assert_eq!(saved.language, super::super::i18n::Language::Chinese);
+        let named = super::parse(r#"{"language": "简体中文"}"#);
+        assert_eq!(named.language, super::super::i18n::Language::Chinese);
         assert_eq!(super::parse("not json"), super::Preferences::default());
     }
 
@@ -786,5 +791,73 @@ mod tests {
             reviewed
         );
         assert!(!ctx.style_of(egui::Theme::Light).visuals.dark_mode);
+    }
+
+    /// The window is drawn in the language the preferences name, its message with a value
+    /// included.
+    #[test]
+    fn the_window_is_drawn_in_the_language_of_the_preferences() {
+        use super::super::i18n::Language;
+        let ctx = egui::Context::default();
+        // What the window draws with these preferences, a text a line.
+        let drawn = |prefs: &mut Preferences| -> Vec<String> {
+            apply(&ctx, prefs);
+            // The fonts a context is given take effect on its next pass, and a new window's
+            // first pass only sizes it: the second frame is the first that shows its text.
+            let frame = |prefs: &mut Preferences, changed: &mut bool| {
+                let mut open = true;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280., 960.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| window(ctx, &mut open, prefs, changed),
+                );
+                output.textures_delta.clear();
+                output
+            };
+            let mut changed = false;
+            let _ = frame(prefs, &mut changed);
+            let output = frame(prefs, &mut changed);
+            // The texts of the window, those of the groups it nests included.
+            fn texts_of(shapes: &[egui::Shape], out: &mut Vec<String>) {
+                for shape in shapes {
+                    match shape {
+                        egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                        egui::Shape::Vec(inner) => texts_of(inner, out),
+                        _ => {}
+                    }
+                }
+            }
+            let mut texts = Vec::new();
+            for clipped in &output.shapes {
+                texts_of(std::slice::from_ref(&clipped.shape), &mut texts);
+            }
+            texts
+        };
+        let mut prefs = Preferences {
+            language: Language::Chinese,
+            ..Preferences::default()
+        };
+        let chinese = drawn(&mut prefs).join("\n");
+        for text in [
+            "首选项",
+            "外观",
+            "主题",
+            "浅色",
+            "吸附步长（mm）",
+            "启动时显示线框",
+            "恢复默认值",
+        ] {
+            assert!(chinese.contains(text), "{text:?} is not drawn: {chinese}");
+        }
+        // The line naming the preferences file is drawn with its file name.
+        assert!(chinese.contains("preferences.json"), "{chinese}");
+        prefs.language = Language::English;
+        let english = drawn(&mut prefs).join("\n");
+        assert!(english.contains("Snap step (mm)"), "{english}");
     }
 }

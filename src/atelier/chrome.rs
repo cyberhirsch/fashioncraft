@@ -432,13 +432,13 @@ impl Atelier {
                             i18n::tr(ui_lang, "Hybrid VBD / OGC · frictionless · uncalibrated materials")
                         });
                         if let Some(m) = &self.metrics {
-                            ui.small(format!(
+                            ui.small(i18n::trf!(
                                 "Step {:.2} ms · detection {:.2} ms · seam gap {:.2} mm",
                                 m.step_ms,
                                 m.detection_ms,
                                 1000. * m.max_seam_gap_m
                             ));
-                            ui.small(format!(
+                            ui.small(i18n::trf!(
                                 "Extension: 95% of rest area ≤ {:.1}% · max {:.1}%",
                                 m.extension_p95_percent, m.extension_max_percent
                             ));
@@ -486,8 +486,8 @@ impl Atelier {
                     ui.collapsing(super::workspace::section(i18n::tr(ui_lang, "Motion / jitter")), |ui| {
                         let mut inspect = false;
                         if let Some(m) = self.metrics.as_ref().and_then(|m| m.motion.as_ref()) {
-                            ui.small(format!("High-pass RMS {:.3} mm · max {:.3} mm", m.highpass_rms_m * 1000., m.highpass_max_m * 1000.));
-                            ui.small(format!("{} vertices with persistent oscillation", m.oscillating_vertices));
+                            ui.small(i18n::trf!("High-pass RMS {:.3} mm · max {:.3} mm", m.highpass_rms_m * 1000., m.highpass_max_m * 1000.));
+                            ui.small(i18n::trf!("{} vertices with persistent oscillation", m.oscillating_vertices));
                             if m.observed_seconds < 0.75 { ui.small(i18n::tr(ui_lang, "Collecting physical-step history…")); }
                             inspect = ui.add_enabled(!m.hotspots.is_empty(), egui::Button::new(i18n::tr(ui_lang, "Inspect jitter hotspots")))
                                 .on_hover_text(i18n::tr(ui_lang, "Pause and mark faces around up to 12 strongest detected vertices. Export report includes motion measurements.")).clicked();
@@ -880,10 +880,10 @@ fn final_diagnostics_controls(ui: &mut egui::Ui, view: FinalDiagnosticsView<'_>)
     let mut requested = false;
     ui.horizontal(|ui| {
         let response = ui
-            .button("Sample final state")
-            .on_hover_text(
+            .button(i18n::tr_ui("Sample final state"))
+            .on_hover_text(i18n::tr_ui(
                 "Run a one-shot CPU audit after the next accepted step. If paused, this advances one step. It does not change contact coverage, the predictor or the rejection policy.",
-            );
+            ));
         #[cfg(test)]
         super::authoring_smoke::widget_harness::named(
             ui,
@@ -894,13 +894,13 @@ fn final_diagnostics_controls(ui: &mut egui::Ui, view: FinalDiagnosticsView<'_>)
             requested = true;
         }
         if view.pending {
-            ui.small("Sampling after the next accepted step…");
+            ui.small(i18n::tr_ui("Sampling after the next accepted step…"));
         }
     });
     if let Some(error) = view.error {
         ui.colored_label(
             ui.visuals().error_fg_color,
-            format!("Final sample failed: {error}"),
+            i18n::trf!("Final sample failed: {error}"),
         );
     }
     if let Some(sample) = view.sample {
@@ -911,11 +911,13 @@ fn final_diagnostics_controls(ui: &mut egui::Ui, view: FinalDiagnosticsView<'_>)
         ui.small(format!("{} · {}", text.backend, text.freshness));
         ui.small(text.semantics);
     } else if view.pending {
-        ui.small("Sampling is opt-in; no final-state sample has been accepted yet.");
+        ui.small(i18n::tr_ui(
+            "Sampling is opt-in; no final-state sample has been accepted yet.",
+        ));
     } else {
-        ui.small(
+        ui.small(i18n::tr_ui(
             "No final-state sample yet. Sampling is opt-in and runs after the next accepted step.",
-        );
+        ));
     }
     requested
 }

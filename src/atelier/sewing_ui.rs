@@ -113,7 +113,7 @@ impl SewingAuditUi {
                         }
                         for (side, segments) in [("A", &seam.a), ("B", &seam.b)] {
                             for segment in segments {
-                                let boundary = segment.edge.clone().unwrap_or_else(|| segment.rectangle_side.map_or_else(|| "unresolved boundary".into(), |side| format!("{side:?}")));
+                                let boundary = segment.edge.clone().unwrap_or_else(|| segment.rectangle_side.map_or_else(|| i18n::tr_ui("unresolved boundary").into(), |side| format!("{side:?}")));
                                 ui.label(format!("{side}: {} / {boundary}", segment.panel_id));
                                 for error in &segment.errors {
                                     ui.colored_label(error_color, &error.message);
@@ -189,7 +189,7 @@ fn sewing_primary_action(ui: &mut egui::Ui, editing: bool, easing_needed: bool) 
     );
     let button = ui.add_sized(
         [ui.available_width(), 34.],
-        egui::Button::new(egui::RichText::new(label).strong())
+        egui::Button::new(egui::RichText::new(i18n::tr_ui(label)).strong())
             .fill(super::workspace::accent(ui.visuals())),
     );
     super::demo::mark(ui.ctx(), "sew.confirm", button.rect);
@@ -355,14 +355,14 @@ impl Atelier {
                             "{}: {}",
                             if side == 0 { "A" } else { "B" },
                             refs.iter().map(|r| format!("{} / {}", r.panel,
-                                r.edge.as_deref().unwrap_or("boundary")))
+                                r.edge.as_deref().unwrap_or(i18n::tr_ui("boundary"))))
                                 .collect::<Vec<_>>().join(" + ")
                         );
                         ui.add(egui::Label::new(egui::RichText::new(&details).small()).truncate())
                             .on_hover_text(details);
                     }
                     ui.label(format!("A {:.1} mm  ↔  B {:.1} mm", lengths[0], lengths[1]));
-                    ui.small(format!(
+                    ui.small(i18n::trf!(
                         "Difference {:.1} mm",
                         (lengths[0] - lengths[1]).abs()
                     ));
@@ -1059,7 +1059,7 @@ impl Atelier {
         let ui_lang = self.prefs.language;
         super::workspace::group_title(ui, i18n::tr(ui_lang, "Sewing"));
         if let Some(id) = &self.authoring.sewing.editing {
-            ui.label(format!("Editing {id} · apply to commit"));
+            ui.label(i18n::trf!("Editing {id} · apply to commit"));
         }
         let mut chain = self.authoring.sewing.chain_mode;
         let chain_button = ui.checkbox(&mut chain, i18n::tr(ui_lang, "Multiple edges per side"));
@@ -1125,7 +1125,7 @@ impl Atelier {
                             if side == 0 { "A" } else { "B" },
                             i + 1,
                             r.panel,
-                            r.edge.as_deref().unwrap_or("edge")
+                            r.edge.as_deref().unwrap_or(i18n::tr_ui("edge"))
                         ));
                         if chain
                             && i > 0
@@ -1254,7 +1254,7 @@ impl Atelier {
         let lengths = [&a, &b].map(|side| self.sewing_curve(side, false).map_or(0., |c| c.length));
         if needs_easing(lengths) && !self.authoring.ease {
             self.authoring.error = Some(
-                "These edges have different lengths. Click Sew with easing to gather the longer side, or adjust the ranges.".into()
+                i18n::tr(ui_lang, "These edges have different lengths. Click Sew with easing to gather the longer side, or adjust the ranges.").into()
             );
             return false;
         }
