@@ -1,200 +1,200 @@
-i18n 1159	孔已填充 · 一个内部形状保留了它的轮廓
-i18n 1160	印花的实心程度；图像自身的透明度会叠加其上
-i18n 1161	已到新姿势 · 垂坠随身体一起变化
-i18n 1162	已添加内部形状 · 选中它可将其剪出为孔
-i18n 1163	隔离已结束：所有裁片重新显示
-i18n 1164	迭代次数
-i18n 1165	把这条缝线边对边缝合的裁片合并成一个裁片；缝线随之消失
-i18n 1166	把所选裁片重新平铺回它们的排布位置；其余裁片保持原有垂坠
-i18n 1167	长度 ×
-i18n 1168	肢体已摆好 · 点击“过渡到姿势”让人台过渡过去
-i18n 1169	标记问题 · D
-i18n 1170	以毫米为单位的材质坐标；重新设定原点基准，其他点保持不动
-i18n 1171	网格轴向
-i18n 1172	以这条直线段为轴把裁片镜像成完整的裁片；该线段最终位于裁片内部
-i18n 1173	在模拟的同时让人台过渡到此姿势：垂坠随身体一起变化
-i18n 1174	新项目 · 一个未缝合的矩形
-i18n 1175	框内没有可见的布料
-i18n 1176	数字键：2 正面 · 8 背面 · 4/6 人台右侧/左侧 · 5 顶部 · 0 底部 · 1/3 右/左四分之三侧 · F 聚焦
-i18n 1177	只有同一裁片的线才能编组
-i18n 1178	轮廓已复制为内部形状
-i18n 1179	裁片的固定状态已与请求一致
-i18n 1180	裁片的固定状态已更新
-i18n 1181	部分缝纫 · 单击此边界上的另一个端点
-i18n 1182	暂停并在 3D 中标出问题面
-i18n 1183	画笔：单击 = 角点 · 拖动 = 曲线 · 单击第一个角点以闭合
-i18n 1184	选取部分范围（单击两次）
-i18n 1185	选取两个不同的点
-i18n 1186	裁片已排布 · Ctrl+Z 可撤销
-i18n 1187	裁片已沿缝线合并
-i18n 1188	点已排布 · Ctrl+Z 可撤销
-i18n 1189	姿势已应用 · 垂坠从排布位置重新开始
-i18n 1190	压力
-i18n 1191	沿法线方向推挤裁片，就像封闭服装或靠垫里的空气；负值则为吸。几个帕斯卡就足以超过面料的重量
-i18n 1192	半径（px）
-i18n 1193	立即以此姿势重建人台；垂坠重新开始
-i18n 1194	用这些对象重建障碍物；垂坠重新开始
-i18n 1195	录制中…
-i18n 1196	矩形：在两个对角之间拖动
-i18n 1197	重做 · Ctrl+Shift+Z
-i18n 1198	在纸样局部坐标中镜像；一次可撤销的编辑
-i18n 1199	叠放前请先释放该裁片的固定针
-i18n 1200	切换到单边缝纫前请先移除多余的线段
-i18n 1201	右键单击选择工具 · 中键拖动平移 · 滚轮缩放
-i18n 1202	右键单击选择工具 · 双指滚动平移 · 捏合或 Cmd/Ctrl+滚轮缩放
-i18n 1203	标尺原点已移动 · 双击角落可重置
-i18n 1204	标尺原点已重置
-i18n 1205	已添加 SVG 裁片 · 请在工作区中移动并缝合它们 · 可以撤销
-i18n 1206	场景已更新 · 垂坠从排布位置重新开始
-i18n 1207	缝线已创建 · 再选两条边，或按空格键开始模拟
-i18n 1208	缝线已移除 · 垂坠保持不变 · Ctrl+Z 可撤销
-i18n 1209	选择一个裁片来放置图片
-i18n 1210	请先选择一段直的轮廓线段
-i18n 1211	请先选择一条直的内部线
-i18n 1212	请先选择一个封闭的内部形状
-i18n 1213	请先选择裁片
-i18n 1214	选择要重置的裁片
-i18n 1215	所选裁片不能再在板面上点选或框选
-i18n 1216	缝合
-i18n 1217	形状已克隆为同面料的裁片
-i18n 1218	保留的曲线点比例；起始值可使此裁片保持在 0.5 mm 以内
-i18n 1219	模拟层。不同层的裁片相接触时，只有较高（外）层会让开，从而落在低层之上。0：不分层。服装稳定后请重置为 0
-i18n 1220	裁片沿此布纹方向收缩到的尺寸，以裁剪尺寸的百分比表示，就像会缩水的面料。100% 表示不收缩
-i18n 1221	裁片从左到右等距排列
-i18n 1222	裁片从上到下等距排列
-i18n 1223	沿这条线把裁片一分为二（延伸到轮廓），并把两半缝合在一起；与剪切线相交的缝线会被拆分而不是丢失
-i18n 1224	起点已移到此边界 · 单击它的终点
-i18n 1225	叠放只适用于与另一裁片缝合的裁片
-i18n 1226	交换裁片的正反面：原来显示正面的一侧现在显示面料的背面颜色。只是外观变化
-i18n 1227	已根据尺寸打好 T 恤的版
-i18n 1228	已假缝 · 两个点被拉到了一起
-i18n 1229	假缝已移除
-i18n 1230	目标长度必须是正的有限数值
-i18n 1231	模板 · 浏览原始示例或导入原生模板
-i18n 1232	面料被视为拉伸到可穿着极限（100%）时的张力
-i18n 1233	贴图已暂存 · 点击“应用外观”以显示
-i18n 1234	那个裁片会转动并移动，使其线段与这条线段反向贴合，就像边对边缝合。起点：其起点对上此线段的终点。终点：其终点对上此线段的起点。
-i18n 1235	终点移动；起点不动
-i18n 1236	起点移动；终点不动
-i18n 1237	两条线段长度已经相同
-i18n 1238	辅料
-i18n 1239	旋转裁片上的图片
-i18n 1240	输入这条边界应有的长度，然后精确设置
-i18n 1241	撤销 · Ctrl+Z
-i18n 1242	已展开为完整裁片
-i18n 1243	解锁
-i18n 1244	使用两个所选裁片在 2D 上的重叠部分。失败的编辑不会改动文档。
-i18n 1245	请等待当前步骤完成，然后再试
-i18n 1246	这里出了什么问题？（可选）
-i18n 1247	1 · 选取第一条边
-i18n 1248	2 · 单击第二条边
-i18n 1249	2 · 选取第二条边
-i18n 1250	3 · 确认缝线
-i18n 1251	3 · 确认缝线
-i18n 1252	已保存的目标长度无效，已忽略。
-i18n 1253	活动：参与模拟和碰撞
-i18n 1254	添加到 A
-i18n 1255	添加到 B
-i18n 1256	高级网格划分
-i18n 1257	高级刚度
-i18n 1258	人台碰撞诊断
-i18n 1259	构建缝线的两侧
-i18n 1260	分段
-i18n 1261	胸围
-i18n 1262	相机 · 标准视图、投影和取景
-i18n 1263	圆形 / 椭圆
-i18n 1264	单击一条线段
-i18n 1265	按缝纫顺序单击各边。Enter 切换 A/B。“反向”只改变一条线段。
-i18n 1266	顺时针
-i18n 1267	逆时针
-i18n 1268	省道预览
-i18n 1269	连同缝线一起停用：固定在原地，不缝合，其他布料会穿过它
-i18n 1270	已停用：固定在原地，其他布料会穿过它
-i18n 1271	删除点（Del）
-i18n 1272	诊断
-i18n 1273	长度不一致 · 单击光标旁带归拔的“缝合”，或按 E
-i18n 1274	长度不一致：归拔会把较长的一侧抽拢。它不会让面料变软。
-i18n 1275	尺寸与点
-i18n 1276	显示选项
-i18n 1277	拖出轮廓 · 松开后预览 · 橙色边表示闭合此次绘制 · Esc：取消
-i18n 1278	编辑缝线
-i18n 1279	归拔
-i18n 1280	边起点 · 0 mm
-i18n 1281	展开
-i18n 1282	面料
-i18n 1283	文件与格式
-i18n 1284	聚焦全部
-i18n 1285	免费纸样 · 网页
-i18n 1286	全局
-i18n 1287	渐变
-i18n 1288	臀围
-i18n 1289	混合 VBD / OGC · 无摩擦 · 未校准的材质
-i18n 1290	混合 VBD / OGC · 滞后库仑摩擦 · 未校准的材质
-i18n 1291	长度不一致。请调整范围，或明确允许归拔。
-i18n 1292	镜像与布尔运算
-i18n 1293	运动 / 抖动
-i18n 1294	此文件夹中还没有 PNG 图片。
-i18n 1295	此文件夹中还没有人台文件（.obj、.gltf、.glb）。
-i18n 1296	此文件夹中还没有项目文件（.json）。
-i18n 1297	选取此范围的终点
-i18n 1298	裁片 · 按住 Shift 追加
-i18n 1299	裁片
-i18n 1300	点 · 按住 Shift 追加
-i18n 1301	就绪 · 按空格键开始模拟
-i18n 1302	板面旋转期间隐藏标尺
-i18n 1303	模拟已暂停
-i18n 1304	形状
-i18n 1305	肩高
-i18n 1306	肩宽
-i18n 1307	模拟
-i18n 1308	袖子
-i18n 1309	袖口
-i18n 1310	布料可以搁在上面或垂落其上的静态 OBJ、STL、PLY、COLLADA 或 FBX 对象。
-i18n 1311	为冻结和停用的裁片着色
-i18n 1312	绕骨骼的关节转动，按静止时的世界坐标轴；子骨骼随之转动。
-i18n 1313	腰围
-i18n 1314	中点
-i18n 1315	终点
-i18n 1316	较长侧
-i18n 1317	较短侧
-i18n 1318	起点
-i18n 1319	在可见的面上绘制 · Shift：擦除 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：缩放
-i18n 1320	G：移动 · R：旋转 · X/Y/Z 环 · Shift：15° · Esc：取消 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
-i18n 1321	单击边界以缝合 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
-i18n 1322	左键：抓取布料 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
-i18n 1323	图案在 2D 板面上移动 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
-i18n 1324	选择一条边界 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
-i18n 1325	Alt + 左键拖动：旋转 · 中键或右键拖动：平移 · 滚轮：朝光标缩放 · [ 和 ]：旋转 15° · Home：重置视图
-i18n 1326	双指滚动：平移 · 捏合或 Cmd/Ctrl+滚动：缩放 · Alt + 左键拖动：旋转 · [ 和 ]：旋转 15° · Home：重置视图
-i18n 1327	在可见的面上绘制 · Shift：擦除 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
-i18n 1328	G：移动 · R：旋转 · X/Y/Z 环 · Shift：15° · Esc：取消 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
-i18n 1329	单击边界以缝合 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
-i18n 1330	左键：抓取布料 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
-i18n 1331	图案在 2D 板面上移动 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
-i18n 1332	选择一条边界 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
-i18n 1333	导航
-i18n 1334	触控板
-i18n 1335	鼠标
-i18n 1336	触控板：双指平移（2D）或环绕（3D），Shift+滚动平移 3D，捏合或 Cmd/Ctrl+滚动缩放，Option/Alt+拖动环绕 3D。鼠标：滚轮缩放，中键或右键拖动平移或环绕。
-i18n 1337	框选
-i18n 1338	剪贴板
-i18n 1339	复制裁片
-i18n 1340	Ctrl+C · 复制裁片及其间的缝线
-i18n 1341	拖动可跨多个裁片选择裁片或轮廓点。按住 Shift 追加。
-i18n 1342	在板面上徒手画出一个选区。按住 Shift 追加到选区。
-i18n 1343	套索
-i18n 1344	套索太复杂；请画一个更短、更简单的形状
-i18n 1345	新的排布 · 运行以缝合各缝线
-i18n 1346	裁片
-i18n 1347	裁片已粘贴 · 内部缝线保留 · 模拟前请在 3D 中排布副本 · Ctrl+Z 可撤销
-i18n 1348	粘贴上次复制的裁片 · Ctrl+V 读取系统剪贴板
-i18n 1349	点
-i18n 1350	个点
-i18n 1351	个裁片
-i18n 1352	构造点
-i18n 1353	徒手裁片
-i18n 1354	排列裁片
-i18n 1355	添加形状
-i18n 1356	镜像
-i18n 1357	关联镜像
-i18n 1358	布尔运算
+key	Hole filled · an internal shape keeps its outline	孔已填充 · 一个内部形状保留了它的轮廓
+key	How solid the print looks; the image's own transparency adds to it	印花的实心程度；图像自身的透明度会叠加其上
+key	In the new pose · the drape followed the body	已到新姿势 · 垂坠随身体一起变化
+key	Internal shape added · select it to cut it out as a hole	已添加内部形状 · 选中它可将其剪出为孔
+key	Isolation ended: every piece is shown again	隔离已结束：所有裁片重新显示
+key	Iterations	迭代次数
+key	Join the pieces this seam sews edge to edge into one piece; the seam goes away	把这条缝线边对边缝合的裁片合并成一个裁片；缝线随之消失
+key	Lay the selected pieces flat on their arrangement again; the rest keeps its drape	把所选裁片重新平铺回它们的排布位置；其余裁片保持原有垂坠
+key	Length ×	长度 ×
+key	Limb placed · Move into pose to bring the avatar there	肢体已摆好 · 点击“过渡到姿势”让人台过渡过去
+key	Mark issue · D	标记问题 · D
+key	Material coordinates in millimetres; the rest origin is re-based without moving the other points	以毫米为单位的材质坐标；重新设定原点基准，其他点保持不动
+key	Mesh axis	网格轴向
+key	Mirror the piece across this straight segment into the whole piece; the segment ends up inside it	以这条直线段为轴把裁片镜像成完整的裁片；该线段最终位于裁片内部
+key	Move the avatar into this pose while simulating: the drape follows the body	在模拟的同时让人台过渡到此姿势：垂坠随身体一起变化
+key	New project · one unsewn rectangle	新项目 · 一个未缝合的矩形
+key	No visible cloth inside the box	框内没有可见的布料
+key	Number keys: 2 front · 8 back · 4/6 avatar's right/left side · 5 top · 0 bottom · 1/3 three-quarter right/left · F frame	数字键：2 正面 · 8 背面 · 4/6 人台右侧/左侧 · 5 顶部 · 0 底部 · 1/3 右/左四分之三侧 · F 聚焦
+key	Only lines of the same piece can be grouped	只有同一裁片的线才能编组
+key	Outline copied as an internal shape	轮廓已复制为内部形状
+key	Panel holds already match the request	裁片的固定状态已与请求一致
+key	Panel holds updated	裁片的固定状态已更新
+key	Partial sewing · click the other endpoint on this boundary	部分缝纫 · 单击此边界上的另一个端点
+key	Pause and paint problem faces in 3D	暂停并在 3D 中标出问题面
+key	Pen: click = corner · drag = curve · click the first corner to close	画笔：单击 = 角点 · 拖动 = 曲线 · 单击第一个角点以闭合
+key	Pick partial range (two clicks)	选取部分范围（单击两次）
+key	Pick two different points	选取两个不同的点
+key	Pieces arranged · Ctrl+Z undoes it	裁片已排布 · Ctrl+Z 可撤销
+key	Pieces merged along the seam	裁片已沿缝线合并
+key	Points arranged · Ctrl+Z undoes it	点已排布 · Ctrl+Z 可撤销
+key	Pose applied · the drape starts again from the arrangement	姿势已应用 · 垂坠从排布位置重新开始
+key	Pressure	压力
+key	Pushes the piece along its normal, like air inside a closed garment or a cushion; negative values pull. A few pascals already outweigh the fabric	沿法线方向推挤裁片，就像封闭服装或靠垫里的空气；负值则为吸。几个帕斯卡就足以超过面料的重量
+key	Radius (px)	半径（px）
+key	Rebuild the avatar in this pose at once; the drape starts again	立即以此姿势重建人台；垂坠重新开始
+key	Rebuild the obstacle with these objects; the drape starts again	用这些对象重建障碍物；垂坠重新开始
+key	Recording…	录制中…
+key	Rectangle: drag between two opposite corners	矩形：在两个对角之间拖动
+key	Redo · Ctrl+Shift+Z	重做 · Ctrl+Shift+Z
+key	Reflect in local pattern coordinates; one undoable edit	在纸样局部坐标中镜像；一次可撤销的编辑
+key	Release the pins of that piece before superimposing it	叠放前请先释放该裁片的固定针
+key	Remove extra segments before switching to single-edge sewing	切换到单边缝纫前请先移除多余的线段
+key	Right-click for tools · middle-drag to pan · wheel to zoom	右键单击选择工具 · 中键拖动平移 · 滚轮缩放
+key	Right-click for tools · two-finger scroll to pan · pinch or Cmd/Ctrl+scroll to zoom	右键单击选择工具 · 双指滚动平移 · 捏合或 Cmd/Ctrl+滚轮缩放
+key	Ruler origin moved · double-click the corner to reset it	标尺原点已移动 · 双击角落可重置
+key	Ruler origin reset	标尺原点已重置
+key	SVG panels added · move and sew them in the workspace · Undo is available	已添加 SVG 裁片 · 请在工作区中移动并缝合它们 · 可以撤销
+key	Scene updated · the drape starts again from the arrangement	场景已更新 · 垂坠从排布位置重新开始
+key	Seam created · pick two more edges, or press Space to simulate	缝线已创建 · 再选两条边，或按空格键开始模拟
+key	Seam removed · drape preserved · Ctrl+Z to undo	缝线已移除 · 垂坠保持不变 · Ctrl+Z 可撤销
+key	Select a piece to put the image on	选择一个裁片来放置图片
+key	Select a straight contour segment first	请先选择一段直的轮廓线段
+key	Select a straight internal line first	请先选择一条直的内部线
+key	Select a closed internal shape first	请先选择一个封闭的内部形状
+key	Select the pieces first	请先选择裁片
+key	Select the pieces to reset	选择要重置的裁片
+key	Selected pieces can no longer be picked or box-selected on the board	所选裁片不能再在板面上点选或框选
+key	Sew	缝合
+key	Shape cloned as a piece of the same fabric	形状已克隆为同面料的裁片
+key	Share of the curve points kept; the start value keeps this piece within 0.5 mm	保留的曲线点比例；起始值可使此裁片保持在 0.5 mm 以内
+key	Simulation layer. Where pieces of different layers touch, only the higher (outer) one gives way, so it settles over the lower one. 0: no layer. Reset to 0 once the garment has settled	模拟层。不同层的裁片相接触时，只有较高（外）层会让开，从而落在低层之上。0：不分层。服装稳定后请重置为 0
+key	Size the piece draws in to along this grain direction, in percent of its cut size, as a fabric that shrinks. 100 % is none	裁片沿此布纹方向收缩到的尺寸，以裁剪尺寸的百分比表示，就像会缩水的面料。100% 表示不收缩
+key	Space the pieces left to right	裁片从左到右等距排列
+key	Space the pieces top to bottom	裁片从上到下等距排列
+key	Split the piece in two along this line, carried on to the outline, and sew the halves together; seams crossing the cut are split, not lost	沿这条线把裁片一分为二（延伸到轮廓），并把两半缝合在一起；与剪切线相交的缝线会被拆分而不是丢失
+key	Start moved to this boundary · click its end	起点已移到此边界 · 单击它的终点
+key	Superimpose works on pieces sewn to another piece	叠放只适用于与另一裁片缝合的裁片
+key	Swap the piece's front and back faces: the fabric's back colour shows on the side that showed its front. Only the look changes	交换裁片的正反面：原来显示正面的一侧现在显示面料的背面颜色。只是外观变化
+key	T-shirt drafted from the measurements	已根据尺寸打好 T 恤的版
+key	Tacked · the two points are drawn together	已假缝 · 两个点被拉到了一起
+key	Tacks removed	假缝已移除
+key	Target length must be a positive finite value	目标长度必须是正的有限数值
+key	Templates · browse original examples or import a native template	模板 · 浏览原始示例或导入原生模板
+key	Tension at which a fabric counts as stretched to its wearable limit (100 %)	面料被视为拉伸到可穿着极限（100%）时的张力
+key	Texture staged · Apply appearance to show it	贴图已暂存 · 点击“应用外观”以显示
+key	That piece turns and moves so its segment lies along this one, the other way round, as if sewn edge to edge. Start: its start meets this segment's end. End: its end meets this segment's start.	那个裁片会转动并移动，使其线段与这条线段反向贴合，就像边对边缝合。起点：其起点对上此线段的终点。终点：其终点对上此线段的起点。
+key	The end point moves; the start stays	终点移动；起点不动
+key	The start point moves; the end stays	起点移动；终点不动
+key	The two segments already have the same length	两条线段长度已经相同
+key	Trims	辅料
+key	Turn the image on the piece	旋转裁片上的图片
+key	Type the length this boundary must be, then set it exactly	输入这条边界应有的长度，然后精确设置
+key	Undo · Ctrl+Z	撤销 · Ctrl+Z
+key	Unfolded into the whole piece	已展开为完整裁片
+key	Unlock	解锁
+key	Uses the two selected pieces' 2D overlap. Failed edits leave the document intact.	使用两个所选裁片在 2D 上的重叠部分。失败的编辑不会改动文档。
+key	Wait for the current step to finish, then try again	请等待当前步骤完成，然后再试
+key	What goes wrong here? (optional)	这里出了什么问题？（可选）
+key	1 · Pick first edge	1 · 选取第一条边
+key	2 · CLICK THE SECOND EDGE	2 · 单击第二条边
+key	2 · Pick second edge	2 · 选取第二条边
+key	3 · CONFIRM SEAM	3 · 确认缝线
+key	3 · Confirm seam	3 · 确认缝线
+key	A stored target length is invalid and is ignored.	已保存的目标长度无效，已忽略。
+key	Active: simulated and colliding	活动：参与模拟和碰撞
+key	Add to A	添加到 A
+key	Add to B	添加到 B
+key	Advanced meshing	高级网格划分
+key	Advanced stiffness	高级刚度
+key	Avatar collision diagnostics	人台碰撞诊断
+key	BUILD THE TWO SEAM SIDES	构建缝线的两侧
+key	Bands	分段
+key	Bust	胸围
+key	Camera · standard views, projection and framing	相机 · 标准视图、投影和取景
+key	Circle / ellipse	圆形 / 椭圆
+key	Click a segment	单击一条线段
+key	Click edges in sewing order. Enter switches A/B. Reverse changes one segment.	按缝纫顺序单击各边。Enter 切换 A/B。“反向”只改变一条线段。
+key	Clockwise	顺时针
+key	Counterclockwise	逆时针
+key	Dart preview	省道预览
+key	Deactivated with its seams: held in place, not sewn, other cloth passes through it	连同缝线一起停用：固定在原地，不缝合，其他布料会穿过它
+key	Deactivated: held in place, other cloth passes through it	已停用：固定在原地，其他布料会穿过它
+key	Delete point (Del)	删除点（Del）
+key	Diagnostics	诊断
+key	Different lengths · click Sew with easing beside the cursor, or press E	长度不一致 · 单击光标旁带归拔的“缝合”，或按 E
+key	Different lengths: easing gathers the longer side. It does not soften the fabric.	长度不一致：归拔会把较长的一侧抽拢。它不会让面料变软。
+key	Dimensions and points	尺寸与点
+key	Display options	显示选项
+key	Drag an outline · release to preview · orange edge closes the stroke · Esc: cancel	拖出轮廓 · 松开后预览 · 橙色边表示闭合此次绘制 · Esc：取消
+key	EDIT SEAM	编辑缝线
+key	Ease	归拔
+key	Edge start · 0 mm	边起点 · 0 mm
+key	Expand	展开
+key	Fabric	面料
+key	Files & formats	文件与格式
+key	Frame all	聚焦全部
+key	Free patterns · Web	免费纸样 · 网页
+key	Global	全局
+key	Gradient	渐变
+key	Hip	臀围
+key	Hybrid VBD / OGC · frictionless · uncalibrated materials	混合 VBD / OGC · 无摩擦 · 未校准的材质
+key	Hybrid VBD / OGC · lagged Coulomb friction · uncalibrated materials	混合 VBD / OGC · 滞后库仑摩擦 · 未校准的材质
+key	Lengths differ. Adjust the ranges or explicitly allow easing.	长度不一致。请调整范围，或明确允许归拔。
+key	Mirrors and booleans	镜像与布尔运算
+key	Motion / jitter	运动 / 抖动
+key	No PNG images in this folder yet.	此文件夹中还没有 PNG 图片。
+key	No avatars (.obj, .gltf, .glb) in this folder yet.	此文件夹中还没有人台文件（.obj、.gltf、.glb）。
+key	No project files (.json) in this folder yet.	此文件夹中还没有项目文件（.json）。
+key	PICK THE END OF THIS RANGE	选取此范围的终点
+key	Panels · Shift to add	裁片 · 按住 Shift 追加
+key	Piece	裁片
+key	Points · Shift to add	点 · 按住 Shift 追加
+key	Ready · Space to start the simulation	就绪 · 按空格键开始模拟
+key	Rulers hidden while the board is rotated	板面旋转期间隐藏标尺
+key	SIMULATION PAUSED	模拟已暂停
+key	Shapes	形状
+key	Shoulder height	肩高
+key	Shoulders	肩宽
+key	Simulation	模拟
+key	Sleeve	袖子
+key	Sleeve opening	袖口
+key	Static OBJ, STL, PLY, COLLADA or FBX objects the cloth rests on or drapes over.	布料可以搁在上面或垂落其上的静态 OBJ、STL、PLY、COLLADA 或 FBX 对象。
+key	Tint frozen and deactivated pieces	为冻结和停用的裁片着色
+key	Turns about the bone's joint, around the world axes at rest; children follow.	绕骨骼的关节转动，按静止时的世界坐标轴；子骨骼随之转动。
+key	Waist	腰围
+key	centre	中点
+key	end	终点
+key	longer	较长侧
+key	shorter	较短侧
+key	start	起点
+key	Paint visible faces · Shift: erase · right drag: orbit · middle drag: pan · wheel: zoom	在可见的面上绘制 · Shift：擦除 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：缩放
+key	G: move · R: rotate · X/Y/Z rings · Shift: 15° · Esc: cancel · right drag: orbit · middle drag: pan · wheel: zoom toward the cursor	G：移动 · R：旋转 · X/Y/Z 环 · Shift：15° · Esc：取消 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
+key	Click boundaries to sew · right drag: orbit · middle drag: pan · wheel: zoom toward the cursor	单击边界以缝合 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
+key	Left: grab the fabric · right drag: orbit · middle drag: pan · wheel: zoom toward the cursor	左键：抓取布料 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
+key	Graphics are moved on the 2D board · right drag: orbit · middle drag: pan · wheel: zoom toward the cursor	图案在 2D 板面上移动 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
+key	Select a boundary · right drag: orbit · middle drag: pan · wheel: zoom toward the cursor	选择一条边界 · 右键拖动：环绕 · 中键拖动：平移 · 滚轮：朝光标缩放
+key	Alt + left drag: rotate · middle or right drag: pan · wheel: zoom toward the cursor · [ and ]: rotate 15° · Home: reset view	Alt + 左键拖动：旋转 · 中键或右键拖动：平移 · 滚轮：朝光标缩放 · [ 和 ]：旋转 15° · Home：重置视图
+key	Two-finger scroll: pan · pinch or Cmd/Ctrl+scroll: zoom · Alt + left drag: rotate · [ and ]: rotate 15° · Home: reset view	双指滚动：平移 · 捏合或 Cmd/Ctrl+滚动：缩放 · Alt + 左键拖动：旋转 · [ 和 ]：旋转 15° · Home：重置视图
+key	Paint visible faces · Shift: erase · two-finger scroll or Option/Alt+drag: orbit · Shift+scroll: pan · pinch/Cmd+scroll: zoom	在可见的面上绘制 · Shift：擦除 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
+key	G: move · R: rotate · X/Y/Z rings · Shift: 15° · Esc: cancel · two-finger scroll or Option/Alt+drag: orbit · Shift+scroll: pan · pinch/Cmd+scroll: zoom	G：移动 · R：旋转 · X/Y/Z 环 · Shift：15° · Esc：取消 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
+key	Click boundaries to sew · two-finger scroll or Option/Alt+drag: orbit · Shift+scroll: pan · pinch/Cmd+scroll: zoom	单击边界以缝合 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
+key	Left: grab the fabric · two-finger scroll or Option/Alt+drag: orbit · Shift+scroll: pan · pinch/Cmd+scroll: zoom	左键：抓取布料 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
+key	Graphics are moved on the 2D board · two-finger scroll or Option/Alt+drag: orbit · Shift+scroll: pan · pinch/Cmd+scroll: zoom	图案在 2D 板面上移动 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
+key	Select a boundary · two-finger scroll or Option/Alt+drag: orbit · Shift+scroll: pan · pinch/Cmd+scroll: zoom	选择一条边界 · 双指滚动或 Option/Alt+拖动：环绕 · Shift+滚动：平移 · 捏合/Cmd+滚动：缩放
+key	Navigation	导航
+key	Trackpad	触控板
+key	Mouse	鼠标
+key	Trackpad: two-finger pan (2D) or orbit (3D), Shift+scroll pans 3D, pinch or Cmd/Ctrl+scroll zooms, Option/Alt+drag orbits 3D. Mouse: wheel zooms, middle or right drag pans or orbits.	触控板：双指平移（2D）或环绕（3D），Shift+滚动平移 3D，捏合或 Cmd/Ctrl+滚动缩放，Option/Alt+拖动环绕 3D。鼠标：滚轮缩放，中键或右键拖动平移或环绕。
+key	Box	框选
+key	Clipboard	剪贴板
+key	Copy panels	复制裁片
+key	Ctrl+C · copy panels and seams between them	Ctrl+C · 复制裁片及其间的缝线
+key	Drag to select panels or contour points across multiple panels. Shift adds.	拖动可跨多个裁片选择裁片或轮廓点。按住 Shift 追加。
+key	Draw a freehand selection on the board. Shift adds to the selection.	在板面上徒手画出一个选区。按住 Shift 追加到选区。
+key	Lasso	套索
+key	Lasso is too complex; draw a shorter, simpler shape	套索太复杂；请画一个更短、更简单的形状
+key	New arrangement · run to assemble the seams	新的排布 · 运行以缝合各缝线
+key	Panels	裁片
+key	Panels pasted · internal seams retained · arrange copies in 3D before simulation · Ctrl+Z to undo	裁片已粘贴 · 内部缝线保留 · 模拟前请在 3D 中排布副本 · Ctrl+Z 可撤销
+key	Paste the last copied panels · Ctrl+V reads the system clipboard	粘贴上次复制的裁片 · Ctrl+V 读取系统剪贴板
+key	Points	点
+key	points	个点
+key	panels	个裁片
+key	Construct point	构造点
+key	Freehand piece	徒手裁片
+key	Lay out pieces	排列裁片
+key	Add shape	添加形状
+key	Mirror	镜像
+key	Linked mirror	关联镜像
+key	Boolean	布尔运算

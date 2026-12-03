@@ -736,10 +736,61 @@ type Face<'a> = (
     egui::FontFamily,
 );
 
+/// Noto Sans SC's file, relative to an assets folder.
+const NOTO_SANS_SC_FILE: &str = "fonts/NotoSansSC-Regular.otf";
+
+/// Where Noto Sans SC may be, in order: under `FASHIONCRAFT_ASSETS`, in the assets installed
+/// with the program (a macOS app bundle, beside it on Windows and in portable folders, under its
+/// Unix prefix), then in the source tree, for a development build and the tests. The face is
+/// 8.3 MB, so it ships beside the program instead of inside it.
+fn noto_sans_sc_paths() -> Vec<std::path::PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(dir) = std::env::var_os("FASHIONCRAFT_ASSETS") {
+        dirs.push(std::path::PathBuf::from(dir));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let exe = exe.canonicalize().unwrap_or(exe);
+        if let Some(beside) = exe.parent() {
+            dirs.push(beside.join("../Resources/assets"));
+            dirs.push(beside.join("assets"));
+            dirs.push(beside.join("../share/fashioncraft/assets"));
+        }
+    }
+    dirs.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets"));
+    dirs.into_iter()
+        .map(|dir| dir.join(NOTO_SANS_SC_FILE))
+        .collect()
+}
+
+/// Noto Sans SC, read from disk once, from the first of [`noto_sans_sc_paths`] that has it;
+/// none when no path has it, and the Chinese text then draws as empty boxes while the rest of
+/// the interface is unchanged.
+fn noto_sans_sc() -> Option<std::sync::Arc<egui::FontData>> {
+    static FACE: OnceLock<Option<std::sync::Arc<egui::FontData>>> = OnceLock::new();
+    FACE.get_or_init(|| {
+        let Some(bytes) = noto_sans_sc_paths()
+            .into_iter()
+            .find_map(|path| std::fs::read(path).ok())
+        else {
+            eprintln!("FashionCraft: {NOTO_SANS_SC_FILE} not found; Chinese text cannot be drawn");
+            return None;
+        };
+        // It draws a character only where the face before it has none: Latin text keeps its
+        // typeface, and a line's height stays the face's own.
+        Some(std::sync::Arc::new(
+            egui::FontData::from_owned(bytes).tweak(egui::FontTweak {
+                subpixel_binning: Some(false),
+                ..Default::default()
+            }),
+        ))
+    })
+    .clone()
+}
+
 /// ArtCraft's typefaces: Inter for text, Archivo for display type and Geist Mono for
-/// monospaced text, each at the weight (and width) ArtCraft's apps use. Noto Sans SC stands
-/// behind each of them for the Chinese interface text, then egui's own faces, for the symbols
-/// and emoji these lack.
+/// monospaced text, each at the weight (and width) ArtCraft's apps use. Noto Sans SC, read
+/// from disk ([`noto_sans_sc`]), stands behind each of them for the Chinese interface text,
+/// then egui's own faces, for the symbols and emoji these lack.
 fn install_fonts(ctx: &egui::Context) {
     use egui::{FontData, FontFamily, FontTweak, epaint::text::VariationCoords};
     use std::sync::Arc;
@@ -755,25 +806,16 @@ fn install_fonts(ctx: &egui::Context) {
         env!("CARGO_MANIFEST_DIR"),
         "/assets/fonts/GeistMono-Variable.ttf"
     ));
-    const NOTO_SANS_SC: &[u8] = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/assets/fonts/NotoSansSC-Regular.otf"
-    ));
     let mut fonts = egui::FontDefinitions::default();
     let fallback = fonts
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
-    // It draws a character only where the face before it has none: Latin text keeps its
-    // typeface, and a line's height stays the face's own.
-    fonts.font_data.insert(
-        "NotoSansSC".to_owned(),
-        Arc::new(FontData::from_static(NOTO_SANS_SC).tweak(FontTweak {
-            subpixel_binning: Some(false),
-            ..Default::default()
-        })),
-    );
+    let chinese = noto_sans_sc().map(|face| {
+        fonts.font_data.insert("NotoSansSC".to_owned(), face);
+        "NotoSansSC".to_owned()
+    });
     let faces: [Face<'_>; 3] = [
         (
             "Inter",
@@ -805,7 +847,8 @@ fn install_fonts(ctx: &egui::Context) {
             name.to_owned(),
             Arc::new(FontData::from_static(bytes).tweak(tweak)),
         );
-        let mut stack = vec![name.to_owned(), "NotoSansSC".to_owned()];
+        let mut stack = vec![name.to_owned()];
+        stack.extend(chinese.iter().cloned());
         stack.extend(fallback.iter().cloned());
         fonts.families.insert(family, stack);
     }
@@ -936,6 +979,24 @@ impl Atelier {
 #[cfg(test)]
 mod tests {
     use eframe::egui;
+
+    /// The Chinese face is read from disk, the source tree last: a development build and the
+    /// tests find it there when no installed copy is beside the program.
+    #[test]
+    fn chinese_face_is_read_from_disk() {
+        let paths = super::noto_sans_sc_paths();
+        let last = paths.last().unwrap();
+        assert!(last.starts_with(env!("CARGO_MANIFEST_DIR")), "{last:?}");
+        assert!(
+            last.ends_with("assets/fonts/NotoSansSC-Regular.otf"),
+            "{last:?}"
+        );
+        let face = super::noto_sans_sc().expect("NotoSansSC-Regular.otf is found");
+        assert_eq!(
+            face.font.len(),
+            std::fs::metadata(last).unwrap().len() as usize
+        );
+    }
 
     /// Every text-on-fill pair of the palette reads at WCAG AA (4.5:1) in both themes.
     #[test]

@@ -1,210 +1,210 @@
-i18n 149	转换为三角形
-i18n 150	叠放在上层
-i18n 151	叠放在下层
-i18n 152	并排叠放
-i18n 153	在 3D 中移动
-i18n 154	在 3D 中旋转
-i18n 155	抓取布料
-i18n 156	选择网格（画笔）
-i18n 157	选择网格（框选）
-i18n 158	选择网格（套索）
-i18n 159	固定针
-i18n 160	固定针（框选）
-i18n 161	固定针（套索）
-i18n 162	将所有固定针附到人台
-i18n 163	将所有固定针从人台分离
-i18n 164	款式线
-i18n 165	3D 画笔
-i18n 166	对折排布
-i18n 167	重置 2D 排布（全部）
-i18n 168	重置 3D 排布（全部）
-i18n 169	重置 3D 排布（所选）
-i18n 170	重新垂坠 3D 排布
-i18n 171	服装尺寸
-i18n 172	线性测量
-i18n 173	围度测量
-i18n 174	撕裂
-i18n 175	编辑撕裂
-i18n 176	撕开缝线
-i18n 177	标记模拟问题
-i18n 178	变换纸样
-i18n 179	创建裁片副本
-i18n 180	添加点 / 分割线
-i18n 181	平滑曲线
-i18n 182	剪开并展开
-i18n 183	创建
-i18n 184	回到此消息之前
-i18n 185	此裁片
-i18n 186	这项任务耗时渐长：
-i18n 187	模型时间
-i18n 188	人台上还没有任何东西。
-i18n 189	距上次模拟已过
-i18n 190	更简单的做法往往更快：先从打好的版开始，模拟并调整，细节放到后面。
-i18n 191	要求改用更简单的方式
-i18n 192	它在这一步之后停下，然后接收该请求
-i18n 193	让它继续
-i18n 194	改用更简单的方式：先从打好的版开始，模拟并展示给我，细节放到后面。
-i18n 195	按人台尺寸
-i18n 196	设置
-i18n 197	一件 T 恤
-i18n 198	一件衬衫
-i18n 199	一条连衣裙
-i18n 200	一条裙子
-i18n 201	一条裤子
-i18n 202	轻薄机织棉布
-i18n 203	棉混纺针织布
-i18n 204	厚实机织羊毛
-i18n 205	牛仔布
-i18n 206	厚实纳帕皮革
-i18n 207	轻薄真丝
-i18n 208	亚麻
-i18n 209	尼龙防撕布
-i18n 210	弹力针织 / 莱卡
-i18n 211	白色
-i18n 212	象牙白
-i18n 213	奶油色
-i18n 214	米色
-i18n 215	驼色
-i18n 216	浅灰色
-i18n 217	灰色
-i18n 218	炭灰色
-i18n 219	黑色
-i18n 220	藏青色
-i18n 221	蓝色
-i18n 222	浅蓝色
-i18n 223	蓝绿色
-i18n 224	绿色
-i18n 225	橄榄绿
-i18n 226	卡其色
-i18n 227	黄色
-i18n 228	芥末黄
-i18n 229	橙色
-i18n 230	红色
-i18n 231	酒红色
-i18n 232	粉色
-i18n 233	玫红色
-i18n 234	紫色
-i18n 235	丁香紫
-i18n 236	棕色
-i18n 237	连接失败；正在重试
-i18n 238	尝试 3 次后仍无法连接模型：
-i18n 239	检查连接，然后输入“continue”从这里继续。
-i18n 240	条更多，见步骤
-i18n 241	我们做什么？
-i18n 242	中，还没有服装
-i18n 243	中，有一件服装，共
-i18n 244	中，有一条裙子，共
-i18n 245	中，有一条裤子，共
-i18n 246	中，有一件衬衫，共
-i18n 247	在
-i18n 248	此项目
-i18n 249	在人台上
-i18n 250	可以要求修改、制作新服装或进行检查。
-i18n 251	针对此项目
-i18n 252	为这个人台打一条裙子
-i18n 253	为这个人台打一件衬衫
-i18n 254	根据照片制作服装
-i18n 255	在这里能做什么？
-i18n 256	做一件衬衫来搭配这条裙子
-i18n 257	做一件衬衫来搭配这条裤子
-i18n 258	做一条裙子来搭配这件衬衫
-i18n 259	做一件服装来搭配这件
-i18n 260	检查缝线、应变和压力
-i18n 261	放码到 S、M、L 码
-i18n 262	给我看尺码表
-i18n 263	根据照片制作
-i18n 264	为此项目记住的备注
-i18n 265	每行一条备注：为谁而做、尺码、面料、工坊的规则
-i18n 266	保存备注
-i18n 267	还没有内容。你或助手在这里记下的内容会用于关于此项目的每次对话。
-i18n 268	编辑项目备注
-i18n 269	每个项目还保存自己的备注，同样会在开始时读取。
-i18n 270	正在记入项目备注
-i18n 271	由谁回答
-i18n 272	可用
-i18n 273	自动
-i18n 274	始终用同一个
-i18n 275	简单步骤
-i18n 276	新服装和修改
-i18n 277	改颜色不需要大模型；绘制服装需要。
-i18n 278	指令
-i18n 279	权限
-i18n 280	限额与用量
-i18n 281	自定义指令
-i18n 282	默认值
-i18n 283	权限、审查、截图、花费上限和自动选择恢复默认；连接和你的指令保持不变
-i18n 284	它们会加在每个项目每次对话的开头。
-i18n 285	例如：我在一家校服工坊工作。请用厘米测量，并按年龄分尺码。导出前先问我尺码。
-i18n 286	它在项目内做的更改可用撤销还原；离开项目的操作则无法撤销。
-i18n 287	编辑纸样和服装
-i18n 288	绘制、缝纫、更改面料和颜色
-i18n 289	模拟和截图
-i18n 290	移动布料；不更改纸样
-i18n 291	读取你附加的内容
-i18n 292	照片、表格、PDF、DXF 和 SVG
-i18n 293	保存项目
-i18n 294	覆盖项目文件
-i18n 295	导出和写入文件
-i18n 296	OBJ、glTF、图片（项目之外）
-i18n 297	无需询问
-i18n 298	先询问
-i18n 299	从不
-i18n 300	占你的套餐限额
-i18n 301	占模型的上下文
-i18n 302	此次对话尚未使用任何内容
-i18n 303	此次对话
-i18n 304	token
-i18n 305	截图
-i18n 306	每次模拟之后
-i18n 307	仅在需要时
-i18n 308	花费上限
-i18n 309	每次对话 · 仅限 API 密钥
-i18n 310	累计花费达到此金额后停止对话（按公开价格计算）；0 表示不设上限
-i18n 311	打开助手的设置
-i18n 312	自动
-i18n 313	简单步骤用小模型，新服装和修改用大模型
-i18n 314	此次对话已达到花费上限
-i18n 315	开始新对话，或在“设置 › 限额与用量”中调高上限。
-i18n 316	已达到花费上限
-i18n 317	它在这一步之后停止。
-i18n 318	更改项目
-i18n 319	模拟或截图
-i18n 320	打开你附加的内容
-i18n 321	将项目保存到你的电脑
-i18n 322	将文件保存到你的电脑
-i18n 323	在项目之外：撤销不会删除它。
-i18n 324	撤销可将其撤回。
-i18n 325	允许
-i18n 326	在此项目中始终允许
-i18n 327	在 FashionCraft 关闭之前，它不再就此项目的这类步骤询问
-i18n 328	否
-i18n 329	已允许
-i18n 330	已在此项目中允许
-i18n 331	不允许
-i18n 332	已暂停，此前执行了
-i18n 333	步
-i18n 334	看看 3D 视图里的效果。你可以继续、告诉它别的要求，或者返回。
-i18n 335	回到暂停之前
-i18n 336	将项目恢复到这些步骤之前的状态（撤销可再将其找回）
-i18n 337	或者告诉它别的要求（按 Enter 发送）
-i18n 338	它无需询问就能做的事在“设置 › 权限”中选择。
-i18n 339	写下一条指令；当前步骤结束后发送
-i18n 340	停止会在当前步骤结束后生效；已完成的操作可用 ⌘Z 撤销。
-i18n 341	停止会在当前步骤结束后生效；已完成的操作可用 Ctrl+Z 撤销。
-i18n 342	下一步（当前步骤结束后）：
-i18n 343	放回输入框
-i18n 344	这些裁片
-i18n 345	从消息中移除此裁片
-i18n 346	输入文字，或用 ⌘V 粘贴图片（按 Enter 发送）
-i18n 347	输入文字，或用 Ctrl+V 粘贴图片（按 Enter 发送）
-i18n 348	每项更改都可通过撤销（⌘Z）恢复。
-i18n 349	每项更改都可通过撤销（Ctrl+Z）恢复。
-i18n 350	附加
-i18n 351	将项目恢复到此消息之前的状态（撤销可再将其找回）
-i18n 352	项目已恢复到以下消息之前
-i18n 353	项目已恢复到该消息之前
-i18n 354	正在检查服装
-i18n 355	正在转动视图
-i18n 356	正在装袖
-i18n 357	正在添加细节
-i18n 358	正在添加纽扣
+key	Convert to triangles	转换为三角形
+key	Superimpose over	叠放在上层
+key	Superimpose under	叠放在下层
+key	Superimpose side	并排叠放
+key	Move in 3D	在 3D 中移动
+key	Rotate in 3D	在 3D 中旋转
+key	Grab cloth	抓取布料
+key	Select mesh (brush)	选择网格（画笔）
+key	Select mesh (box)	选择网格（框选）
+key	Select mesh (lasso)	选择网格（套索）
+key	Pins	固定针
+key	Pin (box)	固定针（框选）
+key	Pin (lasso)	固定针（套索）
+key	Attach all pins to avatar	将所有固定针附到人台
+key	Detach all pins from avatar	将所有固定针从人台分离
+key	Style lines	款式线
+key	3D pen	3D 画笔
+key	Fold arrangement	对折排布
+key	Reset 2D arrangement (all)	重置 2D 排布（全部）
+key	Reset 3D arrangement (all)	重置 3D 排布（全部）
+key	Reset 3D arrangement (selected)	重置 3D 排布（所选）
+key	Re-drape 3D arrangement	重新垂坠 3D 排布
+key	Garment measurements	服装尺寸
+key	Linear measure	线性测量
+key	Circumference measure	围度测量
+key	Tear	撕裂
+key	Edit tears	编辑撕裂
+key	Tear seam	撕开缝线
+key	Mark simulation issue	标记模拟问题
+key	Transform pattern	变换纸样
+key	Duplicate piece	创建裁片副本
+key	Add point / split line	添加点 / 分割线
+key	Smooth curve	平滑曲线
+key	Cut and extend	剪开并展开
+key	Create	创建
+key	Back to before this message	回到此消息之前
+key	This piece	此裁片
+key	This job is getting long:	这项任务耗时渐长：
+key	of the model's time	模型时间
+key	Nothing is on the body yet.	人台上还没有任何东西。
+key	Not simulated for	距上次模拟已过
+key	A simpler way is often quicker: start from the drafted garment, simulate it and adjust it, the details after.	更简单的做法往往更快：先从打好的版开始，模拟并调整，细节放到后面。
+key	Ask for the simpler way	要求改用更简单的方式
+key	It stops after this step and then gets that request	它在这一步之后停下，然后接收该请求
+key	Let it go on	让它继续
+key	Do it the simpler way: start from the drafted garment, simulate it and show it to me; we add the details after.	改用更简单的方式：先从打好的版开始，模拟并展示给我，细节放到后面。
+key	to the avatar's measurements	按人台尺寸
+key	settings	设置
+key	a T-shirt	一件 T 恤
+key	a shirt	一件衬衫
+key	a dress	一条连衣裙
+key	a skirt	一条裙子
+key	trousers	一条裤子
+key	Light woven cotton	轻薄机织棉布
+key	Cotton-blend jersey	棉混纺针织布
+key	Thick woven wool	厚实机织羊毛
+key	Denim	牛仔布
+key	Thick nappa leather	厚实纳帕皮革
+key	Light silk	轻薄真丝
+key	Linen	亚麻
+key	Nylon ripstop	尼龙防撕布
+key	Stretch knit / Lycra	弹力针织 / 莱卡
+key	white	白色
+key	ivory	象牙白
+key	cream	奶油色
+key	beige	米色
+key	camel	驼色
+key	light grey	浅灰色
+key	grey	灰色
+key	charcoal	炭灰色
+key	black	黑色
+key	navy	藏青色
+key	blue	蓝色
+key	light blue	浅蓝色
+key	teal	蓝绿色
+key	green	绿色
+key	olive	橄榄绿
+key	khaki	卡其色
+key	yellow	黄色
+key	mustard	芥末黄
+key	orange	橙色
+key	red	红色
+key	burgundy	酒红色
+key	pink	粉色
+key	fuchsia	玫红色
+key	purple	紫色
+key	lilac	丁香紫
+key	brown	棕色
+key	The connection failed; trying again	连接失败；正在重试
+key	Could not reach the model after 3 tries:	尝试 3 次后仍无法连接模型：
+key	Check the connection, then write "continue" to go on from here.	检查连接，然后输入“continue”从这里继续。
+key	more in the steps	条更多，见步骤
+key	What shall we do?	我们做什么？
+key	there is no garment yet	中，还没有服装
+key	there is a garment of	中，有一件服装，共
+key	there is a skirt of	中，有一条裙子，共
+key	there are trousers of	中，有一条裤子，共
+key	there is a shirt of	中，有一件衬衫，共
+key	In	在
+key	this project	此项目
+key	on the avatar	在人台上
+key	Ask for a change, a new garment or a check.	可以要求修改、制作新服装或进行检查。
+key	For this project	针对此项目
+key	Draft a skirt for this avatar	为这个人台打一条裙子
+key	Draft a shirt for this avatar	为这个人台打一件衬衫
+key	Make a garment from a photo	根据照片制作服装
+key	What can you do here?	在这里能做什么？
+key	Make a shirt to go with this skirt	做一件衬衫来搭配这条裙子
+key	Make a shirt to go with these trousers	做一件衬衫来搭配这条裤子
+key	Make a skirt to go with this shirt	做一条裙子来搭配这件衬衫
+key	Make a garment to go with this one	做一件服装来搭配这件
+key	Check seams, strain and pressure	检查缝线、应变和压力
+key	Grade it to sizes S, M and L	放码到 S、M、L 码
+key	Show me the size chart	给我看尺码表
+key	Make it from a photo	根据照片制作
+key	Remembered for this project	为此项目记住的备注
+key	One note per line: who it is for, sizes, fabrics, the workshop's rules	每行一条备注：为谁而做、尺码、面料、工坊的规则
+key	Save notes	保存备注
+key	Nothing yet. What you or the assistant note here goes to every conversation about this project.	还没有内容。你或助手在这里记下的内容会用于关于此项目的每次对话。
+key	Edit project notes	编辑项目备注
+key	Each project also keeps its own notes, read at the start too.	每个项目还保存自己的备注，同样会在开始时读取。
+key	Noting for the project	正在记入项目备注
+key	Who answers	由谁回答
+key	Ready to use	可用
+key	Automatic	自动
+key	Always the same	始终用同一个
+key	Simple steps	简单步骤
+key	New garments and fixes	新服装和修改
+key	Changing a colour does not need the large model; drawing a garment does.	改颜色不需要大模型；绘制服装需要。
+key	Instructions	指令
+key	Permissions	权限
+key	Limits and usage	限额与用量
+key	Own instructions	自定义指令
+key	Defaults	默认值
+key	Permissions, review, pictures, spend cap and Automatic as they come; the connection and your instructions stay	权限、审查、截图、花费上限和自动选择恢复默认；连接和你的指令保持不变
+key	They go at the start of every conversation, in every project.	它们会加在每个项目每次对话的开头。
+key	For example: I work for a school uniform workshop. Measure in centimetres and use sizes by age. Ask me the size before exporting.	例如：我在一家校服工坊工作。请用厘米测量，并按年龄分尺码。导出前先问我尺码。
+key	What it does inside the project is undone with Undo. What leaves the project is not.	它在项目内做的更改可用撤销还原；离开项目的操作则无法撤销。
+key	Edit patterns and garments	编辑纸样和服装
+key	Drawing, sewing, changing fabrics and colours	绘制、缝纫、更改面料和颜色
+key	Simulate and take pictures	模拟和截图
+key	Moves the cloth; does not change the pattern	移动布料；不更改纸样
+key	Read what you attach	读取你附加的内容
+key	Photos, tables, PDF, DXF and SVG	照片、表格、PDF、DXF 和 SVG
+key	Save the project	保存项目
+key	Overwrites the project's file	覆盖项目文件
+key	Export and write files	导出和写入文件
+key	OBJ, glTF, pictures, outside the project	OBJ、glTF、图片（项目之外）
+key	Without asking	无需询问
+key	Ask first	先询问
+key	Never	从不
+key	of your plan's limit	占你的套餐限额
+key	of the model's context	占模型的上下文
+key	Nothing used yet in this conversation	此次对话尚未使用任何内容
+key	This conversation	此次对话
+key	tokens	token
+key	Pictures	截图
+key	After each simulation	每次模拟之后
+key	Only when needed	仅在需要时
+key	Spend cap	花费上限
+key	per conversation · API key only	每次对话 · 仅限 API 密钥
+key	It stops a conversation once it has cost this much, from published prices; 0: no cap	累计花费达到此金额后停止对话（按公开价格计算）；0 表示不设上限
+key	Open the Assistant's settings	打开助手的设置
+key	Auto	自动
+key	A small model for simple steps, a large one for new garments and fixes	简单步骤用小模型，新服装和修改用大模型
+key	This conversation reached its spend cap	此次对话已达到花费上限
+key	Start a new chat, or raise the cap in Settings › Limits and usage.	开始新对话，或在“设置 › 限额与用量”中调高上限。
+key	Spend cap reached	已达到花费上限
+key	it stops after this step.	它在这一步之后停止。
+key	Change the project	更改项目
+key	Simulate or take a picture	模拟或截图
+key	Open what you attached	打开你附加的内容
+key	Save the project on your computer	将项目保存到你的电脑
+key	Save a file on your computer	将文件保存到你的电脑
+key	Outside the project: Undo does not delete it.	在项目之外：撤销不会删除它。
+key	Undo takes it back.	撤销可将其撤回。
+key	Allow	允许
+key	Always in this project	在此项目中始终允许
+key	It stops asking for this kind of step in this project until FashionCraft closes	在 FashionCraft 关闭之前，它不再就此项目的这类步骤询问
+key	No	否
+key	Allowed	已允许
+key	Allowed in this project	已在此项目中允许
+key	Not allowed	不允许
+key	Paused after	已暂停，此前执行了
+key	steps	步
+key	Look at how it goes in the 3D view. You can go on, tell it something else or go back.	看看 3D 视图里的效果。你可以继续、告诉它别的要求，或者返回。
+key	Back to before the pause	回到暂停之前
+key	Put the project back as it was before these steps (Undo brings them back)	将项目恢复到这些步骤之前的状态（撤销可再将其找回）
+key	Or tell it something else (Enter sends)	或者告诉它别的要求（按 Enter 发送）
+key	What it may do without asking is chosen in Settings › Permissions.	它无需询问就能做的事在“设置 › 权限”中选择。
+key	Write the next instruction; it goes when this ends	写下一条指令；当前步骤结束后发送
+key	Stop ends after the step in progress; what is done is undone with ⌘Z.	停止会在当前步骤结束后生效；已完成的操作可用 ⌘Z 撤销。
+key	Stop ends after the step in progress; what is done is undone with Ctrl+Z.	停止会在当前步骤结束后生效；已完成的操作可用 Ctrl+Z 撤销。
+key	Next, when this ends:	下一步（当前步骤结束后）：
+key	Take it back into the box	放回输入框
+key	These pieces	这些裁片
+key	Take the piece off the message	从消息中移除此裁片
+key	Write, or paste a picture with ⌘V (Enter sends)	输入文字，或用 ⌘V 粘贴图片（按 Enter 发送）
+key	Write, or paste a picture with Ctrl+V (Enter sends)	输入文字，或用 Ctrl+V 粘贴图片（按 Enter 发送）
+key	Every change is undone with Undo (⌘Z).	每项更改都可通过撤销（⌘Z）恢复。
+key	Every change is undone with Undo (Ctrl+Z).	每项更改都可通过撤销（Ctrl+Z）恢复。
+key	Attach	附加
+key	Put the project back as it was before this message (Undo brings it back)	将项目恢复到此消息之前的状态（撤销可再将其找回）
+key	Project put back to before	项目已恢复到以下消息之前
+key	Project put back to before that message	项目已恢复到该消息之前
+key	Checking the garment	正在检查服装
+key	Turning the view	正在转动视图
+key	Setting a sleeve	正在装袖
+key	Adding a detail	正在添加细节
+key	Adding buttons	正在添加纽扣

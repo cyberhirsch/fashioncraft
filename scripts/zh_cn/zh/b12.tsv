@@ -1,200 +1,200 @@
-i18n 2159	深度
-i18n 2160	每个褶裥占用相当于其深度两倍的面料
-i18n 2161	类型
-i18n 2162	刀褶
-i18n 2163	箱式褶
-i18n 2164	倒箱式褶
-i18n 2165	在缝线处收拢每个褶裥
-i18n 2166	设置褶裥
-i18n 2167	褶裥已设置 · 模拟使其成型
-i18n 2168	自由缝纫：缝合线段的一部分
-i18n 2169	M:N 线段缝纫：每侧多条线段
-i18n 2170	M:N 自由缝纫：每侧多条线段的部分
-i18n 2171	投影
-i18n 2172	透视
-i18n 2173	正交
-i18n 2174	距离
-i18n 2175	倾斜
-i18n 2176	沿身体测量
-i18n 2177	测量身体上的高度
-i18n 2178	测量身体围度
-i18n 2179	沿服装测量
-i18n 2180	测量服装围度
-i18n 2181	从文件重新加载贴图和图案
-i18n 2182	贴图和图案已从文件重新加载
-i18n 2183	把摆好姿势的人台保存为 OBJ…
-i18n 2184	用户手册（网页）
-i18n 2185	新增功能（网页）
-i18n 2186	没有可保存的人台
-i18n 2187	在 3D 中显示裁片名称
-i18n 2188	沿所选线添加牵条
-i18n 2189	自动缝合匹配的线段
-i18n 2190	没有可缝合的对象：人体周围没有等长的未缝线段相对（请先把裁片排布到人体周围）
-i18n 2191	沿所选缝线的两侧添加牵条
-i18n 2192	沿所选缝线的两侧添加明线
-i18n 2193	沿所选内部线添加明线
-i18n 2194	请先选择一条缝线（或已缝合的线段）
-i18n 2195	这条缝线只连接了线段的一部分；请先在缝线的端点处把它们拆分
-i18n 2196	这条线已经加了牵条
-i18n 2197	请先选择一条内部线
-i18n 2198	选择一条内部线以沿它缝线（线段请用“线段明线”）
-i18n 2199	把所选点圆滑成一条平滑曲线
-i18n 2200	在所选线段的中点添加一个点
-i18n 2201	请先选择一条线段或内部线
-i18n 2202	所选线段没有长度
-i18n 2203	请先在板面上选择轮廓点（点模式）
-i18n 2204	在身体上单击两个点 · Esc 停止测量
-i18n 2205	在身体上单击一个点 · Esc 停止测量
-i18n 2206	在身体上单击要测量围度的位置 · Esc 停止测量
-i18n 2207	在服装上单击两个点 · Esc 停止测量
-i18n 2208	在服装上单击要测量围度的位置 · Esc 停止测量
-i18n 2209	测量已停止
-i18n 2210	停止测量
-i18n 2211	沿身体
-i18n 2212	离地高度
-i18n 2213	身体围度
-i18n 2214	沿服装
-i18n 2215	服装围度
-i18n 2216	横过服装（此处不闭合）
-i18n 2217	导入点缓存…
-i18n 2218	在板面中心添加螺旋线
-i18n 2219	在所选裁片中添加一个内部矩形
-i18n 2220	在所选裁片中添加一个内部椭圆
-i18n 2221	检查缝线长度
-i18n 2222	沿所选线段添加拉链
-i18n 2223	沿所选线段添加明线
-i18n 2224	板面上的智能参考线
-i18n 2225	吸附到板面网格
-i18n 2226	吸附到纸样的点和线
-i18n 2227	模拟属性
-i18n 2228	吸附到纸样的点、线段中点和线
-i18n 2229	请先选择一段轮廓线段
-i18n 2230	服装没有可检查的缝线
-i18n 2231	请先选择一个裁片
-i18n 2232	裁片没有可供绘制的轮廓
-i18n 2233	裁片没有轮廓
-i18n 2234	这段太短或弯曲度太大，无法在其内侧添加辅料
-i18n 2235	请先停止录制
-i18n 2236	没有可附着的固定针；请先用固定针工具固定一些点
-i18n 2237	移动关节
-i18n 2238	拖动骨架的关节以贴合身体；“应用并重新开始”会使用它们
-i18n 2239	让人台回到静止姿势才能移动其关节
-i18n 2240	关节已移动 · 点击“应用并重新开始”以使用新的骨架
-i18n 2241	UV
-i18n 2242	UV 编辑器
-i18n 2243	打包 UV 岛
-i18n 2244	自动 UV 布局
-i18n 2245	UV 编辑器：在纹理方块中排布每个裁片的 UV 岛，用于导出和烘焙
-i18n 2246	打包 UV 岛：把每个裁片都排入纹理方块且互不重叠
-i18n 2247	自动 UV 布局：放弃手动调整的 UV 岛位置
-i18n 2248	UV 编辑器：拖动 UV 岛可移动，拖动四角可缩放，拖动圆形手柄可旋转
-i18n 2249	UV 岛已打包
-i18n 2250	UV 布局已经是自动的
-i18n 2251	UV 布局已恢复为自动
-i18n 2252	打包
-i18n 2253	把每个 UV 岛排入方块且互不重叠，并保留边距
-i18n 2254	边距
-i18n 2255	允许旋转 90°
-i18n 2256	保持相对大小
-i18n 2257	自动布局
-i18n 2258	放弃手动调整的位置，自动排布 UV 岛
-i18n 2259	适应视图
-i18n 2260	每米面料的纹理单位数
-i18n 2261	单击一个 UV 岛以选择它；按住 Shift 追加到选区
-i18n 2262	自动布局
-i18n 2263	有重叠
-i18n 2264	在方块之外
-i18n 2265	px/cm（2048 px 时）
-i18n 2266	移动 UV 岛
-i18n 2267	缩放 UV 岛
-i18n 2268	旋转 UV 岛
-i18n 2269	编辑 UV 岛
-i18n 2270	测量面料…
-i18n 2271	测量面料
-i18n 2272	测量面料：根据工坊对真实面料的测试来拟合一种面料
-i18n 2273	实测面料
-i18n 2274	输入工坊的测量值，然后点击“拟合面料”
-i18n 2275	选择一个要用这种面料裁剪的裁片
-i18n 2276	实测面料已应用 · 模拟可看到它的垂坠效果
-i18n 2277	用简单的工具测量一块面料样品，输入读数，FashionCraft 会拟合成一种面料，使其虚拟测试给出相同的读数。
-i18n 2278	测量步骤
-i18n 2279	克重与厚度
-i18n 2280	称量一块 10 × 10 cm 的方块：克数 × 100 即为其 g/m²。
-i18n 2281	挂重条带测试
-i18n 2282	条带宽度
-i18n 2283	夹具间长度
-i18n 2284	标记间距离
-i18n 2285	标尺分度
-i18n 2286	斜向
-i18n 2287	载荷：下夹具及其悬挂的所有物件。长度：一分钟后，两条标记之间、条带中线处的距离。
-i18n 2288	悬挂载荷
-i18n 2289	标记间长度
-i18n 2290	移除读数
-i18n 2291	添加读数
-i18n 2292	41.5° 悬臂法
-i18n 2293	尖端触到 41.5° 线时的伸出长度：取四次读数的平均值（两端各测正面和反面）。
-i18n 2294	经向伸出长度
-i18n 2295	纬向伸出长度
-i18n 2296	摩擦（可选）
-i18n 2297	滑动角
-i18n 2298	拟合面料
-i18n 2299	运行虚拟测试，搜索与读数相符的面料
-i18n 2300	示例读数
-i18n 2301	填入一种轻薄棉府绸的读数，试用此窗口
-i18n 2302	正在启动…
-i18n 2303	保存到库
-i18n 2304	应用到所选裁片
-i18n 2305	在模拟中使用此摩擦
-i18n 2306	棉府绸（示例）
-i18n 2307	面料已保存到库：
-i18n 2308	模拟摩擦已设为
-i18n 2309	面料已拟合 · 请比较读数，然后保存或应用它
-i18n 2310	正在拟合经向条带…
-i18n 2311	正在拟合纬向条带…
-i18n 2312	正在拟合斜向条带…
-i18n 2313	正在拟合纬向悬臂…
-i18n 2314	正在拟合经向悬臂…
-i18n 2315	正在用拟合出的面料运行全部测试…
-i18n 2316	拟合出的面料
-i18n 2317	读数已更改：保存前请重新拟合
-i18n 2318	经向刚度
-i18n 2319	纬向刚度
-i18n 2320	在 5 N / 5 cm 下
-i18n 2321	读数与虚拟测试
-i18n 2322	测试
-i18n 2323	实测
-i18n 2324	模拟
-i18n 2325	悬臂
-i18n 2326	项虚拟测试已求解
-i18n 2327	请先给面料命名
-i18n 2328	已取消
-i18n 2329	某项虚拟测试未能稳定
-i18n 2330	某条虚拟条带未能达到其载荷
-i18n 2331	某次搜索未能框定其目标
-i18n 2332	某次搜索未能收敛
-i18n 2333	此文件夹中还没有实测面料：可通过“材质 › 测量面料…”制作一个
-i18n 2334	应用到裁片
-i18n 2335	用这种面料裁剪所选裁片
-i18n 2336	克重必须在 5 到 3000 g/m² 之间
-i18n 2337	厚度必须在 0.01 到 10 mm 之间
-i18n 2338	条带宽度必须在 10 到 200 mm 之间
-i18n 2339	标距长度必须在 20 到 800 mm 之间
-i18n 2340	自由条带长度至少为标距长度加 20 mm，最多 1000 mm
-i18n 2341	标尺分度必须在 0.01 到 5 mm 之间
-i18n 2342	每个载荷必须在 1 g 到 50 kg 之间
-i18n 2343	每个读数都必须大于标距长度：条带会伸长
-i18n 2344	某个读数超过标距长度的三倍
-i18n 2345	至少测量经向或纬向条带
-i18n 2346	悬臂伸出长度必须在 5 到 1000 mm 之间
-i18n 2347	滑动角必须在 1° 到 56° 之间
-i18n 2348	服装
-i18n 2349	人台
-i18n 2350	图片
-i18n 2351	添加到裁片
-i18n 2352	裁剪
-i18n 2353	布纹线
-i18n 2354	绘制每个裁片的布纹线，两端带箭头，随裁片一起旋转
-i18n 2355	裁剪信息
-i18n 2356	对折裁剪
-i18n 2357	对折裁剪
-i18n 2358	非对折裁剪
+key	Depth	深度
+key	Each pleat takes up twice its depth of fabric	每个褶裥占用相当于其深度两倍的面料
+key	Kind	类型
+key	Knife	刀褶
+key	Box pleat	箱式褶
+key	Inverted box	倒箱式褶
+key	Close each pleat at the segment	在缝线处收拢每个褶裥
+key	Lay pleats	设置褶裥
+key	pleats laid · simulate to fold them	褶裥已设置 · 模拟使其成型
+key	Free sewing: sew parts of segments	自由缝纫：缝合线段的一部分
+key	M:N segment sewing: several segments per side	M:N 线段缝纫：每侧多条线段
+key	M:N free sewing: several parts of segments per side	M:N 自由缝纫：每侧多条线段的部分
+key	Projection	投影
+key	Perspective	透视
+key	Orthographic	正交
+key	Distance	距离
+key	Tilt	倾斜
+key	Measure along the body	沿身体测量
+key	Measure a height on the body	测量身体上的高度
+key	Measure around the body	测量身体围度
+key	Measure along the garment	沿服装测量
+key	Measure around the garment	测量服装围度
+key	Reload textures and graphics from their files	从文件重新加载贴图和图案
+key	Textures and graphics reloaded from their files	贴图和图案已从文件重新加载
+key	Save the posed avatar as OBJ…	把摆好姿势的人台保存为 OBJ…
+key	User manual (web)	用户手册（网页）
+key	What's new (web)	新增功能（网页）
+key	There is no avatar to save	没有可保存的人台
+key	Show piece names in 3D	在 3D 中显示裁片名称
+key	Tape along the selected line	沿所选线添加牵条
+key	Sew matching segments automatically	自动缝合匹配的线段
+key	Nothing to sew: no unsewn segments of equal length face each other around the body (lay the pieces around it first)	没有可缝合的对象：人体周围没有等长的未缝线段相对（请先把裁片排布到人体周围）
+key	Tape along both sides of the selected seam	沿所选缝线的两侧添加牵条
+key	Topstitch along both sides of the selected seam	沿所选缝线的两侧添加明线
+key	Topstitch along the selected internal line	沿所选内部线添加明线
+key	Select a seam (or a sewn segment) first	请先选择一条缝线（或已缝合的线段）
+key	This seam joins parts of segments only; split them at the seam's ends first	这条缝线只连接了线段的一部分；请先在缝线的端点处把它们拆分
+key	This line is taped already	这条线已经加了牵条
+key	Select an internal line first	请先选择一条内部线
+key	Select an internal line to stitch along (for a segment, use Segment topstitch)	选择一条内部线以沿它缝线（线段请用“线段明线”）
+key	Round the selected points into a smooth curve	把所选点圆滑成一条平滑曲线
+key	Add a point at the middle of the selected segment	在所选线段的中点添加一个点
+key	Select a segment or an internal line first	请先选择一条线段或内部线
+key	The selected segment has no length	所选线段没有长度
+key	Select outline points on the board first (Points mode)	请先在板面上选择轮廓点（点模式）
+key	Click two points on the body · Esc stops measuring	在身体上单击两个点 · Esc 停止测量
+key	Click a point on the body · Esc stops measuring	在身体上单击一个点 · Esc 停止测量
+key	Click the body where to measure around it · Esc stops measuring	在身体上单击要测量围度的位置 · Esc 停止测量
+key	Click two points on the garment · Esc stops measuring	在服装上单击两个点 · Esc 停止测量
+key	Click the garment where to measure around it · Esc stops measuring	在服装上单击要测量围度的位置 · Esc 停止测量
+key	Measuring stopped	测量已停止
+key	Stop measuring	停止测量
+key	Along the body	沿身体
+key	Height above the floor	离地高度
+key	Around the body	身体围度
+key	Along the garment	沿服装
+key	Around the garment	服装围度
+key	Across the garment (it does not close here)	横过服装（此处不闭合）
+key	Import a point cache…	导入点缓存…
+key	Add a spiral at the board centre	在板面中心添加螺旋线
+key	Add an internal rectangle to the selected piece	在所选裁片中添加一个内部矩形
+key	Add an internal ellipse to the selected piece	在所选裁片中添加一个内部椭圆
+key	Check sewing lengths	检查缝线长度
+key	Zipper along the selected segment	沿所选线段添加拉链
+key	Topstitch along the selected segment	沿所选线段添加明线
+key	Smart guides on the board	板面上的智能参考线
+key	Snap to the board grid	吸附到板面网格
+key	Snap to pattern points and lines	吸附到纸样的点和线
+key	Simulation properties	模拟属性
+key	Snap to pattern points, segment midpoints and lines	吸附到纸样的点、线段中点和线
+key	Select an outline segment first	请先选择一段轮廓线段
+key	The garment has no seams to check	服装没有可检查的缝线
+key	Select a piece first	请先选择一个裁片
+key	The piece has no outline to draw in	裁片没有可供绘制的轮廓
+key	The piece has no outline	裁片没有轮廓
+key	This segment is too short or too curved for a trim inside it	这段太短或弯曲度太大，无法在其内侧添加辅料
+key	Stop the recording first	请先停止录制
+key	There are no pins to attach; pin points with the Pin tool first	没有可附着的固定针；请先用固定针工具固定一些点
+key	Move joints	移动关节
+key	Drag the skeleton's joints to fit the body; Apply and restart uses them	拖动骨架的关节以贴合身体；“应用并重新开始”会使用它们
+key	Put the avatar at rest to move its joints	让人台回到静止姿势才能移动其关节
+key	joint moved · Apply and restart to use the new skeleton	关节已移动 · 点击“应用并重新开始”以使用新的骨架
+key	UV	UV
+key	UV editor	UV 编辑器
+key	Pack UV islands	打包 UV 岛
+key	Automatic UV layout	自动 UV 布局
+key	UV editor: lay out each piece's island in the texture square for exports and baking	UV 编辑器：在纹理方块中排布每个裁片的 UV 岛，用于导出和烘焙
+key	Pack UV islands: fit every piece into the texture square without overlap	打包 UV 岛：把每个裁片都排入纹理方块且互不重叠
+key	Automatic UV layout: forget the edited island placements	自动 UV 布局：放弃手动调整的 UV 岛位置
+key	UV editor: drag islands to move, corners to scale, the round handle to turn	UV 编辑器：拖动 UV 岛可移动，拖动四角可缩放，拖动圆形手柄可旋转
+key	UV islands packed	UV 岛已打包
+key	The UV layout is automatic already	UV 布局已经是自动的
+key	UV layout back to automatic	UV 布局已恢复为自动
+key	Pack	打包
+key	Fit every island into the square without overlap, a margin apart	把每个 UV 岛排入方块且互不重叠，并保留边距
+key	Margin	边距
+key	Allow quarter turns	允许旋转 90°
+key	Keep relative sizes	保持相对大小
+key	Automatic layout	自动布局
+key	Forget the edited placements and lay the islands out automatically	放弃手动调整的位置，自动排布 UV 岛
+key	Fit view	适应视图
+key	Texture units per metre of material	每米面料的纹理单位数
+key	Click an island to select it; Shift adds to the selection	单击一个 UV 岛以选择它；按住 Shift 追加到选区
+key	automatic layout	自动布局
+key	overlapping	有重叠
+key	outside the square	在方块之外
+key	px/cm at 2048 px	px/cm（2048 px 时）
+key	Move UV islands	移动 UV 岛
+key	Scale UV islands	缩放 UV 岛
+key	Turn UV islands	旋转 UV 岛
+key	Edit UV island	编辑 UV 岛
+key	Measure fabric…	测量面料…
+key	Measure fabric	测量面料
+key	Measure fabric: fit a fabric to a workshop's tests of a real one	测量面料：根据工坊对真实面料的测试来拟合一种面料
+key	Measured fabric	实测面料
+key	Type the workshop's readings, then Fit fabric	输入工坊的测量值，然后点击“拟合面料”
+key	Select a piece to cut from this fabric	选择一个要用这种面料裁剪的裁片
+key	Measured fabric applied · simulate to see it drape	实测面料已应用 · 模拟可看到它的垂坠效果
+key	Measure a sample of your fabric with simple tools, type the readings and FashionCraft fits a fabric whose virtual tests give the same readings.	用简单的工具测量一块面料样品，输入读数，FashionCraft 会拟合成一种面料，使其虚拟测试给出相同的读数。
+key	Measuring procedure	测量步骤
+key	Weight and thickness	克重与厚度
+key	Weigh a 10 × 10 cm square: its grams × 100 are its g/m².	称量一块 10 × 10 cm 的方块：克数 × 100 即为其 g/m²。
+key	Strip test with weights	挂重条带测试
+key	Strip width	条带宽度
+key	Length between clamps	夹具间长度
+key	Distance between marks	标记间距离
+key	Ruler resolution	标尺分度
+key	Bias	斜向
+key	Load: the bottom clamp and everything hanging from it. Length: between the two marks, at the centre of the strip, after a minute.	载荷：下夹具及其悬挂的所有物件。长度：一分钟后，两条标记之间、条带中线处的距离。
+key	Hanging load	悬挂载荷
+key	Length between marks	标记间长度
+key	Remove reading	移除读数
+key	Add reading	添加读数
+key	Cantilever at 41.5°	41.5° 悬臂法
+key	Overhang when the tip touches the 41.5° line: the mean of four readings, both ends, face up and face down.	尖端触到 41.5° 线时的伸出长度：取四次读数的平均值（两端各测正面和反面）。
+key	Warp overhang	经向伸出长度
+key	Weft overhang	纬向伸出长度
+key	Friction (optional)	摩擦（可选）
+key	Slide angle	滑动角
+key	Fit fabric	拟合面料
+key	Run the virtual tests and search the fabric that matches the readings	运行虚拟测试，搜索与读数相符的面料
+key	Example readings	示例读数
+key	Fill in readings of a light cotton poplin to try the window	填入一种轻薄棉府绸的读数，试用此窗口
+key	Starting…	正在启动…
+key	Save to library	保存到库
+key	Apply to selected piece	应用到所选裁片
+key	Use friction in simulation	在模拟中使用此摩擦
+key	Cotton poplin (example)	棉府绸（示例）
+key	Fabric saved to the library:	面料已保存到库：
+key	Simulation friction set to	模拟摩擦已设为
+key	Fabric fitted · compare the readings, then save or apply it	面料已拟合 · 请比较读数，然后保存或应用它
+key	Fitting the warp strip…	正在拟合经向条带…
+key	Fitting the weft strip…	正在拟合纬向条带…
+key	Fitting the bias strip…	正在拟合斜向条带…
+key	Fitting the weft cantilever…	正在拟合纬向悬臂…
+key	Fitting the warp cantilever…	正在拟合经向悬臂…
+key	Running every test with the fitted fabric…	正在用拟合出的面料运行全部测试…
+key	Fitted fabric	拟合出的面料
+key	The readings changed: fit again before saving	读数已更改：保存前请重新拟合
+key	Warp stiffness	经向刚度
+key	Weft stiffness	纬向刚度
+key	at 5 N / 5 cm	在 5 N / 5 cm 下
+key	Readings and virtual tests	读数与虚拟测试
+key	Test	测试
+key	Measured	实测
+key	Simulated	模拟
+key	Cantilever	悬臂
+key	virtual tests solved	项虚拟测试已求解
+key	Name the fabric first	请先给面料命名
+key	Cancelled	已取消
+key	A virtual test did not settle	某项虚拟测试未能稳定
+key	A virtual strip did not reach its load	某条虚拟条带未能达到其载荷
+key	A search did not bracket its target	某次搜索未能框定其目标
+key	A search did not converge	某次搜索未能收敛
+key	No measured fabrics in this folder yet: make one with Materials › Measure fabric…	此文件夹中还没有实测面料：可通过“材质 › 测量面料…”制作一个
+key	Apply to piece	应用到裁片
+key	Cut the selected piece from this fabric	用这种面料裁剪所选裁片
+key	Area weight must be between 5 and 3000 g/m²	克重必须在 5 到 3000 g/m² 之间
+key	Thickness must be between 0.01 and 10 mm	厚度必须在 0.01 到 10 mm 之间
+key	Strip width must be between 10 and 200 mm	条带宽度必须在 10 到 200 mm 之间
+key	Gauge length must be between 20 and 800 mm	标距长度必须在 20 到 800 mm 之间
+key	Free strip length must be at least the gauge length plus 20 mm, at most 1000 mm	自由条带长度至少为标距长度加 20 mm，最多 1000 mm
+key	Ruler resolution must be between 0.01 and 5 mm	标尺分度必须在 0.01 到 5 mm 之间
+key	Each load must be between 1 g and 50 kg	每个载荷必须在 1 g 到 50 kg 之间
+key	Each reading must be longer than the gauge length: the strip stretches	每个读数都必须大于标距长度：条带会伸长
+key	A reading is more than three times the gauge length	某个读数超过标距长度的三倍
+key	Measure at least the warp or the weft strip	至少测量经向或纬向条带
+key	Cantilever overhang must be between 5 and 1000 mm	悬臂伸出长度必须在 5 到 1000 mm 之间
+key	Slide angle must be between 1 and 56°	滑动角必须在 1° 到 56° 之间
+key	Garments	服装
+key	Avatars	人台
+key	Images	图片
+key	Add to piece	添加到裁片
+key	Cutting	裁剪
+key	Grain lines	布纹线
+key	Draws each piece's grain line with arrows at both ends, turned with the piece	绘制每个裁片的布纹线，两端带箭头，随裁片一起旋转
+key	Cutting data	裁剪信息
+key	on the fold	对折裁剪
+key	On the fold	对折裁剪
+key	Not on the fold	非对折裁剪

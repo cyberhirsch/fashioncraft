@@ -2,7 +2,7 @@
 use super::cli_process;
 use fashioncraft::assistant::{SYSTEM_PROMPT, Transport};
 use serde_json::{Value, json};
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 use std::fs;
 use std::{
     fs::File,

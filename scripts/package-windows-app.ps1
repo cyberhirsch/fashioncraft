@@ -23,6 +23,9 @@ Copy-Item target\release\fashioncraft.exe, target\release\fashioncraft-cli.exe $
 foreach ($file in 'mannequin.obj', 'arrangement.json', 'measurements.json', 'LICENSE.ASSETS.md', 'provenance.json') {
     Copy-Item (Join-Path 'assets\makehuman' $file) (Join-Path $stage 'assets\makehuman')
 }
+# Noto Sans SC, the Chinese interface's face, with its licence: read at run time, not embedded.
+New-Item -ItemType Directory -Force -Path (Join-Path $stage 'assets\fonts') | Out-Null
+Copy-Item assets\fonts\NotoSansSC-Regular.otf, assets\fonts\OFL-NotoSansSC.txt (Join-Path $stage 'assets\fonts')
 Copy-Item LICENSE, THIRD_PARTY_NOTICES.md $stage
 
 python -c "from PIL import Image; Image.open('assets/branding/fashioncraft-icon.png').save('$dist/fashioncraft.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"

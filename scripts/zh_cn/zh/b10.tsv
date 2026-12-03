@@ -1,200 +1,200 @@
-i18n 1759	关键帧位置
-i18n 1760	在动画当前时间记录此位置和转角；录制时对象会逐关键帧移动
-i18n 1761	清除关键帧
-i18n 1762	关键帧
-i18n 1763	布料可以搁在上面或垂落其上的对象和其他人台（OBJ、glTF、FBX、STL、PLY、COLLADA、Alembic 或 USD）；记录关键帧后，它们会在动画录制时移动。
-i18n 1764	记录风的关键帧
-i18n 1765	记录重力的关键帧
-i18n 1766	在此时记录场景的风（按“模拟”中的设置）；录制时风会在各关键帧之间变化
-i18n 1767	在此时记录场景的重力；录制时它会在各关键帧之间变化
-i18n 1768	风与重力关键帧
-i18n 1769	导入 BVH 动作…
-i18n 1770	动作（BVH）…
-i18n 1771	浮雕高度（mm）
-i18n 1772	图像中较亮的部分凸出这么多；0 为平面
-i18n 1773	这些颜色会为图像着色：白色表示原样显示。
-i18n 1774	法线贴图
-i18n 1775	粗糙度贴图
-i18n 1776	一个重复单元内表面法线的图像：红色沿着布料，绿色朝上，蓝色朝布料外
-i18n 1777	一个重复单元内粗糙度的灰度图像：黑色光亮，白色哑光
-i18n 1778	贴图已暂存 · 点击“应用外观”以显示
-i18n 1779	金属度
-i18n 1780	布料为 0，裸金属（箔片、金属丝面料）为 1；金属度贴图会覆盖它
-i18n 1781	金属度贴图
-i18n 1782	不透明度贴图
-i18n 1783	置换贴图
-i18n 1784	环境光遮蔽贴图
-i18n 1785	一个重复单元内金属度的灰度图像：黑色为布料，白色为金属
-i18n 1786	一个重复单元内不透明度的灰度图像，用于蕾丝和网纱：深色处的布料被去除
-i18n 1787	一个重复单元内的灰度高度图，黑色低、白色高，绘制为有深度感的浮雕
-i18n 1788	一个重复单元内的灰度环境光遮蔽图：在其褶皱处使四周来的光变暗
-i18n 1789	DirectX 法线贴图（翻转绿色通道）
-i18n 1790	按 DirectX 方式制作的贴图（Unreal、部分 Substance 预设）请勾选；OpenGL 贴图（Blender、glTF）不勾选
-i18n 1791	光泽度贴图（反转）
-i18n 1792	贴图为光泽度时勾选：白色光亮，黑色哑光
-i18n 1793	贴图中白色比黑色凸出多少；仅用于绘制，模拟不受影响
-i18n 1794	贴图集
-i18n 1795	导入…
-i18n 1796	从文件夹…
-i18n 1797	从文件…
-i18n 1798	导入纹理工具（Substance Painter、Designer 或 Sampler 等）导出的贴图：选择一个文件夹或若干文件。能识别以 BaseColor、Normal、Roughness 或 Glossiness、Metallic、Height、Opacity 和 AO 结尾的名称。不支持 Substance 的 .sbsar 文件：它们需要 Adobe 的专有引擎，请改为把贴图导出为图像
-i18n 1799	选择要使用的材质：
-i18n 1800	无法打开 Substance 的 .sbsar 文件：它们需要 Adobe 的专有引擎。请从 Substance 把贴图导出为图像，再选择这些图像
-i18n 1801	未识别到贴图：文件名需要带贴图后缀，例如 _BaseColor 或 _Normal
-i18n 1802	找到多个材质 · 请在“贴图集”下选择一个
-i18n 1803	此贴图集没有基础颜色贴图：请先添加一张纹理图像
-i18n 1804	贴图集已暂存
-i18n 1805	张贴图
-i18n 1806	点击“应用外观”以显示
-i18n 1807	将所有固定针附到人台
-i18n 1808	将所有固定针从人台分离
-i18n 1809	固定针已附到人台 · 录制动画时它们会跟随人台
-i18n 1810	固定针已从人台分离
-i18n 1811	将固定针附到人台
-i18n 1812	将固定针从人台分离
-i18n 1813	把服装保存为模板…
-i18n 1814	从文件添加服装…
-i18n 1815	把姿势保存到文件…
-i18n 1816	打开姿势文件…
-i18n 1817	固定框内的布料
-i18n 1818	固定套索内的布料
-i18n 1819	固定针：沿布料画一个套索以固定 · Cmd+套索可移除固定针
-i18n 1820	固定针：在布料上拖出一个框以固定 · Cmd+拖动可移除固定针
-i18n 1821	那件服装没有裁片
-i18n 1822	高分辨率服装（10 mm 网格）
-i18n 1823	低分辨率服装（30 mm 网格）
-i18n 1824	服装样式：带厚度贴图
-i18n 1825	服装样式：贴图
-i18n 1826	服装样式：纯色
-i18n 1827	服装样式：半透明
-i18n 1828	Gizmo：世界坐标轴
-i18n 1829	Gizmo：裁片的局部坐标轴
-i18n 1830	Gizmo：屏幕坐标轴
-i18n 1831	相机属性
-i18n 1832	沿所选线段的褶裥
-i18n 1833	对折排布：从沿所选内部线对折的状态开始
-i18n 1834	对折排布
-i18n 1835	重新启用所有缝线
-i18n 1836	压力图：服装在人台上的压强
-i18n 1837	服装与人台接触处的压力：每根纤维的张力乘以其沿线的曲率
-i18n 1838	末色位置
-i18n 1839	重置 2D 排布：让每个裁片像在板面上一样平铺
-i18n 1840	没有可排布的裁片
-i18n 1841	通过单击布料添加图案：选择一个 PNG，然后单击要放置的位置
-i18n 1842	在服装上单击放置图案的位置 · Esc 取消
-i18n 1843	已取消添加图案
-i18n 1844	未命名
-i18n 1845	镜像
-i18n 1846	创建人台（MakeHuman）…
-i18n 1847	创建人台（MakeHuman）
-i18n 1848	用 MakeHuman 的 CC0 体型和 Anny 的设置生成身体。尺寸随滑块变化。
-i18n 1849	理想值
-i18n 1850	少见的
-i18n 1851	胸围尺码
-i18n 1852	胸部挺度
-i18n 1853	尺寸
-i18n 1854	每一项都可以在设定值的基础上从 −100%（更小）到 +100%（更大）之间调整。
-i18n 1855	典型
-i18n 1856	这个年龄和性别的典型体型
-i18n 1857	随机真实
-i18n 1858	按这个年龄和性别的真人可能具有的体型随机生成
-i18n 1859	体型、皮肤、眼睛和头发：MakeHuman（CC0）。按年龄的设置与校准：Anny，NAVER LABS Europe（Apache 2.0）。
-i18n 1860	下胸围
-i18n 1861	臀围
-i18n 1862	颈围
-i18n 1863	颈高
-i18n 1864	肩宽
-i18n 1865	前胸宽
-i18n 1866	后颈点至腰
-i18n 1867	腰至臀
-i18n 1868	上臂围
-i18n 1869	上臂长
-i18n 1870	前臂长
-i18n 1871	腕围
-i18n 1872	大腿围
-i18n 1873	大腿长
-i18n 1874	膝围
-i18n 1875	小腿围
-i18n 1876	小腿长
-i18n 1877	踝围
-i18n 1878	性别
-i18n 1879	女性
-i18n 1880	男性
-i18n 1881	年龄
-i18n 1882	 岁
-i18n 1883	肌肉
-i18n 1884	体重
-i18n 1885	比例
-i18n 1886	族裔
-i18n 1887	非洲
-i18n 1888	亚洲
-i18n 1889	欧洲
-i18n 1890	已放置扣眼 · 继续单击可放置更多，完成后按 Esc
-i18n 1891	已放置纽扣 · 继续单击可放置更多，完成后按 Esc
-i18n 1892	在 2D 中单击裁片以放置扣眼 · 完成后按 Esc
-i18n 1893	在 2D 中单击裁片以放置纽扣 · 完成后按 Esc
-i18n 1894	内衣
-i18n 1895	绘制在皮肤上；不改变模拟
-i18n 1896	18 岁以下且带皮肤的人台始终开启
-i18n 1897	发色
-i18n 1898	自然黑
-i18n 1899	黑色
-i18n 1900	深棕色
-i18n 1901	棕色
-i18n 1902	赤褐色
-i18n 1903	金色
-i18n 1904	白金色
-i18n 1905	斜刘海波波头
-i18n 1906	辫子
-i18n 1907	波波头
-i18n 1908	爆炸头
-i18n 1909	人台库…
-i18n 1910	人台库
-i18n 1911	带皮肤、眼睛和头发的现成人台。可以直接使用，也可以在“创建人台”中打开进行修改。
-i18n 1912	使用这个人台
-i18n 1913	使用
-i18n 1914	自定义…
-i18n 1915	在“创建人台”中打开
-i18n 1916	身体、皮肤、眼睛和头发：MakeHuman（CC0）。按年龄的设置：Anny，NAVER LABS Europe（Apache 2.0）。
-i18n 1917	来自库的人台 · 确认以替换当前人台
-i18n 1918	女性 · 中等身材
-i18n 1919	女性 · 娇小
-i18n 1920	女性 · 高挑
-i18n 1921	女性 · 丰满
-i18n 1922	女性 · 55 岁
-i18n 1923	男性 · 中等身材
-i18n 1924	男性 · 瘦
-i18n 1925	男性 · 健壮
-i18n 1926	男性 · 高大
-i18n 1927	男性 · 55 岁
-i18n 1928	女孩 · 8 岁
-i18n 1929	男孩 · 8 岁
-i18n 1930	外观
-i18n 1931	眼睛
-i18n 1932	眉毛
-i18n 1933	睫毛
-i18n 1934	头发
-i18n 1935	浅色皮肤，女性
-i18n 1936	浅色皮肤，男性
-i18n 1937	深色皮肤，女性
-i18n 1938	深色皮肤，男性
-i18n 1939	东亚肤色，女性
-i18n 1940	东亚肤色，男性
-i18n 1941	浅色皮肤，中年女性
-i18n 1942	浅色皮肤，中年男性
-i18n 1943	深色皮肤，中年男性
-i18n 1944	东亚肤色，中年女性
-i18n 1945	棕色
-i18n 1946	浅棕色
-i18n 1947	蓝色
-i18n 1948	绿色
-i18n 1949	细
-i18n 1950	长
-i18n 1951	长睫毛
-i18n 1952	短
-i18n 1953	超短
-i18n 1954	马尾
-i18n 1955	皮肤、眼睛和头发
-i18n 1956	人台的皮肤、眼睛和头发（仅适用于带这些内容的人台：库中的人台和 MakeHuman 人台）
-i18n 1957	生成这个身体，然后像导入的人台一样进行确认
-i18n 1958	已用 MakeHuman 的体型生成人台 · 确认以替换当前人台
+key	Key at	关键帧位置
+key	Keep this position and turn at the animation's current time; while recording, the object moves from key to key	在动画当前时间记录此位置和转角；录制时对象会逐关键帧移动
+key	Clear keys	清除关键帧
+key	Keys	关键帧
+key	Objects and other avatars the cloth rests on or drapes over (OBJ, glTF, FBX, STL, PLY, COLLADA, Alembic or USD); with keys they move while the animation records.	布料可以搁在上面或垂落其上的对象和其他人台（OBJ、glTF、FBX、STL、PLY、COLLADA、Alembic 或 USD）；记录关键帧后，它们会在动画录制时移动。
+key	Key wind	记录风的关键帧
+key	Key gravity	记录重力的关键帧
+key	Key the scene's wind, as set in Simulation, at this time; recording blows it from key to key	在此时记录场景的风（按“模拟”中的设置）；录制时风会在各关键帧之间变化
+key	Key the scene's gravity at this time; recording changes it from key to key	在此时记录场景的重力；录制时它会在各关键帧之间变化
+key	Wind and gravity keys	风与重力关键帧
+key	Import a BVH motion…	导入 BVH 动作…
+key	Motion (BVH)…	动作（BVH）…
+key	Relief (mm)	浮雕高度（mm）
+key	Bright parts of the image stand out by this much; 0 is flat	图像中较亮的部分凸出这么多；0 为平面
+key	The colours tint the image: white shows it as it is.	这些颜色会为图像着色：白色表示原样显示。
+key	Normal map	法线贴图
+key	Roughness map	粗糙度贴图
+key	An image of the surface's normals over one repeat: red along it, green up it, blue out of the cloth	一个重复单元内表面法线的图像：红色沿着布料，绿色朝上，蓝色朝布料外
+key	A grey image of the roughness over one repeat: black glossy, white matt	一个重复单元内粗糙度的灰度图像：黑色光亮，白色哑光
+key	Map staged · Apply appearance to show it	贴图已暂存 · 点击“应用外观”以显示
+key	Metalness	金属度
+key	0 for cloth, 1 for bare metal (foil, lamé); a metalness map replaces it	布料为 0，裸金属（箔片、金属丝面料）为 1；金属度贴图会覆盖它
+key	Metalness map	金属度贴图
+key	Opacity map	不透明度贴图
+key	Displacement map	置换贴图
+key	Ambient occlusion map	环境光遮蔽贴图
+key	A grey image of the metalness over one repeat: black cloth, white metal	一个重复单元内金属度的灰度图像：黑色为布料，白色为金属
+key	A grey image of the opacity over one repeat, for lace and mesh: the cloth is cut away where it is dark	一个重复单元内不透明度的灰度图像，用于蕾丝和网纱：深色处的布料被去除
+key	A grey height image over one repeat, black low and white high, drawn as relief seen in depth	一个重复单元内的灰度高度图，黑色低、白色高，绘制为有深度感的浮雕
+key	A grey ambient-occlusion image over one repeat: darkens the light from all around in its creases	一个重复单元内的灰度环境光遮蔽图：在其褶皱处使四周来的光变暗
+key	DirectX normal map (flip green)	DirectX 法线贴图（翻转绿色通道）
+key	Tick for maps made the DirectX way (Unreal, some Substance presets); OpenGL maps (Blender, glTF) stay unticked	按 DirectX 方式制作的贴图（Unreal、部分 Substance 预设）请勾选；OpenGL 贴图（Blender、glTF）不勾选
+key	Glossiness map (inverted)	光泽度贴图（反转）
+key	Tick when the map is glossiness: white glossy, black matt	贴图为光泽度时勾选：白色光亮，黑色哑光
+key	How far the map's white stands above its black; drawn only, the simulation is unchanged	贴图中白色比黑色凸出多少；仅用于绘制，模拟不受影响
+key	Texture set	贴图集
+key	Import…	导入…
+key	From a folder…	从文件夹…
+key	From files…	从文件…
+key	Import the maps a texture tool exported (Substance Painter, Designer or Sampler, and others): pick a folder or the files. Names ending in BaseColor, Normal, Roughness or Glossiness, Metallic, Height, Opacity and AO are recognised. Substance .sbsar files are not supported: they need Adobe's proprietary engine, so export the maps as images instead	导入纹理工具（Substance Painter、Designer 或 Sampler 等）导出的贴图：选择一个文件夹或若干文件。能识别以 BaseColor、Normal、Roughness 或 Glossiness、Metallic、Height、Opacity 和 AO 结尾的名称。不支持 Substance 的 .sbsar 文件：它们需要 Adobe 的专有引擎，请改为把贴图导出为图像
+key	Choose the material to use:	选择要使用的材质：
+key	Substance .sbsar files cannot be opened: they need Adobe's proprietary engine. Export the maps as images from Substance and pick those	无法打开 Substance 的 .sbsar 文件：它们需要 Adobe 的专有引擎。请从 Substance 把贴图导出为图像，再选择这些图像
+key	No texture maps recognised: their names need a map suffix such as _BaseColor or _Normal	未识别到贴图：文件名需要带贴图后缀，例如 _BaseColor 或 _Normal
+key	Several materials found · choose one under Texture set	找到多个材质 · 请在“贴图集”下选择一个
+key	The texture set has no base colour map: add a texture image first	此贴图集没有基础颜色贴图：请先添加一张纹理图像
+key	Texture set staged	贴图集已暂存
+key	maps	张贴图
+key	Apply appearance to show it	点击“应用外观”以显示
+key	Attach all pins to the avatar	将所有固定针附到人台
+key	Detach all pins from the avatar	将所有固定针从人台分离
+key	Pins attached to the avatar · they follow it while an animation records	固定针已附到人台 · 录制动画时它们会跟随人台
+key	Pins detached from the avatar	固定针已从人台分离
+key	Attach pins to the avatar	将固定针附到人台
+key	Detach pins from the avatar	将固定针从人台分离
+key	Save the garment as a template…	把服装保存为模板…
+key	Add a garment from a file…	从文件添加服装…
+key	Save the pose to a file…	把姿势保存到文件…
+key	Open a pose file…	打开姿势文件…
+key	Pin the cloth inside a box	固定框内的布料
+key	Pin the cloth inside a lasso	固定套索内的布料
+key	Pin: draw a lasso around the cloth to pin · Cmd+lasso removes pins	固定针：沿布料画一个套索以固定 · Cmd+套索可移除固定针
+key	Pin: drag a box over the cloth to pin · Cmd+drag removes pins	固定针：在布料上拖出一个框以固定 · Cmd+拖动可移除固定针
+key	That garment has no pieces	那件服装没有裁片
+key	High-resolution garment (10 mm mesh)	高分辨率服装（10 mm 网格）
+key	Low-resolution garment (30 mm mesh)	低分辨率服装（30 mm 网格）
+key	Garment style: textured with thickness	服装样式：带厚度贴图
+key	Garment style: textured	服装样式：贴图
+key	Garment style: plain colour	服装样式：纯色
+key	Garment style: translucent	服装样式：半透明
+key	Gizmo: world axes	Gizmo：世界坐标轴
+key	Gizmo: the piece's local axes	Gizmo：裁片的局部坐标轴
+key	Gizmo: screen axes	Gizmo：屏幕坐标轴
+key	Camera properties	相机属性
+key	Pleats along the selected segment	沿所选线段的褶裥
+key	Fold arrangement: start folded along the selected internal line	对折排布：从沿所选内部线对折的状态开始
+key	Arrange folded	对折排布
+key	Switch every seam back on	重新启用所有缝线
+key	Pressure map: what the garment presses on the avatar	压力图：服装在人台上的压强
+key	Pressure on the avatar where the garment touches it: each fibre's tension times the curvature along it	服装与人台接触处的压力：每根纤维的张力乘以其沿线的曲率
+key	Last colour at	末色位置
+key	Reset 2D arrangement: lay every piece out flat as on the board	重置 2D 排布：让每个裁片像在板面上一样平铺
+key	There are no pieces to lay out	没有可排布的裁片
+key	Graphic by clicking the cloth: choose a PNG, then click where it goes	通过单击布料添加图案：选择一个 PNG，然后单击要放置的位置
+key	Click the garment where the graphic goes · Esc cancels	在服装上单击放置图案的位置 · Esc 取消
+key	Graphic cancelled	已取消添加图案
+key	Untitled	未命名
+key	(mirror)	镜像
+key	Create avatar (MakeHuman)…	创建人台（MakeHuman）…
+key	Create avatar (MakeHuman)	创建人台（MakeHuman）
+key	A body from MakeHuman's CC0 shapes, with Anny's settings. The measurements follow the sliders.	用 MakeHuman 的 CC0 体型和 Anny 的设置生成身体。尺寸随滑块变化。
+key	Ideal	理想值
+key	Uncommon	少见的
+key	Bust size	胸围尺码
+key	Bust firmness	胸部挺度
+key	Measurements	尺寸
+key	Each from −100 % smaller to +100 % larger than the settings make it.	每一项都可以在设定值的基础上从 −100%（更小）到 +100%（更大）之间调整。
+key	Typical	典型
+key	The typical build for this age and gender	这个年龄和性别的典型体型
+key	Random realistic	随机真实
+key	A build drawn as a real person of this age and gender might have	按这个年龄和性别的真人可能具有的体型随机生成
+key	Shapes, skins, eyes and hair: MakeHuman (CC0). Settings and calibration by age: Anny, NAVER LABS Europe (Apache 2.0).	体型、皮肤、眼睛和头发：MakeHuman（CC0）。按年龄的设置与校准：Anny，NAVER LABS Europe（Apache 2.0）。
+key	Underbust	下胸围
+key	Hips	臀围
+key	Neck	颈围
+key	Neck height	颈高
+key	Shoulder width	肩宽
+key	Front chest width	前胸宽
+key	Nape to waist	后颈点至腰
+key	Waist to hip	腰至臀
+key	Upper arm	上臂围
+key	Upper arm length	上臂长
+key	Forearm length	前臂长
+key	Wrist	腕围
+key	Thigh	大腿围
+key	Upper leg length	大腿长
+key	Knee	膝围
+key	Calf	小腿围
+key	Lower leg length	小腿长
+key	Ankle	踝围
+key	Gender	性别
+key	Female	女性
+key	Male	男性
+key	Age	年龄
+key	 years	 岁
+key	Muscle	肌肉
+key	Weight	体重
+key	Proportions	比例
+key	Ancestry	族裔
+key	African	非洲
+key	Asian	亚洲
+key	European	欧洲
+key	Buttonhole placed · click for another, Esc when done	已放置扣眼 · 继续单击可放置更多，完成后按 Esc
+key	Button placed · click for another, Esc when done	已放置纽扣 · 继续单击可放置更多，完成后按 Esc
+key	Click on a piece in 2D to place a buttonhole · Esc when done	在 2D 中单击裁片以放置扣眼 · 完成后按 Esc
+key	Click on a piece in 2D to place a button · Esc when done	在 2D 中单击裁片以放置纽扣 · 完成后按 Esc
+key	Underwear	内衣
+key	Painted on the skin; it does not change the simulation	绘制在皮肤上；不改变模拟
+key	Always on for avatars under 18 and with a skin	18 岁以下且带皮肤的人台始终开启
+key	Hair colour	发色
+key	Natural	自然黑
+key	Black	黑色
+key	Dark brown	深棕色
+key	Medium brown	棕色
+key	Auburn	赤褐色
+key	Blonde	金色
+key	Platinum	白金色
+key	Side-swept bob	斜刘海波波头
+key	Braid	辫子
+key	Bob	波波头
+key	Afro	爆炸头
+key	Avatar library…	人台库…
+key	Avatar library	人台库
+key	Ready-made avatars with skin, eyes and hair. Use one as it is, or open it in Create avatar to change it.	带皮肤、眼睛和头发的现成人台。可以直接使用，也可以在“创建人台”中打开进行修改。
+key	Use this avatar	使用这个人台
+key	Use	使用
+key	Customise…	自定义…
+key	Open it in Create avatar	在“创建人台”中打开
+key	Bodies, skins, eyes and hair: MakeHuman (CC0). Settings by age: Anny, NAVER LABS Europe (Apache 2.0).	身体、皮肤、眼睛和头发：MakeHuman（CC0）。按年龄的设置：Anny，NAVER LABS Europe（Apache 2.0）。
+key	Avatar from the library · confirm to replace the current one	来自库的人台 · 确认以替换当前人台
+key	Woman · medium	女性 · 中等身材
+key	Woman · petite	女性 · 娇小
+key	Woman · tall	女性 · 高挑
+key	Woman · curvy	女性 · 丰满
+key	Woman · 55	女性 · 55 岁
+key	Man · medium	男性 · 中等身材
+key	Man · slim	男性 · 瘦
+key	Man · athletic	男性 · 健壮
+key	Man · large	男性 · 高大
+key	Man · 55	男性 · 55 岁
+key	Girl · 8	女孩 · 8 岁
+key	Boy · 8	男孩 · 8 岁
+key	Look	外观
+key	Eyes	眼睛
+key	Eyebrows	眉毛
+key	Eyelashes	睫毛
+key	Hair	头发
+key	Light skin, woman	浅色皮肤，女性
+key	Light skin, man	浅色皮肤，男性
+key	Dark skin, woman	深色皮肤，女性
+key	Dark skin, man	深色皮肤，男性
+key	East Asian skin, woman	东亚肤色，女性
+key	East Asian skin, man	东亚肤色，男性
+key	Light skin, mature woman	浅色皮肤，中年女性
+key	Light skin, mature man	浅色皮肤，中年男性
+key	Dark skin, mature man	深色皮肤，中年男性
+key	East Asian skin, mature woman	东亚肤色，中年女性
+key	Brown	棕色
+key	Light brown	浅棕色
+key	Blue	蓝色
+key	Green	绿色
+key	Thin	细
+key	Long	长
+key	Long lashes	长睫毛
+key	Short	短
+key	Cropped	超短
+key	Ponytail	马尾
+key	Skin, eyes and hair	皮肤、眼睛和头发
+key	The avatar's skin, eyes and hair, where it has them (library and MakeHuman avatars)	人台的皮肤、眼睛和头发（仅适用于带这些内容的人台：库中的人台和 MakeHuman 人台）
+key	Make this body, then confirm it like an imported avatar	生成这个身体，然后像导入的人台一样进行确认
+key	Avatar made from MakeHuman's shapes · confirm to replace the current one	已用 MakeHuman 的体型生成人台 · 确认以替换当前人台

@@ -53,7 +53,10 @@ Project Authors). They are embedded in the studio binary unchanged.
 Noto Sans SC Regular (`NotoSansSC-Regular.otf`), the simplified Chinese face behind them for the
 Chinese interface, is Noto Sans CJK from [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)
 (`Sans/SubsetOTF/SC`, version 2.004): Copyright 2014-2021 Adobe, under the SIL Open Font License
-1.1, kept beside it as `OFL-NotoSansSC.txt`. It is embedded unchanged too.
+1.1, kept beside it as `OFL-NotoSansSC.txt`. It sits unchanged in `assets/fonts/` and is not
+embedded in the binary: the studio reads it from disk at run time, and the release packages (the
+macOS app bundle, the Windows portable folder and installer, the Linux tarball and AppImage)
+carry it with its licence in their `assets/fonts/` folder.
 
 ## App icon
 

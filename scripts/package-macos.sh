@@ -54,6 +54,10 @@ mkdir -p "$app/Contents/Resources/assets/makehuman"
 for file in mannequin.obj arrangement.json measurements.json LICENSE.ASSETS.md provenance.json; do
     cp "assets/makehuman/$file" "$app/Contents/Resources/assets/makehuman/"
 done
+# Noto Sans SC, the Chinese interface's face, with its licence: read at run time, not embedded.
+mkdir -p "$app/Contents/Resources/assets/fonts"
+cp assets/fonts/NotoSansSC-Regular.otf assets/fonts/OFL-NotoSansSC.txt \
+    "$app/Contents/Resources/assets/fonts/"
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 
 # The icon on Apple's grid (the tile drawn 824 of 1024 wide, clear round it), at every size.

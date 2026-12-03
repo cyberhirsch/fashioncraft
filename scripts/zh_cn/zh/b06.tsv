@@ -1,200 +1,200 @@
-i18n 959	模型
-i18n 960	地址
-i18n 961	API 密钥
-i18n 962	粘贴一个密钥以保存
-i18n 963	保存
-i18n 964	忘记它
-i18n 965	使用的密钥来自
-i18n 966	还没有密钥：请在提供商的控制台创建一个。
-i18n 967	密钥已保存在 macOS 钥匙串中。
-i18n 968	密钥已保存在 Windows 凭据管理器中。
-i18n 969	密钥已保存在 FashionCraft 会话文件夹中的一个私有文件里。
-i18n 970	你的消息、场景摘要和截图会发送给此提供商。本地模型则把它们保留在这台电脑上。
-i18n 971	Claude Code 默认
-i18n 972	使用你的 Claude Code 登录信息。消息和请求的截图会发送给 Claude。
-i18n 973	Codex 默认
-i18n 974	使用通过 codex login 登录的 ChatGPT 账户。消息和请求的截图会发送给 OpenAI。
-i18n 975	Gemini CLI 默认
-i18n 976	使用你的 Gemini CLI 登录信息。消息和请求的截图会发送给 Google。
-i18n 977	Antigravity 默认
-i18n 978	使用你的 Antigravity CLI (agy) 登录信息。消息和请求的截图会发送给 Google Antigravity。
-i18n 979	未选择模型
-i18n 980	将在这一步之后停止…
-i18n 981	思考中…
-i18n 982	发送
-i18n 983	助手意外停止了。
-i18n 984	正在读取场景
-i18n 985	正在查找命令
-i18n 986	正在运行命令
-i18n 987	正在打版
-i18n 988	正在更改面料
-i18n 989	正在更改颜色
-i18n 990	正在查看 3D 视图
-i18n 991	正在保存项目
-i18n 992	正在导出服装
-i18n 993	正在使用工具
-i18n 994	正在打开附件
-i18n 995	查看这些附件。
-i18n 996	把文件拖到这里以附加
-i18n 997	图片、PDF、文本、CSV 表格以及 DXF 或 SVG 纸样。也可以把文件拖到这里，或用 Cmd+V 粘贴图片。
-i18n 998	附加文件
-i18n 999	图片、文档、表格和纸样
-i18n 1000	所有文件
-i18n 1001	继续
-i18n 1002	继续。
-i18n 1003	从暂停的地方继续，保留目前为止的全部内容
-i18n 1004	审查
-i18n 1005	每隔
-i18n 1006	执行这么多步后停止，以便你在它继续之前先看看（关闭：一直工作到任务完成）
-i18n 1007	输入
-i18n 1008	输出
-i18n 1009	缓存
-i18n 1010	此次对话的 token 用量（按提供商的报告）：新输入、输出以及从其缓存读取的输入。费用按公开价格估算（已知价格处用 ≈ 标注）。
-i18n 1011	已用的用量限额（按提供商的报告）
-i18n 1012	上下文：
-i18n 1013	模型上下文窗口的占用程度；不是套餐限额（此提供商不报告该数据）
-i18n 1014	复制对话
-i18n 1015	对话已复制
-i18n 1016	正在读取裁片
-i18n 1017	正在选择
-i18n 1018	正在创建裁片
-i18n 1019	正在移动点
-i18n 1020	正在设置长度
-i18n 1021	正在添加点
-i18n 1022	正在添加省道
-i18n 1023	正在添加褶裥
-i18n 1024	正在编辑裁片
-i18n 1025	正在缝合线段
-i18n 1026	正在编辑缝线
-i18n 1027	正在把裁片放到人体上
-i18n 1028	正在设置面料参数
-i18n 1029	正在更换人台
-i18n 1030	正在给人台摆姿势
-i18n 1031	正在放码
-i18n 1032	正在读取尺码表
-i18n 1033	正在渲染
-i18n 1034	助手（窗口 › 助手）在此窗口中与 Claude、ChatGPT、Gemini 或本地模型协作；请在它自己的窗口中设置连接。
-i18n 1035	假缝
-i18n 1036	目标
-i18n 1037	技术视图 · Alt+0
-i18n 1038	高亮的边是 A 侧。下一条边将成为 B 侧。
-i18n 1039	百分比越大，面料拉伸越多。这不是断裂时的应变。
-i18n 1040	厚
-i18n 1041	这个人台没有附带排布锚点（其 OBJ 旁边的 arrangement.json），其外形也无法估算锚点：它应当 Y 轴向上站立，面向 +Z，双臂离开身体。
-i18n 1042	到
-i18n 1043	明线和拉链沿所选线段添加。
-i18n 1044	在扫描或拍摄的纸样上描摹（PNG 或 TIFF）
-i18n 1045	变换
-i18n 1046	旋转
-i18n 1047	围绕中心旋转图像，以校正歪斜的扫描件
-i18n 1048	未确认的绘图和缝纫预览不包含在报告中。
-i18n 1049	下方
-i18n 1050	解开
-i18n 1051	沿此线段展开
-i18n 1052	取消编组
-i18n 1053	统一 UV
-i18n 1054	统一
-i18n 1055	单位
-i18n 1056	取消镜像关联
-i18n 1057	全部解锁
-i18n 1058	上
-i18n 1059	至轮廓
-i18n 1060	使用当前的平均间距，从左到右：在相同的总宽度内等间距
-i18n 1061	垂直视场角；同时决定正交视图的大小
-i18n 1062	垂直缩放
-i18n 1063	风向：从上方看，0° 为 +Z，90° 为 +X
-i18n 1064	宽度
-i18n 1065	风
-i18n 1066	风速
-i18n 1067	线框
-i18n 1068	没有自身碰撞距离的面料使用“模拟”中场景的碰撞距离。
-i18n 1069	沿身体环绕
-i18n 1070	X：左/右 · Y：上/下（纸样局部坐标）。
-i18n 1071	Z 轴向上
-i18n 1072	角度
-i18n 1073	每
-i18n 1074	距皮肤
-i18n 1075	|拉伸 − 1|，所有面料使用相同范围
-i18n 1076	180° 为平摊；角度更小向裁片正面折叠，更大则向背面折叠
-i18n 1077	在“中心”处一个此宽高的菱形孔，其上下两条边缝合在一起：沿高度闭合成为一个省道
-i18n 1078	平面草图：纯色服装，带轮廓线和剪影线
-i18n 1079	稳定的微风。布料迎着气流的一面受到压差阻力，下落时同样的阻力也会使其减速
-i18n 1080	添加贝塞尔手柄
-i18n 1081	锚点
-i18n 1082	动画已删除
-i18n 1083	各向异性
-i18n 1084	外观测试样例尚未保存
-i18n 1085	应用缝线
-i18n 1086	已归档
-i18n 1087	板面捕获失败：板面不在屏幕上
-i18n 1088	骨骼
-i18n 1089	两端移动相同的量
-i18n 1090	画笔像素
-i18n 1091	胸围、臀围、肩宽、长度和摆放取自当前人台
-i18n 1092	正在捕获 3D 视图…
-i18n 1093	把这一端沿直线延长到轮廓或最近的线
-i18n 1094	在任一视图中选择边界 · F：翻转 · E：归拔
-i18n 1095	在 2D 或 3D 中选择两条边界，然后在“属性”中创建缝线
-i18n 1096	在边界上选择两个不同的位置
-i18n 1097	先选择，然后在 2D 板面上拖动。按住 Shift 可画出圆形或正方形。
-i18n 1098	单击一条边界以选择其裁片，然后在内部绘制 · Enter：完成
-i18n 1099	单击第二条线段：长度不同的一条会采用另一条的长度，并移动上面所选的端点
-i18n 1100	单击此裁片的另一条内部线；编组的线会一起移动
-i18n 1101	在布料上单击以固定
-i18n 1102	在布料上单击以假缝
-i18n 1103	在布料上单击可固定一个点 · 拖动框选可固定一片区域 · 单击固定针可将其移除 · Cmd+拖动可移除框内的固定针
-i18n 1104	单击布料上的两个点把它们固定在一起，就像一道疏缝
-i18n 1105	闭合轮廓
-i18n 1106	模拟前请先确认或取消多边缝线
-i18n 1107	确认缝线
-i18n 1108	转换为直线段
-i18n 1109	每个接触对的库仑摩擦系数：布料与人台、自身以及地面之间。0 表示布料自由滑动。面料可以在“面料”选项卡中设置自己的值
-i18n 1110	沿这条线按设定角度给裁片压出折痕，就像烫好的褶裥
-i18n 1111	模拟前请先创建或取消徒手绘制的裁片
-i18n 1112	一分为二，并沿剪开处缝合
-i18n 1113	有一个孔跨过了剪切线；请移动剪切线
-i18n 1114	请先删除轮廓上和形状上的缝线
-i18n 1115	请先清除轮廓上和形状上的弹性线、牵条或折痕
-i18n 1116	只有封闭的内部形状才能成为轮廓
-i18n 1117	有一个孔在新轮廓之外；请先删除它
-i18n 1118	请先移除不在新轮廓角点上的固定针
-i18n 1119	替换轮廓前请先释放固定针、解冻并启用该裁片
-i18n 1120	替换轮廓前请先取消镜像对的关联
-i18n 1121	替换轮廓需要一个可编辑的轮廓线
-i18n 1122	轮廓已被形状替换
-i18n 1123	已沿线展开楔形
-i18n 1124	录制中 · 正在过渡到第一个姿势…
-i18n 1125	只有一段的线会被删除，而不是修剪
-i18n 1126	选取线上的一段
-i18n 1127	选取形状上的一段
-i18n 1128	把楔形展开 0.1° 到 90°
-i18n 1129	已添加 DXF 裁片 · 请在工作区中移动并缝合它们 · 可以撤销
-i18n 1130	阻尼
-i18n 1131	已添加菱形省并缝合
-i18n 1132	绘制内部线时光标到轮廓的距离，以及所选内部线到轮廓的距离
-i18n 1133	拖动图案可移动它 · 拖动四角可缩放 · 拖动顶部手柄可旋转（Shift：15°）· Delete 可将其删除
-i18n 1134	拖动点以编辑 · Shift+单击可添加 · 在空白处拖动可框选 · Ctrl+C / Ctrl+V
-i18n 1135	估算张力相对于各面料的极限：硬挺的面料会更早达到极限
-i18n 1136	现有缝线
-i18n 1137	导出 OBJ
-i18n 1138	导出 OBJ（所选部分）
-i18n 1139	已取消吸管
-i18n 1140	吸管：该处没有布料
-i18n 1141	面料外观未更改
-i18n 1142	完成线条
-i18n 1143	导入纸样前请先完成或取消当前的绘制、放置或缝纫
-i18n 1144	已选择第一个点 · 单击要与它假缝在一起的点
-i18n 1145	翻转
-i18n 1146	已翻转
-i18n 1147	折叠角度
-i18n 1148	沿这条缝线的拉链：只有拉头已拉合的部分是缝合的
-i18n 1149	拉头从缝线起点拉合了多少：0% 为打开并分开，100% 为完全拉合
-i18n 1150	牵条宽度
-i18n 1151	拉链需要 0 到 100% 的拉合比例和 2 到 50 mm 的宽度
-i18n 1152	释放两条边界而不删除面料。快捷键：Del。撤销：Ctrl+Z。
-i18n 1153	人台的正面视图显示在裁片后面，与第一个朝前的裁片对齐
-i18n 1154	模拟器在这种面料与人台、地面或其他布料之间保留的间隙；两种面料之间取两者的平均值。关闭时使用“模拟”中场景的碰撞距离
-i18n 1155	求解器在布料与人台、地面和其他布料之间保留的间隙。较大值对厚实的层更宽容；较小值更贴合。面料可以在“面料”选项卡中设置自己的值；两侧之间取平均值
-i18n 1156	参考线已删除
-i18n 1157	已达到参考线上限；请先删除一些参考线
-i18n 1158	已剪出孔 · 可在裁片属性面板中把它填回去
+key	Model	模型
+key	Address	地址
+key	API key	API 密钥
+key	paste a key to save it	粘贴一个密钥以保存
+key	Save	保存
+key	Forget it	忘记它
+key	Using the key in	使用的密钥来自
+key	No key yet: create one in the provider's console.	还没有密钥：请在提供商的控制台创建一个。
+key	A key is saved in the macOS keychain.	密钥已保存在 macOS 钥匙串中。
+key	A key is saved in the Windows credential manager.	密钥已保存在 Windows 凭据管理器中。
+key	A key is saved in a private file in FashionCraft's session folder.	密钥已保存在 FashionCraft 会话文件夹中的一个私有文件里。
+key	Your messages, the scene's summary and screenshots go to this provider. A local model keeps them on this computer.	你的消息、场景摘要和截图会发送给此提供商。本地模型则把它们保留在这台电脑上。
+key	Claude Code default	Claude Code 默认
+key	Uses your Claude Code login. Messages and requested screenshots go to Claude.	使用你的 Claude Code 登录信息。消息和请求的截图会发送给 Claude。
+key	Codex default	Codex 默认
+key	Uses the ChatGPT account signed in with codex login. Messages and requested screenshots go to OpenAI.	使用通过 codex login 登录的 ChatGPT 账户。消息和请求的截图会发送给 OpenAI。
+key	Gemini CLI default	Gemini CLI 默认
+key	Uses your Gemini CLI login. Messages and requested screenshots go to Google.	使用你的 Gemini CLI 登录信息。消息和请求的截图会发送给 Google。
+key	Antigravity default	Antigravity 默认
+key	Uses your Antigravity CLI (agy) login. Messages and requested screenshots go to Google Antigravity.	使用你的 Antigravity CLI (agy) 登录信息。消息和请求的截图会发送给 Google Antigravity。
+key	no model chosen	未选择模型
+key	Stopping after this step…	将在这一步之后停止…
+key	Thinking…	思考中…
+key	Send	发送
+key	The assistant stopped unexpectedly.	助手意外停止了。
+key	Reading the scene	正在读取场景
+key	Looking up commands	正在查找命令
+key	Running a command	正在运行命令
+key	Drafting a pattern	正在打版
+key	Changing the fabric	正在更改面料
+key	Changing the colour	正在更改颜色
+key	Looking at the 3D view	正在查看 3D 视图
+key	Saving the project	正在保存项目
+key	Exporting the garment	正在导出服装
+key	Using a tool	正在使用工具
+key	Opening an attached file	正在打开附件
+key	Look at the attached files.	查看这些附件。
+key	Drop the files here to attach them	把文件拖到这里以附加
+key	Pictures, PDFs, text, CSV tables and DXF or SVG patterns. You can also drop files here or paste a picture with Cmd+V.	图片、PDF、文本、CSV 表格以及 DXF 或 SVG 纸样。也可以把文件拖到这里，或用 Cmd+V 粘贴图片。
+key	Attach files	附加文件
+key	Pictures, documents, tables and patterns	图片、文档、表格和纸样
+key	All files	所有文件
+key	Continue	继续
+key	Continue.	继续。
+key	Go on from where it paused, with everything so far	从暂停的地方继续，保留目前为止的全部内容
+key	Review	审查
+key	Pause every	每隔
+key	Stop after this many steps so you can look before it goes on (off: it works until the job is done)	执行这么多步后停止，以便你在它继续之前先看看（关闭：一直工作到任务完成）
+key	in	输入
+key	out	输出
+key	cached	缓存
+key	This conversation's tokens, as the provider reported them: new input, output and input read from its cache. Money is estimated from published prices, where they are known (≈).	此次对话的 token 用量（按提供商的报告）：新输入、输出以及从其缓存读取的输入。费用按公开价格估算（已知价格处用 ≈ 标注）。
+key	of the usage limit used, as the provider reports it	已用的用量限额（按提供商的报告）
+key	Context:	上下文：
+key	how full the model's context window is; not the plan's limit, which this provider does not report	模型上下文窗口的占用程度；不是套餐限额（此提供商不报告该数据）
+key	Copy conversation	复制对话
+key	Conversation copied	对话已复制
+key	Reading a piece	正在读取裁片
+key	Selecting	正在选择
+key	Creating a piece	正在创建裁片
+key	Moving points	正在移动点
+key	Setting a length	正在设置长度
+key	Adding a point	正在添加点
+key	Adding a dart	正在添加省道
+key	Adding pleats	正在添加褶裥
+key	Editing a piece	正在编辑裁片
+key	Sewing segments	正在缝合线段
+key	Editing a seam	正在编辑缝线
+key	Placing a piece on the body	正在把裁片放到人体上
+key	Setting fabric parameters	正在设置面料参数
+key	Changing the avatar	正在更换人台
+key	Posing the avatar	正在给人台摆姿势
+key	Grading sizes	正在放码
+key	Reading the size chart	正在读取尺码表
+key	Rendering	正在渲染
+key	The Assistant (Window › Assistant) works in this window with Claude, ChatGPT, Gemini or a local model; set its connection in its own window.	助手（窗口 › 助手）在此窗口中与 Claude、ChatGPT、Gemini 或本地模型协作；请在它自己的窗口中设置连接。
+key	Tack	假缝
+key	Target	目标
+key	Technical view · Alt+0	技术视图 · Alt+0
+key	The highlighted edge is side A. The next edge becomes side B.	高亮的边是 A 侧。下一条边将成为 B 侧。
+key	The larger the %, the more the fabric stretches. This is not the strain at failure.	百分比越大，面料拉伸越多。这不是断裂时的应变。
+key	Thick	厚
+key	This avatar ships no arrangement anchors (arrangement.json next to its OBJ), and its shape does not allow estimating them: it should stand Y up, facing +Z, arms away from the body.	这个人台没有附带排布锚点（其 OBJ 旁边的 arrangement.json），其外形也无法估算锚点：它应当 Y 轴向上站立，面向 +Z，双臂离开身体。
+key	To	到
+key	Topstitching and zippers go along a selected segment.	明线和拉链沿所选线段添加。
+key	Trace over a scanned or photographed pattern (PNG or TIFF)	在扫描或拍摄的纸样上描摹（PNG 或 TIFF）
+key	Transform	变换
+key	Turn	旋转
+key	Turn the image around its centre to square a skewed scan	围绕中心旋转图像，以校正歪斜的扫描件
+key	Uncommitted drawing and sewing previews are not included in the report.	未确认的绘图和缝纫预览不包含在报告中。
+key	Under	下方
+key	Unfasten	解开
+key	Unfold across this segment	沿此线段展开
+key	Ungroup	取消编组
+key	Unified UV	统一 UV
+key	Uniform	统一
+key	Units	单位
+key	Unlink mirror	取消镜像关联
+key	Unlock all	全部解锁
+key	Up	上
+key	Up to outline	至轮廓
+key	Use the current average gap, left to right: equal gaps within the same overall width	使用当前的平均间距，从左到右：在相同的总宽度内等间距
+key	Vertical field of view; also sets the orthographic view's size	垂直视场角；同时决定正交视图的大小
+key	Vertical scale	垂直缩放
+key	Where the wind comes from: 0° is +Z, 90° is +X, seen from above	风向：从上方看，0° 为 +Z，90° 为 +X
+key	Width	宽度
+key	Wind	风
+key	Wind speed	风速
+key	Wireframe	线框
+key	Without its own collision distance a fabric uses the scene's, in Simulation.	没有自身碰撞距离的面料使用“模拟”中场景的碰撞距离。
+key	Wrap around body	沿身体环绕
+key	X: left / right · Y: up / down in local pattern coordinates.	X：左/右 · Y：上/下（纸样局部坐标）。
+key	Z up	Z 轴向上
+key	angle	角度
+key	every	每
+key	from skin	距皮肤
+key	|stretch − 1| against the same range for every fabric	|拉伸 − 1|，所有面料使用相同范围
+key	180° is flat; less folds toward the piece's front, more away from it	180° 为平摊；角度更小向裁片正面折叠，更大则向背面折叠
+key	A diamond hole of this width and height at Centre, its upper and lower legs sewn together: it closes into a dart along the height	在“中心”处一个此宽高的菱形孔，其上下两条边缝合在一起：沿高度闭合成为一个省道
+key	A flat sketch: plain garment colour with outline and silhouette lines	平面草图：纯色服装，带轮廓线和剪影线
+key	A steady breeze. Cloth feels pressure drag where it faces the flow, and the same drag slows it as it falls	稳定的微风。布料迎着气流的一面受到压差阻力，下落时同样的阻力也会使其减速
+key	Add Bézier handles	添加贝塞尔手柄
+key	Anchor	锚点
+key	Animation deleted	动画已删除
+key	Anisotropy	各向异性
+key	Appearance fixture has not been saved	外观测试样例尚未保存
+key	Apply seam	应用缝线
+key	Archived	已归档
+key	Board capture failed: the board is not on screen	板面捕获失败：板面不在屏幕上
+key	Bone	骨骼
+key	Both ends move by the same amount	两端移动相同的量
+key	Brush px	画笔像素
+key	Bust, hip, shoulders, length and placement from the current avatar	胸围、臀围、肩宽、长度和摆放取自当前人台
+key	Capturing the 3D view…	正在捕获 3D 视图…
+key	Carry this end on straight up to the outline or the nearest line	把这一端沿直线延长到轮廓或最近的线
+key	Choose boundaries in either view · F: flip · E: ease	在任一视图中选择边界 · F：翻转 · E：归拔
+key	Choose two boundaries in 2D or 3D, then create the seam in Properties	在 2D 或 3D 中选择两条边界，然后在“属性”中创建缝线
+key	Choose two different positions on the boundary	在边界上选择两个不同的位置
+key	Choose, then drag on the 2D board. Shift makes a circle or square.	先选择，然后在 2D 板面上拖动。按住 Shift 可画出圆形或正方形。
+key	Click a boundary to choose its panel, then draw inside · Enter: finish	单击一条边界以选择其裁片，然后在内部绘制 · Enter：完成
+key	Click a second segment: the one that differs takes the other's length, moving the end chosen above	单击第二条线段：长度不同的一条会采用另一条的长度，并移动上面所选的端点
+key	Click another internal line of this piece; grouped lines move together	单击此裁片的另一条内部线；编组的线会一起移动
+key	Click on the cloth to pin it	在布料上单击以固定
+key	Click on the cloth to tack it	在布料上单击以假缝
+key	Click the cloth to pin a point where it is · drag a box to pin an area · click a pin to remove it · Cmd+drag removes the pins in a box	在布料上单击可固定一个点 · 拖动框选可固定一片区域 · 单击固定针可将其移除 · Cmd+拖动可移除框内的固定针
+key	Click two points of the cloth to hold them together, like a basting stitch	单击布料上的两个点把它们固定在一起，就像一道疏缝
+key	Close contour	闭合轮廓
+key	Commit or cancel the multi-edge seam before simulating	模拟前请先确认或取消多边缝线
+key	Commit the seam	确认缝线
+key	Convert to straight segment	转换为直线段
+key	Coulomb friction coefficient of every contact: cloth on the avatar, on itself and on the floor. 0 lets cloth slide freely. A fabric can set its own in the Fabric tab	每个接触对的库仑摩擦系数：布料与人台、自身以及地面之间。0 表示布料自由滑动。面料可以在“面料”选项卡中设置自己的值
+key	Crease the piece along this line at a set angle, like a pressed pleat	沿这条线按设定角度给裁片压出折痕，就像烫好的褶裥
+key	Create or cancel the freehand panel before simulating	模拟前请先创建或取消徒手绘制的裁片
+key	Cut in two and sewn along the cut	一分为二，并沿剪开处缝合
+key	A hole lies across the cut; move the cut line	有一个孔跨过了剪切线；请移动剪切线
+key	Delete the seams on the outline and on the shape first	请先删除轮廓上和形状上的缝线
+key	Clear the elastic, tape or folds on the outline and on the shape first	请先清除轮廓上和形状上的弹性线、牵条或折痕
+key	Only a closed internal shape can become the outline	只有封闭的内部形状才能成为轮廓
+key	A hole lies outside the new outline; delete it first	有一个孔在新轮廓之外；请先删除它
+key	Remove the pins that are not on the new outline's corners first	请先移除不在新轮廓角点上的固定针
+key	Release pins, unfreeze and activate the piece before replacing its outline	替换轮廓前请先释放固定针、解冻并启用该裁片
+key	Unlink the mirrored pair before replacing the outline	替换轮廓前请先取消镜像对的关联
+key	Replacing the outline needs an editable contour	替换轮廓需要一个可编辑的轮廓线
+key	Outline replaced by the shape	轮廓已被形状替换
+key	Wedge opened along the line	已沿线展开楔形
+key	Recording · moving into the first pose…	录制中 · 正在过渡到第一个姿势…
+key	A line with one segment is deleted, not trimmed	只有一段的线会被删除，而不是修剪
+key	Pick one of the line's segments	选取线上的一段
+key	Pick one of the shape's segments	选取形状上的一段
+key	Open the wedge by 0.1° to 90°	把楔形展开 0.1° 到 90°
+key	DXF panels added · move and sew them in the workspace · Undo is available	已添加 DXF 裁片 · 请在工作区中移动并缝合它们 · 可以撤销
+key	Damping	阻尼
+key	Diamond dart added and sewn	已添加菱形省并缝合
+key	Distances to the outline from the cursor while drawing an internal line, and from the selected internal line	绘制内部线时光标到轮廓的距离，以及所选内部线到轮廓的距离
+key	Drag a graphic to move it · its corners scale it · its top handle turns it (Shift: 15°) · Delete removes it	拖动图案可移动它 · 拖动四角可缩放 · 拖动顶部手柄可旋转（Shift：15°）· Delete 可将其删除
+key	Drag points to edit · Shift+click to add · drag empty space to box select · Ctrl+C / Ctrl+V	拖动点以编辑 · Shift+单击可添加 · 在空白处拖动可框选 · Ctrl+C / Ctrl+V
+key	Estimated tension against each fabric's limit: stiff fabrics reach it sooner	估算张力相对于各面料的极限：硬挺的面料会更早达到极限
+key	Existing seams	现有缝线
+key	Export OBJ	导出 OBJ
+key	Export OBJ (selected)	导出 OBJ（所选部分）
+key	Eyedropper cancelled	已取消吸管
+key	Eyedropper: no cloth there	吸管：该处没有布料
+key	Fabric appearance is unchanged	面料外观未更改
+key	Finish line	完成线条
+key	Finish or cancel the current drawing, placement or sewing before importing patterns	导入纸样前请先完成或取消当前的绘制、放置或缝纫
+key	First point chosen · click the point to tack it to	已选择第一个点 · 单击要与它假缝在一起的点
+key	Flip	翻转
+key	Flipped	已翻转
+key	Fold angle	折叠角度
+key	A zipper along this seam: only the share its slider has closed is sewn	沿这条缝线的拉链：只有拉头已拉合的部分是缝合的
+key	How far the slider has closed it, from the seam's start: 0 % open and apart, 100 % closed	拉头从缝线起点拉合了多少：0% 为打开并分开，100% 为完全拉合
+key	Tape width	牵条宽度
+key	A zipper needs a closed share of 0 to 100 % and a width of 2 to 50 mm	拉链需要 0 到 100% 的拉合比例和 2 到 50 mm 的宽度
+key	Free both boundaries without deleting the fabric. Shortcut: Del. Undo: Ctrl+Z.	释放两条边界而不删除面料。快捷键：Del。撤销：Ctrl+Z。
+key	Front view of the avatar behind the pieces, lined up with the first piece that faces the front	人台的正面视图显示在裁片后面，与第一个朝前的裁片对齐
+key	Gap the simulator keeps between this fabric and the avatar, the floor or other cloth; two fabrics keep the mean of theirs. Off: the scene's Collision distance in Simulation	模拟器在这种面料与人台、地面或其他布料之间保留的间隙；两种面料之间取两者的平均值。关闭时使用“模拟”中场景的碰撞距离
+key	Gap the solver keeps between cloth and the avatar, the floor and other cloth. Larger is more forgiving with thick layers; smaller fits closer. A fabric can set its own in the Fabric tab; two sides keep the mean	求解器在布料与人台、地面和其他布料之间保留的间隙。较大值对厚实的层更宽容；较小值更贴合。面料可以在“面料”选项卡中设置自己的值；两侧之间取平均值
+key	Guide deleted	参考线已删除
+key	Guide limit reached; delete some guides first	已达到参考线上限；请先删除一些参考线
+key	Hole cut · fill it back in from the piece inspector	已剪出孔 · 可在裁片属性面板中把它填回去

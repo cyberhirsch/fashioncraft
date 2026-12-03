@@ -22,14 +22,17 @@ root="$dist/linux/fashioncraft-$version"
 cargo build --locked --release --features desktop --bin fashioncraft --bin fashioncraft-cli
 
 rm -rf "$dist/linux"
-mkdir -p "$root/bin" "$root/share/fashioncraft/assets/makehuman" "$root/share/applications" \
-    "$root/share/doc/fashioncraft"
+mkdir -p "$root/bin" "$root/share/fashioncraft/assets/makehuman" \
+    "$root/share/fashioncraft/assets/fonts" "$root/share/applications" "$root/share/doc/fashioncraft"
 # fashioncraft-cli beside it: AI agents start `fashioncraft-cli mcp`.
 cp target/release/fashioncraft target/release/fashioncraft-cli "$root/bin/"
 strip "$root/bin/fashioncraft" "$root/bin/fashioncraft-cli" 2>/dev/null || true
 for file in mannequin.obj arrangement.json measurements.json LICENSE.ASSETS.md provenance.json; do
     cp "assets/makehuman/$file" "$root/share/fashioncraft/assets/makehuman/"
 done
+# Noto Sans SC, the Chinese interface's face, with its licence: read at run time, not embedded.
+cp assets/fonts/NotoSansSC-Regular.otf assets/fonts/OFL-NotoSansSC.txt \
+    "$root/share/fashioncraft/assets/fonts/"
 cp LICENSE THIRD_PARTY_NOTICES.md "$root/share/doc/fashioncraft/"
 
 cat > "$root/share/applications/$app_id.desktop" <<DESKTOP

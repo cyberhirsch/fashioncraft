@@ -1,209 +1,209 @@
-status 0	裁片已按人体描摹（平均拉伸 {}%）· 模拟使其贴合
-status 1	裁片已创建，但无法贴着人体开始（{}）；它将从前方开始
-status 2	1:1 纸样已保存：{} 页，位于 {}
-status 3	Alembic 已保存：{} 帧，位于 {}
-status 4	人台已按 {} / {} / {} / {} / {} / {} cm 制作 · 确认以替换当前人台
-status 5	来源：{}
-status 6	已录制 {} 帧 · 拖动时间轴可回放这段录制
-status 7	录制在 {} 帧后停止
-status 8	录制中… {}%
-status 9	{} 个顶点 · {} 个三角形
-status 10	尺寸 X/Y/Z：{} / {} / {} m
-status 11	最小值：{}, {}, {} m · 最大值：{}, {}, {} m
-status 12	图案 {} 跨过了剪切线；请先移动它
-status 13	辅料 {} 跨过了剪切线；请先移动它
-status 14	假缝 {} 跨过了剪切线；请先移动它
-status 15	图案 {} 在新轮廓之外；请先移动它
-status 16	辅料 {} 在新轮廓之外；请先移动它
-status 17	假缝 {} 在新轮廓之外；请先移动它
-status 18	内部线 {} 在新轮廓之外；请先删除它
-status 19	正在捕获录制… 第 {} 帧，共 {} 帧
-status 20	已复制 {} 个裁片和 {} 条内部缝线 · Ctrl+V 粘贴
-status 21	已导出 {}：{} 个顶点，{} 个面，{} 张贴图
-status 22	已导出 {}
-status 23	参考线位于 {}
-status 24	参考线已移到 {}
-status 25	内部线 → {} · 现在在此裁片内部单击
-status 26	已在 {} s 处设置关键帧
-status 27	MDD 缓存已保存：{} 帧，位于 {}
-status 28	动作：{}
-status 29	正在分 {} 步过渡到该姿势…
-status 30	正在过渡到该姿势… {}%
-status 31	未叠放：裁片会开始相互穿插（{}）
-status 32	OBJ 序列已保存：{} 帧布料与人台画面，位于 {}
-status 33	打开失败；当前文档已保留：{}
-status 34	点缓存已保存：{} 帧，位于 {}
-status 35	无法保存首选项：{}
-status 36	正在用{}伸展
-status 37	恢复快照保存失败：{}
-status 38	报告失败：{}
-status 39	报告已保存 · 路径已复制 · {}
-status 40	保存失败：{}
-status 41	已反选：选中 {}
-status 42	视图“{}”已随项目保存
-status 43	视图“{}”已更新
-status 44	视图“{}”已删除
-status 45	{}已回到排布位置 · 其余裁片保持原有垂坠
-status 46	已选中 {} 个裁片 · 拖动可在 2D 中排布 · Ctrl+C 复制
-status 47	已选中 {} 个裁片 · {} · {} · 移动的裁片保持原有垂坠
-status 48	{}：先选择一个裁片，再单击要放置的位置点
-status 49	动作已导入：{} 个关键帧，时长 {} s，来自 {}
-status 50	已添加 {} · 各点保持原位
-i18n 0	文件
-i18n 1	编辑
-i18n 2	3D 服装
-i18n 3	2D 纸样
-i18n 4	缝纫
-i18n 5	材质
-i18n 6	人台
-i18n 7	动画
-i18n 8	动画编辑器
-i18n 9	录制
-i18n 10	删除动画
-i18n 11	视频捕获…
-i18n 12	回到开头
-i18n 13	播放
-i18n 14	暂停
-i18n 15	帧
-i18n 16	帧
-i18n 17	播放速度
-i18n 18	循环
-i18n 19	设置关键帧
-i18n 20	在此时刻为姿势窗口中正在编辑的姿势（或人台当前姿势）设置关键帧
-i18n 21	删除关键帧
-i18n 22	原地行走
-i18n 23	举起双臂
-i18n 24	挥手
-i18n 25	转动躯干
-i18n 26	使用动作
-i18n 27	用这个动作替换现有关键帧，从人台当前姿势开始
-i18n 28	添加标记
-i18n 29	每秒录制的帧数
-i18n 30	停止
-i18n 31	在人台运动的同时模拟布料，从当前垂坠状态开始
-i18n 32	录制段
-i18n 33	清除录制段
-i18n 34	按尺寸生成 T 恤…
-i18n 35	MDD 缓存…
-i18n 36	MDD 缓存（Maya/3ds Max）…
-i18n 37	渲染
-i18n 38	显示
-i18n 39	设置
-i18n 40	窗口
-i18n 41	帮助
-i18n 42	关于 FashionCraft
-i18n 43	设置…
-i18n 44	服务
-i18n 45	隐藏 FashionCraft
-i18n 46	隐藏其他
-i18n 47	全部显示
-i18n 48	退出 FashionCraft
-i18n 49	文件与格式…
-i18n 50	演示…
-i18n 51	演示
-i18n 52	FreeSewing 使用条款
-i18n 53	模拟中
-i18n 54	就绪
-i18n 55	此裁片的缝线
-i18n 56	渲染质量（3D 视图）
-i18n 57	平滑边缘
-i18n 58	柔和的地面阴影
-i18n 59	地面网格
-i18n 60	显示辅料和固定针
-i18n 61	贴图
-i18n 62	属性
-i18n 63	属性编辑器
-i18n 64	设计
-i18n 65	搜索命令
-i18n 66	空格
-i18n 67	还没有辅料：可在 2D 工具栏中添加。
-i18n 68	还没有图案。
-i18n 69	面料类型
-i18n 70	粒子间距（mm）
-i18n 71	名称
-i18n 72	连接
-i18n 73	类型
-i18n 74	缝线
-i18n 75	A 侧
-i18n 76	B 侧
-i18n 77	线段
-i18n 78	更多工具
-i18n 79	按尺寸塑形
-i18n 80	按尺寸塑形…
-i18n 81	选择
-i18n 82	选择方式
-i18n 83	更多工具：点角落的三角标记或右键单击
-i18n 84	新建项目
-i18n 85	打开项目…
-i18n 86	打开
-i18n 87	服装…
-i18n 88	辅料…
-i18n 89	人台…
-i18n 90	姿势…
-i18n 91	场景与道具…
-i18n 92	添加
-i18n 93	项目…
-i18n 94	保存项目
-i18n 95	另存为
-i18n 96	导入
-i18n 97	SVG 纸样…
-i18n 98	DXF 纸样…
-i18n 99	OBJ…
-i18n 100	FBX…
-i18n 101	glTF…
-i18n 102	Alembic…
-i18n 103	USD…
-i18n 104	点缓存…
-i18n 105	Python 脚本…
-i18n 106	导出
-i18n 107	会话文件（OBJ、纸样、预览）
-i18n 108	OBJ（所选部分）…
-i18n 109	glTF / GLB…
-i18n 110	OBJ 序列…
-i18n 111	快照
-i18n 112	1:1 的 2D 纸样…
-i18n 113	3D 视图…
-i18n 114	恢复快照…
-i18n 115	服装模板…
-i18n 116	示例
-i18n 117	T 恤
-i18n 118	连衣裙
-i18n 119	撤销
-i18n 120	重做
-i18n 121	删除
-i18n 122	复制
-i18n 123	粘贴
-i18n 124	全选
-i18n 125	选择所有缝线
-i18n 126	反选
-i18n 127	锁定
-i18n 128	锁定所选裁片
-i18n 129	锁定所有裁片
-i18n 130	解锁所有裁片
-i18n 131	锁定内部线
-i18n 132	解锁内部线
-i18n 133	模拟
-i18n 134	前进一步
-i18n 135	高分辨率服装
-i18n 136	低分辨率服装
-i18n 137	自定义分辨率…
-i18n 138	裁片
-i18n 139	归档
-i18n 140	停用
-i18n 141	连同缝线一起停用
-i18n 142	启用
-i18n 143	冻结
-i18n 144	解冻
-i18n 145	加强
-i18n 146	加厚
-i18n 147	翻转法线
-i18n 148	转换为四边形
-extra add	加选
-extra subtract	减选
-extra replace	替换选择
-extra through	穿透选择
-extra visible surface samples	仅可见表面采样
-extra left hand	左手
-extra right hand	右手
-extra left foot	左脚
-extra right foot	右脚
+status	Piece traced on the body ({} % stretch on average) · simulate to settle	裁片已按人体描摹（平均拉伸 {}%）· 模拟使其贴合
+status	Piece made, but it cannot start on the body ({}); it starts in front	裁片已创建，但无法贴着人体开始（{}）；它将从前方开始
+status	Patterns at 1:1 saved: {} pages in {}	1:1 纸样已保存：{} 页，位于 {}
+status	Alembic saved: {} frames in {}	Alembic 已保存：{} 帧，位于 {}
+status	Avatar made to {} / {} / {} / {} / {} / {} cm · confirm to replace the current one	人台已按 {} / {} / {} / {} / {} / {} cm 制作 · 确认以替换当前人台
+status	Source: {}	来源：{}
+status	Recorded {} frames · scrub the timeline to play the take back	已录制 {} 帧 · 拖动时间轴可回放这段录制
+status	Recording stopped after {} frames	录制在 {} 帧后停止
+status	Recording… {} %	录制中… {}%
+status	{} vertices · {} triangles	{} 个顶点 · {} 个三角形
+status	Size X/Y/Z: {} / {} / {} m	尺寸 X/Y/Z：{} / {} / {} m
+status	Min: {}, {}, {} m · Max: {}, {}, {} m	最小值：{}, {}, {} m · 最大值：{}, {}, {} m
+status	Graphic {} lies across the cut; move it first	图案 {} 跨过了剪切线；请先移动它
+status	Trim {} lies across the cut; move it first	辅料 {} 跨过了剪切线；请先移动它
+status	Tack {} lies across the cut; move it first	假缝 {} 跨过了剪切线；请先移动它
+status	Graphic {} lies outside the new outline; move it first	图案 {} 在新轮廓之外；请先移动它
+status	Trim {} lies outside the new outline; move it first	辅料 {} 在新轮廓之外；请先移动它
+status	Tack {} lies outside the new outline; move it first	假缝 {} 在新轮廓之外；请先移动它
+status	Internal line {} lies outside the new outline; delete it first	内部线 {} 在新轮廓之外；请先删除它
+status	Capturing the take… frame {} of {}	正在捕获录制… 第 {} 帧，共 {} 帧
+status	Copied {} panels and {} internal seams · Ctrl+V to paste	已复制 {} 个裁片和 {} 条内部缝线 · Ctrl+V 粘贴
+status	Exported {}: {} vertices, {} faces, {} textures	已导出 {}：{} 个顶点，{} 个面，{} 张贴图
+status	Exported {}	已导出 {}
+status	Guide at {}	参考线位于 {}
+status	Guide moved to {}	参考线已移到 {}
+status	Internal line → {} · now click inside this panel	内部线 → {} · 现在在此裁片内部单击
+status	Key set at {} s	已在 {} s 处设置关键帧
+status	MDD cache saved: {} frames in {}	MDD 缓存已保存：{} 帧，位于 {}
+status	Motion: {}	动作：{}
+status	Moving into the pose over {} steps…	正在分 {} 步过渡到该姿势…
+status	Moving into the pose… {} %	正在过渡到该姿势… {}%
+status	Not superimposed: the pieces would start intersecting ({})	未叠放：裁片会开始相互穿插（{}）
+status	OBJ sequence saved: {} frames of the cloth and the avatar in {}	OBJ 序列已保存：{} 帧布料与人台画面，位于 {}
+status	Open failed; current document retained: {}	打开失败；当前文档已保留：{}
+status	Point cache saved: {} frames in {}	点缓存已保存：{} 帧，位于 {}
+status	Preferences could not be saved: {}	无法保存首选项：{}
+status	Reaching with the {}	正在用{}伸展
+status	Recovery save failed: {}	恢复快照保存失败：{}
+status	Report failed: {}	报告失败：{}
+status	Report saved · path copied · {}	报告已保存 · 路径已复制 · {}
+status	Save failed: {}	保存失败：{}
+status	Selection inverted: {} selected	已反选：选中 {}
+status	View “{}” saved with the project	视图“{}”已随项目保存
+status	View “{}” updated	视图“{}”已更新
+status	View “{}” deleted	视图“{}”已删除
+status	{} back on the arrangement · the rest keeps its drape	{}已回到排布位置 · 其余裁片保持原有垂坠
+status	{} panels selected · drag to arrange in 2D · Ctrl+C to copy	已选中 {} 个裁片 · 拖动可在 2D 中排布 · Ctrl+C 复制
+status	{} panels selected · {} · {} · moved pieces keep their drape	已选中 {} 个裁片 · {} · {} · 移动的裁片保持原有垂坠
+status	{}: select a piece, then click the point to place it	{}：先选择一个裁片，再单击要放置的位置点
+status	Motion imported: {} keys over {} s from {}	动作已导入：{} 个关键帧，时长 {} s，来自 {}
+status	{} added · the points stay where they are	已添加 {} · 各点保持原位
+key	File	文件
+key	Edit	编辑
+key	3D Garment	3D 服装
+key	2D Pattern	2D 纸样
+key	Sewing	缝纫
+key	Materials	材质
+key	Avatar	人台
+key	Animation	动画
+key	Animation editor	动画编辑器
+key	Record	录制
+key	Delete animation	删除动画
+key	Video capture…	视频捕获…
+key	To the start	回到开头
+key	Play	播放
+key	Pause	暂停
+key	frame	帧
+key	frames	帧
+key	Playback speed	播放速度
+key	Loop	循环
+key	Set key	设置关键帧
+key	Key the pose being edited in the Pose window, or the avatar's pose, at this time	在此时刻为姿势窗口中正在编辑的姿势（或人台当前姿势）设置关键帧
+key	Delete key	删除关键帧
+key	Walk in place	原地行走
+key	Raise arms	举起双臂
+key	Wave	挥手
+key	Twist	转动躯干
+key	Use motion	使用动作
+key	Replace the keys with this motion, starting from the avatar's pose	用这个动作替换现有关键帧，从人台当前姿势开始
+key	Add marker	添加标记
+key	Frames recorded per second	每秒录制的帧数
+key	Stop	停止
+key	Simulate the cloth while the avatar moves, from the drape as it is now	在人台运动的同时模拟布料，从当前垂坠状态开始
+key	Take	录制段
+key	Clear take	清除录制段
+key	T-shirt from measurements…	按尺寸生成 T 恤…
+key	MDD cache…	MDD 缓存…
+key	MDD cache (Maya/3ds Max)…	MDD 缓存（Maya/3ds Max）…
+key	Render	渲染
+key	Display	显示
+key	Settings	设置
+key	Window	窗口
+key	Help	帮助
+key	About FashionCraft	关于 FashionCraft
+key	Settings…	设置…
+key	Services	服务
+key	Hide FashionCraft	隐藏 FashionCraft
+key	Hide Others	隐藏其他
+key	Show All	全部显示
+key	Quit FashionCraft	退出 FashionCraft
+key	Files & formats…	文件与格式…
+key	Presentation…	演示…
+key	Presentation	演示
+key	FreeSewing terms of use	FreeSewing 使用条款
+key	Simulating	模拟中
+key	Ready	就绪
+key	Seams of this piece	此裁片的缝线
+key	Render quality (3D view)	渲染质量（3D 视图）
+key	Smooth edges	平滑边缘
+key	Soft ground shadow	柔和的地面阴影
+key	Floor grid	地面网格
+key	Show trims and pins	显示辅料和固定针
+key	Maps	贴图
+key	Properties	属性
+key	Property editor	属性编辑器
+key	Design	设计
+key	Search commands	搜索命令
+key	Space	空格
+key	No trims yet: add them from the 2D tool row.	还没有辅料：可在 2D 工具栏中添加。
+key	No graphics yet.	还没有图案。
+key	Fabric type	面料类型
+key	Particle distance (mm)	粒子间距（mm）
+key	Name	名称
+key	Joins	连接
+key	Type	类型
+key	Seam	缝线
+key	Side A	A 侧
+key	Side B	B 侧
+key	segments	线段
+key	More tools	更多工具
+key	Shape by size	按尺寸塑形
+key	Shape by size…	按尺寸塑形…
+key	Select	选择
+key	Select with	选择方式
+key	More tools: the corner triangle or a right-click	更多工具：点角落的三角标记或右键单击
+key	New project	新建项目
+key	Open project…	打开项目…
+key	Open	打开
+key	Garment…	服装…
+key	Trim…	辅料…
+key	Avatar…	人台…
+key	Pose…	姿势…
+key	Scene and props…	场景与道具…
+key	Add	添加
+key	Project…	项目…
+key	Save project	保存项目
+key	Save as	另存为
+key	Import	导入
+key	SVG patterns…	SVG 纸样…
+key	DXF patterns…	DXF 纸样…
+key	OBJ…	OBJ…
+key	FBX…	FBX…
+key	glTF…	glTF…
+key	Alembic…	Alembic…
+key	USD…	USD…
+key	Point cache…	点缓存…
+key	Python script…	Python 脚本…
+key	Export	导出
+key	Session files (OBJ, patterns, previews)	会话文件（OBJ、纸样、预览）
+key	OBJ (selected)…	OBJ（所选部分）…
+key	glTF / GLB…	glTF / GLB…
+key	OBJ sequence…	OBJ 序列…
+key	Snapshot	快照
+key	2D patterns at 1:1…	1:1 的 2D 纸样…
+key	3D view…	3D 视图…
+key	Recover snapshot…	恢复快照…
+key	Garment templates…	服装模板…
+key	Examples	示例
+key	T-shirt	T 恤
+key	Dress	连衣裙
+key	Undo	撤销
+key	Redo	重做
+key	Delete	删除
+key	Copy	复制
+key	Paste	粘贴
+key	Select all	全选
+key	Select all seams	选择所有缝线
+key	Invert selection	反选
+key	Lock	锁定
+key	Lock selected pieces	锁定所选裁片
+key	Lock all pieces	锁定所有裁片
+key	Unlock all pieces	解锁所有裁片
+key	Lock internal lines	锁定内部线
+key	Unlock internal lines	解锁内部线
+key	Simulate	模拟
+key	Advance one step	前进一步
+key	High-resolution garment	高分辨率服装
+key	Low-resolution garment	低分辨率服装
+key	Custom resolution…	自定义分辨率…
+key	Pieces	裁片
+key	Archive	归档
+key	Deactivate	停用
+key	Deactivate with seams	连同缝线一起停用
+key	Activate	启用
+key	Freeze	冻结
+key	Unfreeze	解冻
+key	Strengthen	加强
+key	Solidify	加厚
+key	Flip normals	翻转法线
+key	Convert to quads	转换为四边形
+extra	add	加选
+extra	subtract	减选
+extra	replace	替换选择
+extra	through	穿透选择
+extra	visible surface samples	仅可见表面采样
+extra	left hand	左手
+extra	right hand	右手
+extra	left foot	左脚
+extra	right foot	右脚

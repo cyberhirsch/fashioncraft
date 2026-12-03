@@ -1,184 +1,183 @@
-i18n 2359	裁剪
-i18n 2360	按原图
-i18n 2361	镜像
-i18n 2362	缺失
-i18n 2363	类别
-i18n 2364	给裁剪工的备注
-i18n 2365	对折裁剪，沿
-i18n 2366	返回裁片的裁剪信息
-i18n 2367	按原图裁剪的数量，以及镜像裁剪的数量（左右对的另一半）
-i18n 2368	裁片对折时所在的直边；DXF 导出会把它写成镜像线。裁片仍按一半绘制。
-i18n 2369	裁片在裁剪车间用什么裁剪：大身、里布、衬布…
-i18n 2370	裁剪信息不会改变垂坠。DXF-AAMA/ASTM 导出和 1:1 打印会用到它。
-i18n 2371	按图裁剪，另加镜像（文件中为 Quantity: R,L）。每个裁片以其裁剪信息为准；此处的更改仅用于这次导出。
-i18n 2372	每个裁片都是一个块，包含裁剪线、缝合线、剪口、布纹线、对折线、纽扣（作为钻孔）、名称、尺码、数量、类别和备注。曲线按 0.25 mm 以内的精度写成点。放码后的服装以基础码输出，放码规则放在 DXF 旁边的 .rul 文件中。
-i18n 2373	根据你自己的工坊测试拟合一种面料
-i18n 2374	2D 板面
-i18n 2375	3D 视图
-i18n 2376	命令面板
-i18n 2377	快捷操作
-i18n 2378	旋转 2D 视图 -15°
-i18n 2379	旋转 2D 视图 +15°
-i18n 2380	重置 2D 视图
-i18n 2381	将所选点微移 1 mm
-i18n 2382	将所选点微移 10 mm
-i18n 2383	撤销上一个多边形顶点
-i18n 2384	闭合多边形或完成内部线
-i18n 2385	翻转缝纫方向
-i18n 2386	切换缝线归拔
-i18n 2387	创建缝线
-i18n 2388	应用链式缝线
-i18n 2389	切换到 3D 移动
-i18n 2390	切换到 3D 旋转
-i18n 2391	缩小 3D 选择画笔
-i18n 2392	放大 3D 选择画笔
-grading 0	放码
-grading 1	尺码与放码规则…
-grading 2	测量点（POM）…
-grading 3	测量点
-grading 4	放码点：开 / 关
-grading 5	在板面上检查所有尺码
-grading 6	下一个尺码
-grading 7	上一个尺码
-grading 8	放码：尺码与放码规则…
-grading 9	测量点（POM）：每个尺码的尺寸…
-grading 10	放码点：把所选点设为放码点或比例点
-grading 11	放码检查：所有尺码叠加显示在板面的基础码上
-grading 12	在 3D 中显示下一个尺码
-grading 13	在 3D 中显示上一个尺码
-grading 14	尺码
-grading 15	尺码
-grading 16	基础码
-grading 17	基础码
-grading 18	显示
-grading 19	在 3D 中
-grading 20	尺码组
-grading 21	名称
-grading 22	重命名
-grading 23	新建组
-grading 24	移除组
-grading 25	移除
-grading 26	在后面插入
-grading 27	新尺码
-grading 28	添加更大尺码
-grading 29	添加更小尺码
-grading 30	裁片
-grading 31	创建尺码
-grading 32	移除放码
-grading 33	放码规则
-grading 34	点
-grading 35	放码量
-grading 36	等差
-grading 37	曲线
-grading 38	档差
-grading 39	剪口
-grading 40	边界
-grading 41	位置
-grading 42	跟随
-grading 43	图案
-grading 44	图案
-grading 45	比例
-grading 46	距起点固定
-grading 47	距终点固定距离
-grading 48	尺寸
-grading 49	公差 ±
-grading 50	名称
-grading 51	添加距离
-grading 52	已保存
-grading 53	所有尺码
-grading 54	新建测量点
-grading 55	每个尺码的缝线
-grading 56	把表格保存为 CSV…
-grading 57	所选边界的长度
-grading 58	两点之间的距离，属于
-grading 59	mm；括号内为与基础码的差值。
-grading 60	服装按单一尺码绘制。列出它的尺码（从小到大），并选择基础码：即裁片绘制时所用的尺码。
-grading 61	基础码必须是所列尺码之一
-grading 62	一个使用相同尺码的新组；在下方把裁片指定给它
-grading 63	裁片绘制时所用的尺码
-grading 64	在此尺码与下一个尺码之间的尺码，其放码量取两者中间值
-grading 65	在此组中对所选裁片放码
-grading 66	每条缝线的两侧在每个尺码中都保持相同长度。
-grading 67	两侧长度不等的缝线在该尺码模拟时会做归拔。
-grading 68	回到单一尺码；撤销可找回尺码和规则
-grading 69	选择一个裁片以查看它的放码规则。
-grading 70	此裁片没有可放码的可编辑轮廓。
-grading 71	所选裁片在另一个尺码组中放码。
-grading 72	相对基础码的放码量，单位 mm：X 为板面横向，Y 为板面纵向。板面上的方块是放码点；圆环跟随其周围的放码点。输入框可接受 10+2 这样的和式。
-grading 73	在 3D 中显示的尺码里移动所选点
-grading 74	选择一个点并显示非基础码的尺码，才能使用箭头。
-grading 75	放码点按自己的规则放码；比例点跟随其周围的放码点
-grading 76	等差：每个尺码相对前一个尺码的放码量，都等于基础码上一档的放码量
-grading 77	每个剪口如何跟随其边界；额外距离使它远离其所保持的端点（比例点保持起点）。
-grading 78	图案跟随裁片。可按尺码添加偏移（mm）或大小（基础的百分比，比例锁定）。
-grading 79	测量点会在每个尺码中读取：请先创建尺码（2D 纸样 › 放码 › 尺码与放码规则）。
-grading 80	还没有测量点。请在下方从选区添加一个。
-grading 81	选择一个裁片（和一个点）可测距离；选择一条或多条边界可测长度。
-grading 82	请先创建尺码：2D 纸样 › 放码 › 尺码与放码规则
-grading 83	请先在板面上选择一个轮廓点
-grading 84	放码点：按自己的规则放码
-grading 85	比例点：跟随其周围的放码点
-grading 86	在 3D 中显示和模拟的尺码；板面编辑的是基础码
-grading 87	在 3D 中显示此尺码
-grading 88	把所有显示的尺码叠加在板面的基础码上
-grading 89	板面和编辑保持在基础码
-grading 90	导出放码规则
-grading 91	放码规则：
-grading 92	条规则
-grading 93	裁片带有放码规则编号，但 DXF 旁边没有 .rul 文件：它们按未放码导入。
-grading 94	导入放码规则
-grading 95	规则表
-grading 96	每个裁片都是一个块，包含裁剪线、缝合线、剪口、布纹线、名称、尺码和数量。曲线按 0.25 mm 以内的精度写成点。放码后的服装以基础码输出，放码规则放在 DXF 旁边的 .rul 文件中。
-grading 97	边界
-grading 98	添加所选边界
-grading 99	清空
-grading 100	添加长度
-grading 101	沿边界累加的长度；裁片之间的空隙不计入
-grading 102	放码：2D 纸样 › 放码 › 尺码与放码规则
-grading 103	尺码 S M L XL，基础码 M
-grading 104	以和式输入放码量：例如 L 码下摆角点横向 10+2 mm
-grading 105	尺码之间等差
-grading 106	从 2D 工具栏在 3D 中显示 XL
-grading 107	垂坠 XL
-grading 108	所有尺码叠加在基础码上
-grading 109	撤销会撤回规则；显示的尺码保持不变
-grading 110	每个尺码的测量点
-grading 111	放码规则
-grading 112	放码点
-grading 113	重命名尺码
-grading 114	重命名尺码组
-grading 115	新建尺码组
-grading 116	移除尺码组
-grading 117	显示尺码
-grading 118	隐藏尺码
-grading 119	插入尺码
-grading 120	添加尺码
-grading 121	移除尺码
-grading 122	指定尺码组
-grading 123	剪口放码
-grading 124	图案放码
-grading 125	添加测量值
-grading 126	重命名测量值
-grading 127	测量值公差
-grading 128	移除测量值
-home 0	主页
-home 1	主页面
-home 2	在 3D 中设计、缝纫并垂坠服装
-home 3	开始
-home 4	新建空项目
-home 5	只有人台 · 绘制或导入你的第一个裁片
-home 6	从模板开始
-home 7	裙子
-home 8	裤子
-home 9	两片式示例，已放在人台上
-home 10	根据人台尺寸打版
-home 11	更多模板…
-home 12	浏览所有内置模板
-home 13	最近的项目
-home 14	还没有最近的项目
-home 15	打开…
-home 16	启动时不显示
-home 17	“窗口 › 主页”可再次显示
-home 18	还没有可模拟的内容 · 绘制裁片或选择一个模板
-home 19	新项目 · 绘制裁片或选择一个模板
-home 20	还没有可导出的内容：项目没有裁片
+key	Cut	裁剪
+key	as drawn	按原图
+key	mirrored	镜像
+key	missing	缺失
+key	Category	类别
+key	Notes for the cutter	给裁剪工的备注
+key	Cut on the fold along	对折裁剪，沿
+key	Back to the piece's cutting data	返回裁片的裁剪信息
+key	How many to cut as drawn, and how many mirrored (the other half of a left/right pair)	按原图裁剪的数量，以及镜像裁剪的数量（左右对的另一半）
+key	The straight boundary the piece is laid on the fold along; the DXF export writes it as the mirror line. The piece stays drawn as a half.	裁片对折时所在的直边；DXF 导出会把它写成镜像线。裁片仍按一半绘制。
+key	What the piece is cut from in the cutting room: shell, lining, interfacing…	裁片在裁剪车间用什么裁剪：大身、里布、衬布…
+key	Cutting data never changes the drape. The DXF-AAMA/ASTM export and the 1:1 print use it.	裁剪信息不会改变垂坠。DXF-AAMA/ASTM 导出和 1:1 打印会用到它。
+key	As drawn, and mirrored (the file's Quantity: R,L). Each piece starts from its cutting data; a change here is for this export only.	按图裁剪，另加镜像（文件中为 Quantity: R,L）。每个裁片以其裁剪信息为准；此处的更改仅用于这次导出。
+key	Each piece is a block with its cut and sew lines, notches, grain line, fold line, buttons as drill holes, name, size, quantity, category and notes. Curves are written as points within 0.25 mm. A graded garment goes out in its base size, with its grade rules in a .rul file beside the DXF.	每个裁片都是一个块，包含裁剪线、缝合线、剪口、布纹线、对折线、纽扣（作为钻孔）、名称、尺码、数量、类别和备注。曲线按 0.25 mm 以内的精度写成点。放码后的服装以基础码输出，放码规则放在 DXF 旁边的 .rul 文件中。
+key	Fit a fabric to a workshop's tests of your own	根据你自己的工坊测试拟合一种面料
+key	2D board	2D 板面
+key	3D view	3D 视图
+key	Command palette	命令面板
+key	Quick actions	快捷操作
+key	Rotate 2D view -15°	旋转 2D 视图 -15°
+key	Rotate 2D view +15°	旋转 2D 视图 +15°
+key	Reset 2D view	重置 2D 视图
+key	Nudge selected points 1 mm	将所选点微移 1 mm
+key	Nudge selected points 10 mm	将所选点微移 10 mm
+key	Undo last polygon point	撤销上一个多边形顶点
+key	Close polygon or finish internal line	闭合多边形或完成内部线
+key	Flip sewing direction	翻转缝纫方向
+key	Toggle seam easing	切换缝线归拔
+key	Create seam	创建缝线
+key	Apply chained seam	应用链式缝线
+key	Switch to Move 3D	切换到 3D 移动
+key	Switch to Rotate 3D	切换到 3D 旋转
+key	Smaller 3D selection brush	缩小 3D 选择画笔
+key	Larger 3D selection brush	放大 3D 选择画笔
+key	Grading	放码
+key	Sizes and grade rules…	尺码与放码规则…
+key	Points of measure (POM)…	测量点（POM）…
+key	Points of measure	测量点
+key	Grade point on / off	放码点：开 / 关
+key	Review all sizes on the board	在板面上检查所有尺码
+key	Next size	下一个尺码
+key	Previous size	上一个尺码
+key	Grading: sizes and grade rules…	放码：尺码与放码规则…
+key	Points of measure (POM): measurements in every size…	测量点（POM）：每个尺码的尺寸…
+key	Grade point: make the selected point a grade point or a proportional one	放码点：把所选点设为放码点或比例点
+key	Grading review: every size laid over the base on the board	放码检查：所有尺码叠加显示在板面的基础码上
+key	Show the next size in 3D	在 3D 中显示下一个尺码
+key	Show the previous size in 3D	在 3D 中显示上一个尺码
+key	Sizes	尺码
+# Shadowed: the grading table's own word for this key; the i18n table's "大小" is the one shown.
+# key	Size	尺码
+key	Base size	基础码
+key	Base	基础码
+key	Shown	显示
+key	In 3D	在 3D 中
+key	Size group	尺码组
+key	name	名称
+key	Rename	重命名
+key	New group	新建组
+key	Remove group	移除组
+key	Insert after	在后面插入
+key	new size	新尺码
+key	Add larger size	添加更大尺码
+key	Add smaller size	添加更小尺码
+key	Create sizes	创建尺码
+key	Remove grading	移除放码
+key	Grade rules	放码规则
+key	Point	点
+key	Grade	放码量
+key	Equal step	等差
+key	Curve	曲线
+# Shadowed: the grading table's own word for this key; the i18n table's "步进" is the one shown.
+# key	Step	档差
+key	Notches	剪口
+key	Boundary	边界
+# Shadowed: the grading table's own word for this key; the i18n table's "放置" is the one shown.
+# key	Place	位置
+key	Follows	跟随
+key	Proportional	比例
+key	Fixed from the start	距起点固定
+key	Fixed distance from the end	距终点固定距离
+key	Measurement	尺寸
+key	Tolerance ±	公差 ±
+key	Add distance	添加距离
+key	Saved	已保存
+key	All sizes	所有尺码
+key	New point of measure	新建测量点
+key	Seams in each size	每个尺码的缝线
+key	Save the table as CSV…	把表格保存为 CSV…
+key	Length of the selected boundaries	所选边界的长度
+key	Distance between two points of	两点之间的距离，属于
+key	mm; in brackets the difference from the base size.	mm；括号内为与基础码的差值。
+key	The garment is drawn in one size. List its sizes, smallest first, and choose the base: the size the pieces are drawn in.	服装按单一尺码绘制。列出它的尺码（从小到大），并选择基础码：即裁片绘制时所用的尺码。
+key	The base size must be one of the sizes	基础码必须是所列尺码之一
+key	A new group with the same sizes; assign pieces to it below	一个使用相同尺码的新组；在下方把裁片指定给它
+key	The size the pieces are drawn in	裁片绘制时所用的尺码
+key	A size between this one and the next, its growths halfway	在此尺码与下一个尺码之间的尺码，其放码量取两者中间值
+key	Grade the selected pieces in this group	在此组中对所选裁片放码
+key	Both sides of every seam keep the same length in every size.	每条缝线的两侧在每个尺码中都保持相同长度。
+key	A seam of unequal sides eases in that size when simulated.	两侧长度不等的缝线在该尺码模拟时会做归拔。
+key	Back to one size; Undo brings the sizes and rules back	回到单一尺码；撤销可找回尺码和规则
+key	Select a piece to see its grade rules.	选择一个裁片以查看它的放码规则。
+key	This piece has no editable outline to grade.	此裁片没有可放码的可编辑轮廓。
+key	The selected piece is graded in another size group.	所选裁片在另一个尺码组中放码。
+key	Growth from the base size, mm: X across, Y down the board. Squares on the board are grade points; rings follow the grade points around them. Fields take sums such as 10+2.	相对基础码的放码量，单位 mm：X 为板面横向，Y 为板面纵向。板面上的方块是放码点；圆环跟随其周围的放码点。输入框可接受 10+2 这样的和式。
+key	Move the selected point in the size shown in 3D	在 3D 中显示的尺码里移动所选点
+key	Select a point and show a size other than the base to use the arrows.	选择一个点并显示非基础码的尺码，才能使用箭头。
+key	A grade point grows by its own rule; a proportional point follows the grade points around it	放码点按自己的规则放码；比例点跟随其周围的放码点
+key	Equal step: every size grows from the one before by what the size above the base grows	等差：每个尺码相对前一个尺码的放码量，都等于基础码上一档的放码量
+key	How each notch follows its boundary; the extra distance moves it away from the end it keeps (from the start for proportional ones).	每个剪口如何跟随其边界；额外距离使它远离其所保持的端点（比例点保持起点）。
+key	Graphics follow the piece. Add an offset (mm) or a size (% of the base, proportions locked) per size.	图案跟随裁片。可按尺码添加偏移（mm）或大小（基础的百分比，比例锁定）。
+key	Points of measure are read in every size: create sizes first (2D Pattern › Grading › Sizes and grade rules).	测量点会在每个尺码中读取：请先创建尺码（2D 纸样 › 放码 › 尺码与放码规则）。
+key	No points of measure yet. Add one from the selection below.	还没有测量点。请在下方从选区添加一个。
+key	Select a piece (and a point) for a distance; select one or more boundaries for a length.	选择一个裁片（和一个点）可测距离；选择一条或多条边界可测长度。
+key	Create sizes first: 2D Pattern › Grading › Sizes and grade rules	请先创建尺码：2D 纸样 › 放码 › 尺码与放码规则
+key	Select a contour point on the board first	请先在板面上选择一个轮廓点
+key	Grade point: it grows by its own rule	放码点：按自己的规则放码
+key	Proportional point: it follows the grade points around it	比例点：跟随其周围的放码点
+key	The size shown and simulated in 3D; the board edits the base size	在 3D 中显示和模拟的尺码；板面编辑的是基础码
+key	Show this size in 3D	在 3D 中显示此尺码
+key	Lay every shown size over the base on the board	把所有显示的尺码叠加在板面的基础码上
+key	the board and edits stay in the base size	板面和编辑保持在基础码
+key	Grade rules out	导出放码规则
+key	Grade rules: 	放码规则：
+key	rules	条规则
+key	The pieces carry grade rule numbers, but no .rul file is beside the DXF: they come in ungraded.	裁片带有放码规则编号，但 DXF 旁边没有 .rul 文件：它们按未放码导入。
+key	Import the grade rules	导入放码规则
+key	Rule table	规则表
+key	Each piece is a block with its cut and sew lines, notches, grain line, name, size and quantity. Curves are written as points within 0.25 mm. A graded garment goes out in its base size, with its grade rules in a .rul file beside the DXF.	每个裁片都是一个块，包含裁剪线、缝合线、剪口、布纹线、名称、尺码和数量。曲线按 0.25 mm 以内的精度写成点。放码后的服装以基础码输出，放码规则放在 DXF 旁边的 .rul 文件中。
+key	Boundaries	边界
+key	Add the selected boundary	添加所选边界
+# Shadowed: the grading table's own word for this key; the i18n table's "清除" is the one shown.
+# key	Clear	清空
+key	Add length	添加长度
+key	Length along the boundaries, added up; the gaps between pieces are not counted	沿边界累加的长度；裁片之间的空隙不计入
+key	Grading: 2D Pattern › Grading › Sizes and grade rules	放码：2D 纸样 › 放码 › 尺码与放码规则
+key	Sizes S M L XL, base M	尺码 S M L XL，基础码 M
+key	Type a growth as a sum: 10+2 mm across for the hem's corner in L	以和式输入放码量：例如 L 码下摆角点横向 10+2 mm
+key	An equal step between sizes	尺码之间等差
+key	Show XL in 3D from the 2D bar	从 2D 工具栏在 3D 中显示 XL
+key	Drape XL	垂坠 XL
+key	Every size over the base	所有尺码叠加在基础码上
+key	Undo takes the rules back; the size on show stays	撤销会撤回规则；显示的尺码保持不变
+key	Points of measure in every size	每个尺码的测量点
+key	Grade rule	放码规则
+key	Grade point	放码点
+key	Rename size	重命名尺码
+key	Rename size group	重命名尺码组
+key	New size group	新建尺码组
+key	Remove size group	移除尺码组
+key	Show size	显示尺码
+key	Hide size	隐藏尺码
+key	Insert size	插入尺码
+key	Add size	添加尺码
+key	Remove size	移除尺码
+key	Assign size group	指定尺码组
+key	Notch grading	剪口放码
+key	Graphic grading	图案放码
+key	Add measurement	添加测量值
+key	Rename measurement	重命名测量值
+key	Measurement tolerance	测量值公差
+key	Remove measurement	移除测量值
+key	Home	主页
+key	Home screen	主页面
+key	Design, sew and drape garments in 3D	在 3D 中设计、缝纫并垂坠服装
+key	Begin	开始
+key	New empty project	新建空项目
+key	The avatar alone · draw or import your first piece	只有人台 · 绘制或导入你的第一个裁片
+key	From a template	从模板开始
+key	Skirt	裙子
+key	Trousers	裤子
+key	The two-piece example, placed on the avatar	两片式示例，已放在人台上
+key	Drafted from the avatar's measurements	根据人台尺寸打版
+key	More templates…	更多模板…
+key	Browse every bundled template	浏览所有内置模板
+key	Recent projects	最近的项目
+key	No recent projects yet	还没有最近的项目
+key	Open…	打开…
+key	Don't show at startup	启动时不显示
+key	Window › Home shows this again	“窗口 › 主页”可再次显示
+key	Nothing to simulate yet · draw a piece or pick a template	还没有可模拟的内容 · 绘制裁片或选择一个模板
+key	New project · draw a piece or pick a template	新项目 · 绘制裁片或选择一个模板
+key	Nothing to export yet: the project has no pieces	还没有可导出的内容：项目没有裁片

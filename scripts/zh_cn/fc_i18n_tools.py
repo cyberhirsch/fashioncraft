@@ -1,26 +1,30 @@
-"""Tools for FashionCraft's hand-written interface translations.
+"""Tools for FashionCraft's hand-written Chinese interface text.
 
-    python -I fc_i18n_tools.py extract REPO_DIR OUT_JSON
-        The Spanish tables (i18n::spanish, grading_ui::spanish, home::spanish, STATUS_TEMPLATES)
-        as a JSON list: table, idx, key, es, key_src, file, line.
-    python -I fc_i18n_tools.py work IN_JSON OUT_TSV
-        One line per entry for translating: table, idx, English, Spanish.
-    python -I fc_i18n_tools.py check REPO_DIR ZH_DIR_OR_FILE [--extras-only]
-        Report missing, extra, duplicated or malformed Chinese lines. One file with
-        `--extras-only` checks what it adds alone. ZH_DIR/*.tsv hold one line
-        per string: `table idx<TAB>Chinese`, or `extra <English><TAB>Chinese` for a key of the
-        Chinese table alone: the values the status templates fill in, and the interface text
-        drawn where no `Language` value is at hand (`i18n::tr_ui`, `i18n::trf!`).
-    python -I fc_i18n_tools.py generate REPO_DIR ZH_DIR OUT_RS
-        Write the Rust source of the Chinese table from the checked lines, then rustfmt it.
-    python -I fc_i18n_tools.py lookup REPO ZH_DIR IN_TXT
-        For each line of IN_TXT, an English text (`\n` for a line break): its Chinese when the
-        tables have it, else MISSING. To translate only what is not there yet.
+Every line of `ZH_DIR/*.tsv` is one translation keyed by its exact English text, never by a
+position in a table, so a Spanish table can grow or be reordered without moving a translation:
 
-`key_src` is the key's own source text (its Rust literal), copied into the generated match so the
-Chinese table is keyed by exactly the bytes the Spanish one is.
+    key<TAB>English<TAB>Chinese      a key of the Spanish tables (i18n, grading_ui, home)
+    status<TAB>English<TAB>Chinese   a status template of `i18n::STATUS_TEMPLATES`
+    extra<TAB>English<TAB>Chinese    text the Spanish tables lack: a value a status template
+                                     fills in, or text drawn through `i18n::tr_ui`/`i18n::trf!`
+
+English and Chinese are written on one line: `\n` is a line break, `\t` a tab and `\\` a
+backslash. A line starting with `#` is a comment. A key the Spanish tables no longer have stays
+valid: the code may still draw it, and it is never lost.
+
+    python3 -I fc_i18n_tools.py check REPO_DIR ZH_DIR [--strict-complete]
+        Validate the lines (placeholders, control characters, double spaces, half-width
+        punctuation beside Chinese, duplicate keys) and print the coverage. Exits non-zero on a
+        validation error, or with `--strict-complete` when an entry still falls back to English.
+    python3 -I fc_i18n_tools.py missing REPO_DIR ZH_DIR
+        The entries of the Spanish tables and the literals of `tr_ui(..)`/`trf!(..)` that have
+        no Chinese yet, as TSV lines ready to translate (the Chinese column empty).
+    python3 -I fc_i18n_tools.py generate REPO_DIR ZH_DIR OUT_RS
+        Write the Rust source of the Chinese table (`src/atelier/chinese.rs`) from the lines,
+        then rustfmt it. An entry without Chinese is left out: it falls back to English.
+    python3 -I fc_i18n_tools.py lookup REPO_DIR ZH_DIR IN_TXT
+        For each line of IN_TXT, an English text in its one-line form: its Chinese, or MISSING.
 """
-import json
 import re
 import subprocess
 import sys
@@ -212,6 +216,7 @@ TABLES = [
     # table, file, head, kind
     ("status", "src/atelier/i18n.rs", "const STATUS_TEMPLATES: &[(&str, &str)]", "tuples"),
     ("i18n", "src/atelier/i18n.rs", "fn spanish(", "arms"),
+    ("i18n", "src/atelier/i18n.rs", "fn ux_spanish(", "arms"),
     ("grading", "src/atelier/grading_ui.rs", "pub(super) fn spanish(", "arms"),
     ("home", "src/atelier/home.rs", "pub(super) fn spanish(", "arms"),
 ]
@@ -225,11 +230,8 @@ def extract(repo):
         tokens, lo, hi = body_bounds(src, head)
         consts = string_consts(src)
         rows = tuples(tokens, lo, hi) if kind == "tuples" else match_arms(tokens, lo, hi, consts, rel)
-        for idx, (key, key_src, es, es_src, line) in enumerate(rows):
-            entries.append({
-                "table": table, "idx": idx, "key": key, "es": es,
-                "key_src": key_src, "es_src": es_src, "file": rel, "line": line,
-            })
+        for key, key_src, es, es_src, line in rows:
+            entries.append({"table": table, "key": key, "es": es, "file": rel, "line": line})
     return entries
 
 
@@ -251,15 +253,11 @@ def from_one_line(text):
     return "".join(out)
 
 
-def write_work(entries, out):
-    lines = []
-    for e in entries:
-        lines.append("\t".join([e["table"], str(e["idx"]), one_line(e["key"]), one_line(e["es"])]))
-    Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
 IDENTICAL_OK = {"OBJ…", "FBX…", "glTF…", "Alembic…", "USD…", "glTF / GLB…", "English", "Español",
                 "Gizmo", "A4", "A3", "Letter", "UV"}
+KINDS = ("key", "status", "extra")
+# The source files whose `tr_ui("…")` and `trf!("…")` literals are interface text.
+WRAPPED_SOURCES = ("src/atelier.rs", "src/atelier/*.rs", "src/bin/fashioncraft.rs")
 
 
 def placeholders(text):
@@ -276,44 +274,121 @@ HALF_WIDTH = re.compile(
 
 
 def read_zh(zh_dir):
-    """(table, idx) -> (Chinese, file, line); the extra keys as entries; the malformed lines reported.
-
-    A line is `table idx<TAB>Chinese`, or `extra <English><TAB>Chinese` for a key the Spanish
-    tables lack: the values the status templates fill in, such as "subtract" or "left hand",
-    and the text drawn where no `Language` value is at hand, with its format strings, whose
-    Chinese keeps a `{}` for every value in the same order. A key and a Chinese text are each
-    written on one line: `\\n` is a line break, `\\t` a tab and `\\\\` a backslash.
-    """
-    found, extras, problems = {}, [], []
-    paths = [Path(zh_dir)] if Path(zh_dir).is_file() else sorted(Path(zh_dir).glob("*.tsv"))
-    for path in paths:
+    """The translation lines in file order, as dicts (kind, key, zh, file, line), and the lines
+    that are not `kind<TAB>English<TAB>Chinese`."""
+    rows, problems = [], []
+    for path in sorted(Path(zh_dir).glob("*.tsv")):
         for no, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
             line = line.rstrip("\r")
             if not line.strip() or line.startswith("#"):
                 continue
             parts = line.split("\t")
-            if len(parts) != 2:
-                problems.append(f"{path.name}:{no}: not two tab-separated fields: {line[:60]!r}")
+            if len(parts) != 3 or parts[0] not in KINDS:
+                problems.append(f"{path.name}:{no}: not 'key|status|extra<TAB>English<TAB>Chinese': "
+                                f"{line[:60]!r}")
                 continue
-            head, text = parts[0].strip(), from_one_line(parts[1])
-            if head.startswith("extra "):
-                # The key as the code reads it, named by its one-line form.
-                english = from_one_line(head[6:])
-                if not english.strip():
-                    problems.append(f"{path.name}:{no}: empty extra key: {line[:60]!r}")
-                extras.append({"table": "extra", "idx": one_line(english), "key": english,
-                               "required": False})
-                key = ("extra", one_line(english))
-            else:
-                table, _, idx = head.partition(" ")
-                if not idx.isdigit():
-                    problems.append(f"{path.name}:{no}: not 'table idx' or 'extra text': {line[:60]!r}")
+            kind, english, chinese = parts[0], from_one_line(parts[1]), from_one_line(parts[2])
+            if not english.strip():
+                problems.append(f"{path.name}:{no}: empty English key")
+                continue
+            rows.append({"kind": kind, "key": english, "zh": chinese, "file": path.name, "line": no})
+    return rows, problems
+
+
+def validate(rows):
+    """What is wrong with the lines: a duplicate key, a placeholder lost or malformed, a control
+    character, a double space, half-width punctuation by a Chinese character, and the like."""
+    problems, seen = [], {}
+    for r in rows:
+        where = f"{r['file']}:{r['line']}"
+        key, text = r["key"], r["zh"]
+        # `key` and `extra` lines share one table (the match of `chinese()`); `status` lines
+        # make the template table.
+        space = "status" if r["kind"] == "status" else "text"
+        if (space, key) in seen:
+            problems.append(f"{where}: duplicate key {one_line(key)[:60]!r} (first at {seen[space, key]})")
+        else:
+            seen[space, key] = where
+        if not text.strip():
+            problems.append(f"{where}: empty Chinese for {one_line(key)[:60]!r}")
+            continue
+        # As many values in the Chinese, each as a plain `{}`.
+        if len(placeholders(key)) != text.count("{}") or any(p != "{}" for p in placeholders(text)):
+            problems.append(f"{where}: values {len(placeholders(key))} -> {text.count('{}')}: "
+                            f"{one_line(key)[:50]!r} = {text[:40]!r}")
+        if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text):
+            problems.append(f"{where}: control character")
+        if text != text.strip() and key == key.strip():
+            problems.append(f"{where}: leading or trailing whitespace: {text!r}")
+        if text == key and text not in IDENTICAL_OK:
+            problems.append(f"{where}: same as English: {text[:60]!r}")
+        if re.search(r"\u3000|(?<=[\u4e00-\u9fff])[ ,;:](?=[\u4e00-\u9fff])", text):
+            problems.append(f"{where}: ASCII space or punctuation between Chinese characters: {text[:60]!r}")
+        if re.search(r"  +", text) and "  " not in key:
+            problems.append(f"{where}: double space: {text[:60]!r}")
+        if HALF_WIDTH.search(text):
+            problems.append(f"{where}: half-width punctuation by a Chinese character: {text[:60]!r}")
+    return problems
+
+
+def wrapped_literals(repo):
+    """The first literal of every `tr_ui("…")` and `trf!("…")` of the interface sources, past
+    their test modules, as (English, file, line), each text once."""
+    found, seen = [], set()
+    for pattern in WRAPPED_SOURCES:
+        for path in sorted(Path(repo).glob(pattern)):
+            rel = path.relative_to(repo).as_posix()
+            if rel.endswith("/chinese.rs"):
+                continue
+            src = path.read_text(encoding="utf-8")
+            cut = re.search(r"#\[cfg\(test\)\]\s*mod tests\b", src)
+            tokens = lex(src[:cut.start()] if cut else src)
+            for k, t in enumerate(tokens[:-3]):
+                if t[0] != "ident":
                     continue
-                key = (table, int(idx))
-            if key in found:
-                problems.append(f"{path.name}:{no}: {key} given twice")
-            found[key] = (text, path.name, no)
-    return found, extras, problems
+                if t[1] == "tr_ui" and tokens[k + 1][:2] == ("punct", "("):
+                    lit = tokens[k + 2]
+                elif t[1] == "trf" and tokens[k + 1][:2] == ("punct", "!") \
+                        and tokens[k + 2][:2] == ("punct", "("):
+                    lit = tokens[k + 3]
+                else:
+                    continue
+                if lit[0] == "str" and lit[2].strip() and lit[2] not in seen:
+                    seen.add(lit[2])
+                    found.append((lit[2], rel, lit[3]))
+    return found
+
+
+def missing(repo, rows):
+    """The text the interface has that no line translates yet, as (kind, English, where): the
+    entries of the Spanish tables, then the wrapped literals the tables lack."""
+    text_keys = {r["key"] for r in rows if r["kind"] != "status"}
+    status_keys = {r["key"] for r in rows if r["kind"] == "status"}
+    out, seen = [], set()
+    entries = extract(repo)
+    for e in entries:
+        kind = "status" if e["table"] == "status" else "key"
+        done = status_keys if kind == "status" else text_keys
+        if e["key"] in done or (kind, e["key"]) in seen:
+            continue
+        seen.add((kind, e["key"]))
+        out.append((kind, e["key"], f"{e['file']}:{e['line']}"))
+    spanish = {e["key"] for e in entries if e["table"] != "status"}
+    for english, rel, line in wrapped_literals(repo):
+        if english in text_keys or english in spanish or ("extra", english) in seen:
+            continue
+        seen.add(("extra", english))
+        out.append(("extra", english, f"{rel}:{line}"))
+    return out
+
+
+def coverage(repo, rows):
+    """(Spanish entries with Chinese, Spanish entries, entries falling back to English)."""
+    text_keys = {r["key"] for r in rows if r["kind"] != "status"}
+    status_keys = {r["key"] for r in rows if r["kind"] == "status"}
+    entries = {("status" if e["table"] == "status" else "key", e["key"]) for e in extract(repo)}
+    done = sum(key in (status_keys if kind == "status" else text_keys) for kind, key in entries)
+    return done, len(entries), len(missing(repo, rows))
 
 
 def rust_string(text):
@@ -322,76 +397,25 @@ def rust_string(text):
     return f'"{text}"'
 
 
-def check(repo, entries, zh_dir, extras_only=False):
-    """The Chinese lines with the entries they translate (the Spanish tables, then the extra
-    keys), and what is wrong with them. `extras_only` reads one file of extra keys alone, as
-    while they are being written."""
-    zh, extras, problems = read_zh(zh_dir)
-    for e in entries:
-        e["required"] = not extras_only
-    entries = entries + extras
-    missing = [e for e in entries if e["required"] and (e["table"], e["idx"]) not in zh]
-    for e in missing:
-        problems.append(f"missing {e['table']} {e['idx']}: {one_line(e['key'])[:70]}")
-    known = {(e["table"], e["idx"]) for e in entries}
-    for k in sorted(zh):
-        if k not in known and not extras_only:
-            problems.append(f"extra {k[0]} {k[1]}: not a key to translate")
-    # An extra the Spanish tables have a key of would say it twice.
-    table_keys = {e["key"] for e in entries if e["table"] != "extra"}
-    for e in extras:
-        if e["key"] in table_keys:
-            problems.append(f"extra {one_line(e['key'])[:60]!r}: already a key of the Spanish tables")
-    for e in entries:
-        got = zh.get((e["table"], e["idx"]))
-        if got is None:
-            continue
-        where = f"{e['table']} {e['idx']}"
-        text = got[0]
-        if not text.strip():
-            problems.append(f"empty {where}")
-        # As many values in the Chinese, each as a plain `{}`.
-        if len(placeholders(e["key"])) != text.count("{}") or any(p != "{}" for p in placeholders(text)):
-            problems.append(f"{where}: values {len(placeholders(e['key']))} -> {text.count('{}')}: "
-                            f"{one_line(e['key'])[:50]!r} = {text[:40]!r}")
-        if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text):
-            problems.append(f"{where}: control character")
-        if text != text.strip() and e["key"] == e["key"].strip():
-            problems.append(f"{where}: leading or trailing whitespace: {text!r}")
-        if text == e["key"] and text not in IDENTICAL_OK:
-            problems.append(f"{where}: same as English: {text[:60]!r}")
-        if re.search(r"\u3000|(?<=[\u4e00-\u9fff])[ ,;:](?=[\u4e00-\u9fff])", text):
-            problems.append(f"{where}: ASCII space or punctuation between Chinese characters: {text[:60]!r}")
-        if re.search(r"  +", text) and "  " not in e["key"]:
-            problems.append(f"{where}: double space")
-        if HALF_WIDTH.search(text):
-            problems.append(f"{where}: half-width punctuation by a Chinese character: {text[:60]!r}")
-    return entries, zh, problems
-
-
-def generate(entries, zh, out_path):
-    """The Rust module: one match in the Spanish lookup order (grading, home, the rest, the
-    extra keys), a key kept once; the status templates; the templates of the extra keys."""
-    by_table, seen = {}, set()
-    for e in entries:
-        if e["key"] not in seen:
-            seen.add(e["key"])
-            by_table.setdefault(e["table"], []).append(e)
+def generate(rows, out_path):
+    """The Rust module: one match of every `key` and `extra` line; the status templates; the
+    `extra` lines with values as templates, the longest first. Lines in file order."""
     out = [
         "//! Chinese (Simplified) interface text, keyed by the English as the Spanish tables are.",
+        "//! Generated by `scripts/zh_cn/fc_i18n_tools.py generate` from `scripts/zh_cn/zh/*.tsv`:",
+        "//! edit those, not this file. Text without a line here falls back to English.",
         "//!",
-        "//! [`chinese`] holds the grading, home and general text in one table, in the order the",
-        "//! Spanish lookup tries theirs, and the keys of the Chinese table alone;",
-        "//! [`STATUS_TEMPLATES`] the status messages that carry values; [`TEMPLATES`] the other",
-        "//! messages with values, keyed by their format string.",
+        "//! [`chinese`] holds the text of the Spanish tables (grading, home, general) and the keys",
+        "//! of the Chinese table alone; [`STATUS_TEMPLATES`] the status messages that carry values;",
+        "//! [`TEMPLATES`] the other messages with values, keyed by their format string.",
         "",
         "/// Chinese for the interface; `None` for text that is not its own.",
         "pub(super) fn chinese(text: &str) -> Option<&'static str> {",
         "    Some(match text {",
     ]
-    for table in ("grading", "home", "i18n", "extra"):
-        for e in by_table.get(table, []):
-            out.append(f"        {rust_string(e['key'])} => {rust_string(zh[(table, e['idx'])][0])},")
+    for r in rows:
+        if r["kind"] != "status":
+            out.append(f"        {rust_string(r['key'])} => {rust_string(r['zh'])},")
     out += [
         "        _ => return None,",
         "    })",
@@ -401,8 +425,9 @@ def generate(entries, zh, out_path):
         "/// is in the translation, in the same order.",
         "pub(super) const STATUS_TEMPLATES: &[(&str, &str)] = &[",
     ]
-    for e in by_table["status"]:
-        out.append(f"        ({rust_string(e['key'])}, {rust_string(zh[('status', e['idx'])][0])}),")
+    for r in rows:
+        if r["kind"] == "status":
+            out.append(f"        ({rust_string(r['key'])}, {rust_string(r['zh'])}),")
     out += [
         "];",
         "",
@@ -411,9 +436,9 @@ def generate(entries, zh, out_path):
         "/// same order. The longest first: the most particular match wins.",
         "pub(super) const TEMPLATES: &[(&str, &str)] = &[",
     ]
-    templates = [e for e in by_table.get("extra", []) if placeholders(e["key"])]
-    for e in sorted(templates, key=lambda e: -len(e["key"])):
-        out.append(f"        ({rust_string(e['key'])}, {rust_string(zh[('extra', e['idx'])][0])}),")
+    templates = [r for r in rows if r["kind"] == "extra" and placeholders(r["key"])]
+    for r in sorted(templates, key=lambda r: -len(r["key"])):
+        out.append(f"        ({rust_string(r['key'])}, {rust_string(r['zh'])}),")
     out += ["];", "", TAIL]
     Path(out_path).write_text("\n".join(out), encoding="utf-8", newline="\n")
     # The long arms as the Spanish tables lay them out, on a line of their own.
@@ -549,38 +574,44 @@ mod tests {
 '''
 
 
-if __name__ == "__main__":
-    # The console's code page is not UTF-8: write UTF-8 whatever it is.
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    command, *args = sys.argv[1:]
-    if command == "extract":
-        entries = extract(args[0])
-        Path(args[1]).write_text(json.dumps(entries, ensure_ascii=False, indent=0), encoding="utf-8")
-        total = sum(len(e["key"]) for e in entries)
-        print(f"{len(entries)} entries, {total} English characters; "
-              + ", ".join(f"{t} {sum(e['table'] == t for e in entries)}" for t, _, _, _ in TABLES))
-    elif command == "work":
-        write_work(json.loads(Path(args[0]).read_text(encoding="utf-8")), args[1])
-    elif command == "check":
-        entries, zh, problems = check(args[0], extract(args[0]), args[1], "--extras-only" in args)
-        print(f"{len(zh)} Chinese lines for {sum(e['required'] for e in entries)} Spanish entries "
-              f"({sum(len(e['key']) for e in entries)} English characters)")
+def main(argv):
+    if len(argv) < 3:
+        sys.exit(__doc__)
+    command, repo, zh_dir, *more = argv
+    rows, problems = read_zh(zh_dir)
+    problems += validate(rows)
+    if command == "check":
+        done, total, fallback = coverage(repo, rows)
+        print(f"{done} translated / {total} Spanish entries, "
+              f"{fallback} new entries falling back to English")
         for p in problems:
             print(p)
-        print("OK" if not problems else f"{len(problems)} problems")
-    elif command == "generate":
-        entries, zh, problems = check(args[0], extract(args[0]), args[1])
         if problems:
+            sys.exit(f"{len(problems)} problems")
+        if "--strict-complete" in more and fallback:
+            sys.exit(f"{fallback} entries without Chinese (--strict-complete)")
+        print("OK")
+    elif command == "missing":
+        for kind, english, where in missing(repo, rows):
+            print(f"{kind}\t{one_line(english)}\t")
+    elif command == "generate":
+        if problems:
+            for p in problems:
+                print(p)
             sys.exit(f"{len(problems)} problems; nothing generated")
-        out_path = args[2]
-        generate(entries, zh, out_path)
-        print(f"wrote {out_path}")
+        generate(rows, more[0])
+        print(f"wrote {more[0]}")
     elif command == "lookup":
-        entries, zh, _ = check(args[0], extract(args[0]), args[1])
-        chinese = {e["key"]: zh[(e["table"], e["idx"])][0] for e in entries if (e["table"], e["idx"]) in zh}
-        for line in Path(args[2]).read_text(encoding="utf-8").split("\n"):
+        chinese = {r["key"]: r["zh"] for r in rows}
+        for line in Path(more[0]).read_text(encoding="utf-8").split("\n"):
             if line.strip():
                 english = from_one_line(line.strip("\r"))
                 print(f"{one_line(english)}\t{chinese.get(english, 'MISSING')}")
     else:
         sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    # A console whose code page is not UTF-8 still gets UTF-8.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    main(sys.argv[1:])
