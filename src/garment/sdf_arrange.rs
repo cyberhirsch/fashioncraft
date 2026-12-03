@@ -13,9 +13,10 @@ use crate::{
 };
 use glam::{DVec2, DVec3};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     f64::consts::TAU,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 /// Minimum open seam 3D gap (metres) that triggers the gentle implicit seam stiffness ramp.
@@ -40,6 +41,8 @@ pub struct ArrangeOptions {
     pub max_iterations: usize,
     /// Maximum local clearance retries when `VbdSolver::new` reports a remaining conflict.
     pub max_retries: usize,
+    /// Optional wall-clock limit across the entire separation pass.
+    pub max_wall_time: Option<Duration>,
 }
 
 impl ArrangeOptions {
@@ -55,6 +58,7 @@ impl ArrangeOptions {
             contact_radius_m: r,
             max_iterations: 16,
             max_retries: 4,
+            max_wall_time: None,
         }
     }
 }
@@ -1208,21 +1212,209 @@ pub fn lay_up(
 // Coupled OGC separator (`separate_for_ogc`)
 // ---------------------------------------------------------------------------------------
 
-fn seam_exclusions(garment: &CompiledGarment) -> BTreeSet<[usize; 2]> {
-    let mut excluded = BTreeSet::new();
-    for seam in &garment.seams {
-        for sample in &seam.samples {
-            for (a, wa) in &sample.point.terms {
-                for (b, wb) in &sample.point.terms {
-                    if wa * wb < 0.0 {
-                        excluded.insert([(*a).min(*b), (*a).max(*b)]);
+/// Compact adjacency lookup of seam-excluded vertex pairs (`min(u, v) -> sorted max(u, v)`).
+struct ExcludedPairs {
+    by_min: Vec<Vec<u32>>,
+}
+
+impl ExcludedPairs {
+    fn from_garment(garment: &CompiledGarment) -> Self {
+        let n = garment.mesh.uv.len();
+        let mut by_min = vec![Vec::new(); n];
+        let mut push_pair = |a: usize, b: usize| {
+            if a == b || a >= n || b >= n {
+                return;
+            }
+            let (lo, hi) = (a.min(b), a.max(b));
+            if let Ok(hi_u32) = u32::try_from(hi) {
+                by_min[lo].push(hi_u32);
+            }
+        };
+        for seam in &garment.seams {
+            for sample in &seam.samples {
+                for &(a, wa) in &sample.point.terms {
+                    for &(b, wb) in &sample.point.terms {
+                        if wa * wb < 0.0 {
+                            push_pair(a, b);
+                        }
+                    }
+                }
+            }
+            for [a, b] in seam.contact_exclusions() {
+                push_pair(a, b);
+            }
+        }
+        for row in &mut by_min {
+            row.sort_unstable();
+            row.dedup();
+        }
+        Self { by_min }
+    }
+
+    fn contains(&self, a: usize, b: usize) -> bool {
+        let (lo, hi) = (a.min(b), a.max(b));
+        let Ok(hi_u32) = u32::try_from(hi) else {
+            return false;
+        };
+        self.by_min
+            .get(lo)
+            .is_some_and(|row| row.binary_search(&hi_u32).is_ok())
+    }
+}
+
+fn seam_exclusions(garment: &CompiledGarment) -> ExcludedPairs {
+    ExcludedPairs::from_garment(garment)
+}
+
+/// Conservative uniform-grid spatial index over one panel's triangle AABBs.
+///
+/// Triangles whose AABB spans more than `MAX_CELLS_PER_BOX` grid cells are recorded in
+/// `oversized` and always tested, preserving 100% of AABB overlaps relative to brute force.
+struct PanelTriGrid {
+    boxes: Vec<Aabb>,
+    cells: HashMap<[i32; 3], Vec<u32>>,
+    oversized: Vec<u32>,
+}
+
+#[derive(Default)]
+struct GridScratch {
+    buf: Vec<u32>,
+    stamp: u32,
+}
+
+impl PanelTriGrid {
+    const CELL_SIZE_M: f64 = 0.04;
+    const INV_CELL_SIZE: f64 = 1.0 / Self::CELL_SIZE_M;
+    const MAX_CELLS_PER_BOX: i64 = 64;
+
+    fn cell_coord(x: f64) -> Option<i32> {
+        if !x.is_finite() {
+            return None;
+        }
+        let scaled = (x * Self::INV_CELL_SIZE).floor();
+        if scaled < i32::MIN as f64 || scaled > i32::MAX as f64 {
+            None
+        } else {
+            Some(scaled as i32)
+        }
+    }
+
+    fn cell_bounds(box3: Aabb) -> Option<([i32; 3], [i32; 3], i64)> {
+        let min_c = [
+            Self::cell_coord(box3.lo.x)?,
+            Self::cell_coord(box3.lo.y)?,
+            Self::cell_coord(box3.lo.z)?,
+        ];
+        let max_c = [
+            Self::cell_coord(box3.hi.x)?,
+            Self::cell_coord(box3.hi.y)?,
+            Self::cell_coord(box3.hi.z)?,
+        ];
+        let dx = i64::from(max_c[0]) - i64::from(min_c[0]) + 1;
+        let dy = i64::from(max_c[1]) - i64::from(min_c[1]) + 1;
+        let dz = i64::from(max_c[2]) - i64::from(min_c[2]) + 1;
+        if dx <= 0 || dy <= 0 || dz <= 0 {
+            return None;
+        }
+        let count = dx.saturating_mul(dy).saturating_mul(dz);
+        Some((min_c, max_c, count))
+    }
+
+    fn build(garment: &CompiledGarment, x: &[DVec3], panel_idx: usize) -> Self {
+        let tris = &garment.mesh.triangles[garment.panels[panel_idx].triangles.clone()];
+        let mut boxes = Vec::with_capacity(tris.len());
+        let mut cells: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
+        let mut oversized = Vec::new();
+        for (i, t) in tris.iter().enumerate() {
+            let b = Aabb::from_points(t.vertices.map(|v| x[v]));
+            boxes.push(b);
+            let Ok(idx) = u32::try_from(i) else {
+                continue;
+            };
+            match Self::cell_bounds(b) {
+                Some((min_c, max_c, count)) if count <= Self::MAX_CELLS_PER_BOX => {
+                    for ix in min_c[0]..=max_c[0] {
+                        for iy in min_c[1]..=max_c[1] {
+                            for iz in min_c[2]..=max_c[2] {
+                                cells.entry([ix, iy, iz]).or_default().push(idx);
+                            }
+                        }
+                    }
+                }
+                _ => oversized.push(idx),
+            }
+        }
+        Self {
+            boxes,
+            cells,
+            oversized,
+        }
+    }
+
+    /// Invoke `pred(qi)` for each triangle whose AABB overlaps `query`, stopping early if `pred`
+    /// returns `true`. Returns `true` iff any call returned `true`.
+    fn any_overlapping(
+        &self,
+        query: Aabb,
+        scratch: &mut GridScratch,
+        mut pred: impl FnMut(usize) -> bool,
+    ) -> bool {
+        if self.boxes.is_empty() {
+            return false;
+        }
+        let Some((min_c, max_c, count)) = Self::cell_bounds(query) else {
+            return (0..self.boxes.len()).any(|qi| query.overlaps(self.boxes[qi]) && pred(qi));
+        };
+        if count > Self::MAX_CELLS_PER_BOX {
+            return (0..self.boxes.len()).any(|qi| query.overlaps(self.boxes[qi]) && pred(qi));
+        }
+        if scratch.buf.len() < self.boxes.len() {
+            scratch.buf.resize(self.boxes.len(), 0);
+        }
+        scratch.stamp = scratch.stamp.wrapping_add(1);
+        if scratch.stamp == 0 {
+            scratch.buf.fill(0);
+            scratch.stamp = 1;
+        }
+        let s = scratch.stamp;
+        for &qi_u32 in &self.oversized {
+            let qi = qi_u32 as usize;
+            scratch.buf[qi] = s;
+            if query.overlaps(self.boxes[qi]) && pred(qi) {
+                return true;
+            }
+        }
+        for ix in min_c[0]..=max_c[0] {
+            for iy in min_c[1]..=max_c[1] {
+                for iz in min_c[2]..=max_c[2] {
+                    if let Some(bucket) = self.cells.get(&[ix, iy, iz]) {
+                        for &qi_u32 in bucket {
+                            let qi = qi_u32 as usize;
+                            if scratch.buf[qi] != s {
+                                scratch.buf[qi] = s;
+                                if query.overlaps(self.boxes[qi]) && pred(qi) {
+                                    return true;
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+        false
     }
-    excluded.extend(garment.seams.iter().flat_map(|s| s.contact_exclusions()));
-    excluded
+
+    fn for_each_overlapping(
+        &self,
+        query: Aabb,
+        scratch: &mut GridScratch,
+        mut f: impl FnMut(usize),
+    ) {
+        self.any_overlapping(query, scratch, |qi| {
+            f(qi);
+            false
+        });
+    }
 }
 
 fn check_init(
@@ -1464,7 +1656,7 @@ fn panel_rings(garment: &CompiledGarment, panel_idx: usize) -> Vec<Vec<usize>> {
 fn triangles_excluded(
     a: [usize; 3],
     b: [usize; 3],
-    excluded: &BTreeSet<[usize; 2]>,
+    excluded: &ExcludedPairs,
     inert: &[bool],
 ) -> bool {
     if a.iter()
@@ -1475,7 +1667,7 @@ fn triangles_excluded(
     }
     for &u in &a {
         for &v in &b {
-            if u == v || excluded.contains(&[u.min(v), u.max(v)]) {
+            if u == v || excluded.contains(u, v) {
                 return true;
             }
         }
@@ -1496,13 +1688,37 @@ fn triangles_intersect(x: &[DVec3], a: [usize; 3], b: [usize; 3]) -> bool {
     false
 }
 
+fn tri_pair_overlap_or_close(
+    x: &[DVec3],
+    pt: &[usize; 3],
+    qt: &[usize; 3],
+    excluded: &ExcludedPairs,
+    inert: &[bool],
+    margin: f64,
+) -> bool {
+    if triangles_excluded(*pt, *qt, excluded, inert) {
+        return false;
+    }
+    if triangles_intersect(x, *pt, *qt) {
+        return true;
+    }
+    if margin > 0.0 {
+        let q_pts = qt.map(|v| x[v]);
+        return pt
+            .iter()
+            .any(|&p| closest_on_triangle(x[p], q_pts).distance(x[p]) < margin);
+    }
+    false
+}
+
 fn panels_overlap_or_close(
     garment: &CompiledGarment,
     x: &[DVec3],
-    p_idx: usize,
-    q_idx: usize,
-    excluded: &BTreeSet<[usize; 2]>,
+    (p_idx, q_idx): (usize, usize),
+    excluded: &ExcludedPairs,
     margin: f64,
+    q_grid: Option<&PanelTriGrid>,
+    scratch: &mut GridScratch,
 ) -> bool {
     let pa =
         Aabb::from_points(garment.panels[p_idx].vertices.clone().map(|v| x[v])).inflate(margin);
@@ -1512,29 +1728,48 @@ fn panels_overlap_or_close(
     }
     let p_tris = &garment.mesh.triangles[garment.panels[p_idx].triangles.clone()];
     let q_tris = &garment.mesh.triangles[garment.panels[q_idx].triangles.clone()];
+    let local_grid;
+    let grid = match q_grid {
+        Some(g) => Some(g),
+        None if p_tris.len().saturating_mul(q_tris.len()) > 256 => {
+            local_grid = PanelTriGrid::build(garment, x, q_idx);
+            Some(&local_grid)
+        }
+        None => None,
+    };
     for pt in p_tris {
         let p_pts = pt.vertices.map(|v| x[v]);
         let p_box = Aabb::from_points(p_pts).inflate(margin);
         if !p_box.overlaps(qa) {
             continue;
         }
-        for qt in q_tris {
-            if triangles_excluded(pt.vertices, qt.vertices, excluded, &garment.inert) {
-                continue;
-            }
-            let q_pts = qt.vertices.map(|v| x[v]);
-            if !p_box.overlaps(Aabb::from_points(q_pts)) {
-                continue;
-            }
-            if triangles_intersect(x, pt.vertices, qt.vertices) {
-                return true;
-            }
-            if p_pts
-                .iter()
-                .any(|&p| closest_on_triangle(p, q_pts).distance(p) < margin)
-            {
-                return true;
-            }
+        let hit = if let Some(grid) = grid {
+            grid.any_overlapping(p_box, scratch, |qi| {
+                tri_pair_overlap_or_close(
+                    x,
+                    &pt.vertices,
+                    &q_tris[qi].vertices,
+                    excluded,
+                    &garment.inert,
+                    margin,
+                )
+            })
+        } else {
+            q_tris.iter().any(|qt| {
+                let q_box = Aabb::from_points(qt.vertices.map(|v| x[v]));
+                p_box.overlaps(q_box)
+                    && tri_pair_overlap_or_close(
+                        x,
+                        &pt.vertices,
+                        &qt.vertices,
+                        excluded,
+                        &garment.inert,
+                        margin,
+                    )
+            })
+        };
+        if hit {
+            return true;
         }
     }
     false
@@ -1615,18 +1850,25 @@ fn child_sewn_outside_movable(
     false
 }
 
-/// Identify panels that currently violate OGC initialization: cloth–avatar vertex or triangle
-/// chordal penetration, non-excluded cloth–cloth triangle intersection or tight contact, plus
-/// any cloth panel owning a face reported in `first_err`.
+/// Identify panels that currently violate OGC initialization: cloth–avatar vertex (and, when
+/// scoped, triangle chordal) penetration, non-excluded cloth–cloth triangle intersection (or
+/// tight contact when scoped), plus any cloth panel owning a face reported in `first_err`.
+///
+/// When `candidate_scope` is `Some(scope)`, checks stay scoped to panels in `scope` so untouched
+/// lower layers are never flagged or scanned against each other. When `None` (`open_scope`),
+/// strict intersections and actual vertex penetrations are checked so peacefully draped adjacent
+/// layers are not pulled into `movable`.
 fn conflicting_panels(
     garment: &CompiledGarment,
     x: &[DVec3],
     collider: Option<&MeshCollider>,
-    excluded: &BTreeSet<[usize; 2]>,
+    excluded: &ExcludedPairs,
     options: ArrangeOptions,
     first_err: &str,
+    candidate_scope: Option<&BTreeSet<usize>>,
 ) -> BTreeSet<usize> {
     let mut conflicts = BTreeSet::new();
+    let in_scope = |p_idx: usize| candidate_scope.is_none_or(|s| s.contains(&p_idx));
     let owner_of_face = |face: usize| -> Option<usize> {
         garment
             .panels
@@ -1635,17 +1877,20 @@ fn conflicting_panels(
     };
     if let Some((fa, fb)) = parse_conflict_faces(first_err) {
         for f in [fa, fb] {
-            if let Some(p) = owner_of_face(f) {
+            if let Some(p) = owner_of_face(f)
+                && in_scope(p)
+            {
                 conflicts.insert(p);
             }
         }
     }
 
-    // 1. Cloth-avatar penetration (vertex or triangle chordal sample at or inside the surface).
-    let avatar_penetration_eps = 1e-4_f64;
+    // 1. Cloth-avatar penetration.
+    let scoped = candidate_scope.is_some();
+    let avatar_penetration_eps = if scoped { 1e-4_f64 } else { 0.0_f64 };
     if let Some(c) = collider {
         for (p_idx, range) in garment.panels.iter().enumerate() {
-            if conflicts.contains(&p_idx) {
+            if !in_scope(p_idx) || conflicts.contains(&p_idx) {
                 continue;
             }
             let vertex_penetrates = range
@@ -1656,36 +1901,101 @@ fn conflicting_panels(
                 conflicts.insert(p_idx);
                 continue;
             }
-            let chord_penetrates =
-                garment.mesh.triangles[range.triangles.clone()]
-                    .iter()
-                    .any(|t| {
-                        let pts = t.vertices.map(|v| x[v]);
-                        let samples = [
-                            (pts[0] + pts[1]) * 0.5,
-                            (pts[1] + pts[2]) * 0.5,
-                            (pts[2] + pts[0]) * 0.5,
-                            (pts[0] + pts[1] + pts[2]) / 3.0,
-                        ];
-                        samples
-                            .into_iter()
-                            .any(|q| c.signed_distance(q) <= avatar_penetration_eps)
-                    });
-            if chord_penetrates {
-                conflicts.insert(p_idx);
+            if scoped {
+                let chord_penetrates =
+                    garment.mesh.triangles[range.triangles.clone()]
+                        .iter()
+                        .any(|t| {
+                            let pts = t.vertices.map(|v| x[v]);
+                            let samples = [
+                                (pts[0] + pts[1]) * 0.5,
+                                (pts[1] + pts[2]) * 0.5,
+                                (pts[2] + pts[0]) * 0.5,
+                                (pts[0] + pts[1] + pts[2]) / 3.0,
+                            ];
+                            samples
+                                .into_iter()
+                                .any(|q| c.signed_distance(q) <= avatar_penetration_eps)
+                        });
+                if chord_penetrates {
+                    conflicts.insert(p_idx);
+                }
             }
         }
     }
 
-    // 2. Non-excluded cloth-cloth intersection or touching/sub-clearance overlap.
-    let cloth_touch_eps = (options.contact_radius_m * 0.25)
-        .min(options.cloth_clearance_m)
-        .max(1e-4);
-    for p_idx in 0..garment.panels.len() {
-        for q_idx in (p_idx + 1)..garment.panels.len() {
-            if panels_overlap_or_close(garment, x, p_idx, q_idx, excluded, cloth_touch_eps) {
-                conflicts.insert(p_idx);
-                conflicts.insert(q_idx);
+    // 2. Non-excluded cloth-cloth overlap/intersection.
+    let cloth_touch_eps = if scoped {
+        (options.contact_radius_m * 0.25)
+            .min(options.cloth_clearance_m)
+            .max(1e-4)
+    } else {
+        0.0
+    };
+    let panel_boxes: Vec<Aabb> = (0..garment.panels.len())
+        .map(|i| Aabb::from_points(garment.panels[i].vertices.clone().map(|v| x[v])))
+        .collect();
+    let mut tri_grids: Vec<Option<PanelTriGrid>> =
+        (0..garment.panels.len()).map(|_| None).collect();
+    let mut scratch = GridScratch::default();
+
+    let mut check_pair = |p_idx: usize, q_idx: usize| -> bool {
+        if !panel_boxes[p_idx]
+            .inflate(cloth_touch_eps)
+            .overlaps(panel_boxes[q_idx])
+        {
+            return false;
+        }
+        let q_grid = tri_grids[q_idx].get_or_insert_with(|| PanelTriGrid::build(garment, x, q_idx));
+        panels_overlap_or_close(
+            garment,
+            x,
+            (p_idx, q_idx),
+            excluded,
+            cloth_touch_eps,
+            Some(q_grid),
+            &mut scratch,
+        )
+    };
+
+    if let Some(scope) = candidate_scope {
+        for &p_idx in scope {
+            for q_idx in 0..garment.panels.len() {
+                if q_idx == p_idx {
+                    continue;
+                }
+                if scope.contains(&q_idx) && q_idx < p_idx {
+                    continue;
+                }
+                if conflicts.contains(&p_idx)
+                    && (!scope.contains(&q_idx) || conflicts.contains(&q_idx))
+                {
+                    continue;
+                }
+                if check_pair(p_idx, q_idx) {
+                    if in_scope(p_idx) {
+                        conflicts.insert(p_idx);
+                    }
+                    if in_scope(q_idx) {
+                        conflicts.insert(q_idx);
+                    }
+                }
+            }
+        }
+    } else {
+        for p_idx in 0..garment.panels.len() {
+            for q_idx in (p_idx + 1)..garment.panels.len() {
+                if conflicts.contains(&p_idx) && conflicts.contains(&q_idx) {
+                    continue;
+                }
+                if check_pair(p_idx, q_idx) {
+                    if in_scope(p_idx) {
+                        conflicts.insert(p_idx);
+                    }
+                    if in_scope(q_idx) {
+                        conflicts.insert(q_idx);
+                    }
+                }
             }
         }
     }
@@ -1700,9 +2010,18 @@ fn realign_coupled_child(
     x: &mut [DVec3],
     (parent_idx, child_idx, seam_idx): (usize, usize, usize),
     clearance: f64,
-    excluded: &BTreeSet<[usize; 2]>,
+    excluded: &ExcludedPairs,
+    scratch: &mut GridScratch,
 ) -> bool {
-    if !panels_overlap_or_close(garment, x, child_idx, parent_idx, excluded, clearance) {
+    if !panels_overlap_or_close(
+        garment,
+        x,
+        (child_idx, parent_idx),
+        excluded,
+        clearance,
+        None,
+        scratch,
+    ) {
         return false;
     }
     let seam_spec = &template.seams[seam_idx];
@@ -1805,6 +2124,13 @@ pub fn separate_for_ogc(
         }
     }
     let open_scope = edited_scope.is_empty();
+    let candidate_scope = (!open_scope).then(|| {
+        let mut s = edited_scope.clone();
+        for (_, child, _) in coupled_children(template, garment, &edited_scope) {
+            s.insert(child);
+        }
+        s
+    });
     let conflicting = conflicting_panels(
         garment,
         &state.x,
@@ -1812,6 +2138,7 @@ pub fn separate_for_ogc(
         &excluded,
         options,
         &first_err,
+        candidate_scope.as_ref(),
     );
     let parent_conflicts: BTreeSet<usize> = if !open_scope {
         let scoped: BTreeSet<usize> = edited_scope.intersection(&conflicting).copied().collect();
@@ -1841,6 +2168,7 @@ pub fn separate_for_ogc(
     // Never shift a child axially along one parent if it is actively sewn to another stationary
     // panel outside `movable` (e.g. a collar shared across front and back).
     let mut moved_set: BTreeSet<usize> = BTreeSet::new();
+    let mut scratch = GridScratch::default();
     for &link @ (parent, child, _) in &children {
         if child_sewn_outside_movable(template, garment, child, parent, &movable) {
             continue;
@@ -1852,6 +2180,7 @@ pub fn separate_for_ogc(
             link,
             options.cloth_clearance_m,
             &excluded,
+            &mut scratch,
         ) {
             moved_set.insert(child);
         }
@@ -1862,12 +2191,24 @@ pub fn separate_for_ogc(
         .collect();
     let mut last_err = first_err;
     let mut total_iters = 0usize;
+    let started = Instant::now();
+    let timed_out = || -> bool {
+        options
+            .max_wall_time
+            .is_some_and(|limit| started.elapsed() >= limit)
+    };
 
     for retry in 0..=options.max_retries {
+        if timed_out() {
+            break;
+        }
         let avatar_margin = options.avatar_clearance_m + (retry as f64) * 0.005;
         let cloth_margin = options.cloth_clearance_m + (retry as f64) * 0.004;
 
         for _ in 0..options.max_iterations {
+            if timed_out() {
+                break;
+            }
             total_iters += 1;
             let mut max_delta = 0.0_f64;
 
@@ -1875,12 +2216,24 @@ pub fn separate_for_ogc(
             //    limb panels, plus per-vertex + chordal lift).
             if let Some(c) = active_collider {
                 for &p_idx in &movable {
+                    let panel_avatar_margin = if open_scope {
+                        avatar_margin + (layer_of(p_idx).min(6) as f64) * (cloth_margin * 0.9)
+                    } else {
+                        avatar_margin
+                    };
                     let is_wrapped = template.panel_wraps.contains_key(&garment.panels[p_idx].id);
                     if is_wrapped
-                        && dilate_wrapped_tube(garment, &mut state.x, p_idx, c, avatar_margin, None)
+                        && dilate_wrapped_tube(
+                            garment,
+                            &mut state.x,
+                            p_idx,
+                            c,
+                            panel_avatar_margin,
+                            None,
+                        )
                     {
                         moved_set.insert(p_idx);
-                        max_delta = max_delta.max(avatar_margin);
+                        max_delta = max_delta.max(panel_avatar_margin);
                     }
                     let range = &garment.panels[p_idx];
                     let v_start = range.vertices.start;
@@ -1889,7 +2242,7 @@ pub fn separate_for_ogc(
                     for (lv, lifted_flag) in lifted_mask.iter_mut().enumerate() {
                         let v = v_start + lv;
                         let p = state.x[v];
-                        let lifted = c.lift_outside(p, avatar_margin);
+                        let lifted = c.lift_outside(p, panel_avatar_margin);
                         let d = lifted.distance(p);
                         if d > 1e-6 {
                             state.x[v] = lifted;
@@ -1910,8 +2263,8 @@ pub fn separate_for_ogc(
                         ];
                         for (q, idxs) in samples {
                             let d = c.signed_distance(q);
-                            if d < avatar_margin * 0.85 {
-                                let delta = c.lift_outside(q, avatar_margin) - q;
+                            if d < panel_avatar_margin * 0.85 {
+                                let delta = c.lift_outside(q, panel_avatar_margin) - q;
                                 for &idx in idxs {
                                     if delta.length_squared() > chord_push[idx].length_squared() {
                                         chord_push[idx] = delta;
@@ -1924,7 +2277,7 @@ pub fn separate_for_ogc(
                         let len = delta.length();
                         if len > 1e-6 {
                             state.x[v_start + lv] =
-                                c.lift_outside(state.x[v_start + lv] + delta, avatar_margin);
+                                c.lift_outside(state.x[v_start + lv] + delta, panel_avatar_margin);
                             lifted_mask[lv] = true;
                             moved_set.insert(p_idx);
                             max_delta = max_delta.max(len);
@@ -1943,7 +2296,7 @@ pub fn separate_for_ogc(
                                 .sum::<DVec3>()
                                 / rings_by_panel[p_idx][lv].len() as f64;
                             let blended = snap[lv].lerp(avg, 0.2);
-                            state.x[v_start + lv] = c.lift_outside(blended, avatar_margin);
+                            state.x[v_start + lv] = c.lift_outside(blended, panel_avatar_margin);
                         }
                     }
                 }
@@ -1954,6 +2307,7 @@ pub fn separate_for_ogc(
                 .map(|i| Aabb::from_points(garment.panels[i].vertices.clone().map(|v| state.x[v])))
                 .collect();
             let mut normals_cache: BTreeMap<usize, (Vec<DVec3>, Vec<DVec3>)> = BTreeMap::new();
+            let mut q_grids_cache: BTreeMap<usize, PanelTriGrid> = BTreeMap::new();
             let mut pushes: BTreeMap<usize, DVec3> = BTreeMap::new();
 
             for &p_idx in &movable {
@@ -1972,35 +2326,32 @@ pub fn separate_for_ogc(
                             continue;
                         }
                     }
-                    let q_normals = normals_cache
+                    let q_normals = &normals_cache
                         .entry(q_idx)
                         .or_insert_with(|| {
                             panel_outward_normals(garment, &state.x, q_idx, axis, active_collider)
                         })
-                        .1
-                        .clone();
+                        .1;
+                    let q_grid = q_grids_cache
+                        .entry(q_idx)
+                        .or_insert_with(|| PanelTriGrid::build(garment, &state.x, q_idx));
                     let p_tris = &garment.mesh.triangles[garment.panels[p_idx].triangles.clone()];
                     let q_tris = &garment.mesh.triangles[garment.panels[q_idx].triangles.clone()];
-                    let q_boxes: Vec<Aabb> = q_tris
-                        .iter()
-                        .map(|t| Aabb::from_points(t.vertices.map(|v| state.x[v])))
-                        .collect();
                     for pt in p_tris {
                         let pt_pts = pt.vertices.map(|v| state.x[v]);
                         let pt_box = Aabb::from_points(pt_pts).inflate(cloth_margin);
                         if !pt_box.overlaps(q_box) {
                             continue;
                         }
-                        for (qi, qt) in q_tris.iter().enumerate() {
-                            if !pt_box.overlaps(q_boxes[qi])
-                                || triangles_excluded(
-                                    pt.vertices,
-                                    qt.vertices,
-                                    &excluded,
-                                    &garment.inert,
-                                )
-                            {
-                                continue;
+                        q_grid.for_each_overlapping(pt_box, &mut scratch, |qi| {
+                            let qt = &q_tris[qi];
+                            if triangles_excluded(
+                                pt.vertices,
+                                qt.vertices,
+                                &excluded,
+                                &garment.inert,
+                            ) {
+                                return;
                             }
                             let qt_pts = qt.vertices.map(|v| state.x[v]);
                             let hit = triangles_intersect(&state.x, pt.vertices, qt.vertices);
@@ -2042,7 +2393,7 @@ pub fn separate_for_ogc(
                                     }
                                 }
                             }
-                        }
+                        });
                     }
                 }
             }
@@ -2243,6 +2594,7 @@ pub fn separate_for_ogc(
                                     link,
                                     cloth_margin + 0.008,
                                     &excluded,
+                                    &mut scratch,
                                 )
                             } else {
                                 false
@@ -2448,7 +2800,16 @@ mod tests {
 
         let before_z: Vec<f64> = c_range.clone().map(|v| x[v].z).collect();
         let excluded = seam_exclusions(&garment);
-        let moved = realign_coupled_child(&template, &garment, &mut x, (0, 2, 0), 0.008, &excluded);
+        let mut scratch = GridScratch::default();
+        let moved = realign_coupled_child(
+            &template,
+            &garment,
+            &mut x,
+            (0, 2, 0),
+            0.008,
+            &excluded,
+            &mut scratch,
+        );
         assert!(moved, "overlapping collar should realign axially along +y");
         // Axial realignment must shift along +y without dragging collar vertices in z!
         for (k, v) in c_range.clone().enumerate() {
@@ -2458,5 +2819,239 @@ mod tests {
                 "collar vertex {v} shifted in z by {dz:.4} m (back-seam contamination)"
             );
         }
+    }
+
+    #[test]
+    fn panel_tri_grid_matches_brute_force_overlaps() {
+        let mut template = presets::empty();
+        let fabric = template.fabrics[0].id.clone();
+        let mut p_dense = rect_panel("dense", &fabric, 0.40, 0.40, DVec3::new(-0.20, 0.80, 0.20));
+        p_dense.polygon.as_mut().unwrap().subdivisions = 4;
+        let mut p_query = rect_panel("query", &fabric, 0.30, 0.30, DVec3::new(-0.15, 0.85, 0.205));
+        p_query.polygon.as_mut().unwrap().subdivisions = 3;
+        template.panels = vec![p_dense, p_query];
+        let garment = template.compile().unwrap();
+        let mut x = garment.initial_state.x.clone();
+        // Stretch the first triangle of panel 0 across >64 grid cells to cover the oversized path.
+        let oversized_tri = garment.mesh.triangles[garment.panels[0].triangles.start].vertices;
+        x[oversized_tri[0]] = DVec3::new(-0.50, 0.70, 0.18);
+        x[oversized_tri[1]] = DVec3::new(0.50, 1.35, 0.22);
+
+        let grid = PanelTriGrid::build(&garment, &x, 0);
+        let q_tris = &garment.mesh.triangles[garment.panels[1].triangles.clone()];
+        let margin = 0.008;
+        let mut scratch = GridScratch::default();
+
+        for (pi, pt) in q_tris.iter().enumerate() {
+            let q_box = Aabb::from_points(pt.vertices.map(|v| x[v])).inflate(margin);
+            let mut brute: Vec<usize> = grid
+                .boxes
+                .iter()
+                .enumerate()
+                .filter_map(|(qi, qb)| q_box.overlaps(*qb).then_some(qi))
+                .collect();
+            let mut from_grid = Vec::new();
+            grid.for_each_overlapping(q_box, &mut scratch, |qi| {
+                from_grid.push(qi);
+            });
+            from_grid.sort_unstable();
+            brute.sort_unstable();
+            assert_eq!(
+                from_grid, brute,
+                "PanelTriGrid mismatch against brute force on query tri {pi}"
+            );
+            assert_eq!(
+                grid.any_overlapping(q_box, &mut scratch, |_| true),
+                !brute.is_empty(),
+                "any_overlapping mismatch on query tri {pi}"
+            );
+        }
+    }
+
+    fn cylinder_collider(
+        radius: f64,
+        y_lo: f64,
+        y_hi: f64,
+        seg_theta: usize,
+        seg_y: usize,
+    ) -> MeshCollider {
+        let mut vertices = Vec::new();
+        let mut triangles = Vec::new();
+        for iy in 0..=seg_y {
+            let y = y_lo + (y_hi - y_lo) * (iy as f64 / seg_y as f64);
+            for it in 0..seg_theta {
+                let th = TAU * (it as f64 / seg_theta as f64);
+                vertices.push(DVec3::new(radius * th.cos(), y, radius * th.sin()));
+            }
+        }
+        let ring = seg_theta;
+        for iy in 0..seg_y {
+            for it in 0..seg_theta {
+                let it1 = (it + 1) % seg_theta;
+                let a = iy * ring + it;
+                let b = iy * ring + it1;
+                let c = (iy + 1) * ring + it;
+                let d = (iy + 1) * ring + it1;
+                triangles.push([a, d, b]);
+                triangles.push([a, c, d]);
+            }
+        }
+        // Bottom and top caps with outward normals so signed_distance is positive outside.
+        let bot_c = vertices.len();
+        vertices.push(DVec3::new(0.0, y_lo, 0.0));
+        let top_c = vertices.len();
+        vertices.push(DVec3::new(0.0, y_hi, 0.0));
+        for it in 0..seg_theta {
+            let it1 = (it + 1) % seg_theta;
+            triangles.push([bot_c, it, it1]);
+            let top_ring = seg_y * ring;
+            triangles.push([top_c, top_ring + it1, top_ring + it]);
+        }
+        let collider = MeshCollider::new(
+            Arc::new(SurfaceMesh {
+                vertices,
+                triangles,
+            }),
+            1e5,
+        )
+        .unwrap();
+        assert!(
+            collider.signed_distance(DVec3::new(radius + 0.05, (y_lo + y_hi) * 0.5, 0.0)) > 0.04,
+            "cylinder_collider normals must point outward"
+        );
+        collider
+    }
+
+    #[test]
+    fn multi_layer_outfit_separate_for_ogc_stays_fast_and_scoped() {
+        let collider = cylinder_collider(0.16, 0.55, 1.50, 24, 16);
+        let mut template = presets::empty();
+        let fabric = template.fabrics[0].id.clone();
+
+        // Build 24 curved panels across 4 layers (6 sector panels x 4 layers) => >5k tris + 24 seams.
+        let sectors = 6usize;
+        for layer in 0..4u32 {
+            let id_prefix = format!("layer{layer}");
+            for s in 0..sectors {
+                let id = format!("{id_prefix}_p{s}");
+                let mut p = rect_panel(&id, &fabric, 0.24, 0.36, DVec3::ZERO);
+                p.polygon.as_mut().unwrap().subdivisions = 2;
+                template.panel_layers.insert(id, layer);
+                template.panels.push(p);
+            }
+            for s in 0..sectors {
+                let next = (s + 1) % sectors;
+                template.seams.push(SeamSpec {
+                    id: format!("seam_l{layer}_{s}"),
+                    a: edge_ref(&format!("{id_prefix}_p{s}"), "right", [0.0, 1.0]),
+                    a_tail: Vec::new(),
+                    b: edge_ref(&format!("{id_prefix}_p{next}"), "left", [0.0, 1.0]),
+                    b_tail: Vec::new(),
+                    stiffness: 100.0,
+                    reverse_b: false,
+                    allow_ease: false,
+                    notches: Vec::new(),
+                });
+            }
+        }
+        assert_eq!(template.panels.len(), 24);
+        assert_eq!(template.seams.len(), 24);
+
+        let garment = template.compile().unwrap();
+        assert!(
+            garment.mesh.triangles.len() >= 5000,
+            "expected dense multi-layer mesh, got {} tris",
+            garment.mesh.triangles.len()
+        );
+        let rest_uv_before = garment.mesh.uv.clone();
+
+        let place_cylindrical = |x: &mut [DVec3], radii: [f64; 4]| {
+            for (p_idx, range) in garment.panels.iter().enumerate() {
+                let layer = p_idx / sectors;
+                let s = p_idx % sectors;
+                let theta_0 = TAU * (s as f64 / sectors as f64);
+                let span_theta = TAU / (sectors as f64) * 0.78;
+                let r = radii[layer];
+                for v in range.vertices.clone() {
+                    let uv = garment.mesh.uv[v];
+                    let th = theta_0 + (uv.x / 0.24) * span_theta;
+                    let y = 0.75 + uv.y;
+                    x[v] = DVec3::new(r * th.cos(), y, r * th.sin());
+                }
+            }
+        };
+
+        // Case A: Scoped edit on one outer-layer panel ("layer3_p0") tilting inward to intersect
+        // layer 2 while layers 0..2 sit cleanly on adjacent radial shells.
+        let mut state_a = garment.initial_state.clone();
+        place_cylindrical(&mut state_a.x, [0.1720, 0.1760, 0.1800, 0.1920]);
+        for v in garment.panels[18].vertices.clone() {
+            let dir = DVec3::new(state_a.x[v].x, 0.0, state_a.x[v].z).normalize_or_zero();
+            let top_weight = 1.0 - (garment.mesh.uv[v].y / 0.36).clamp(0.0, 1.0);
+            state_a.x[v] -= dir * (0.016 * top_weight);
+        }
+        assert!(
+            check_init(&garment, Some(&collider), &state_a).is_err(),
+            "tilted layer3_p0 should intersect layer2_p0 initially"
+        );
+        let lower_before: Vec<DVec3> = state_a.x[..garment.panels[18].vertices.start].to_vec();
+
+        let t0 = Instant::now();
+        let report_a = separate_for_ogc(
+            &template,
+            &garment,
+            &mut state_a,
+            Some(&collider),
+            &["layer3_p0".to_owned()],
+            ArrangeOptions::default(),
+        )
+        .expect("scoped outer-layer edit must separate cleanly");
+        let elapsed_a = t0.elapsed();
+        assert!(report_a.cleared);
+        assert!(
+            elapsed_a < Duration::from_secs(2),
+            "scoped separation took too long: {elapsed_a:?}"
+        );
+        // No lower-layer panel vertex (`layer 0..2`) may have moved.
+        for (i, (&after, &before)) in state_a.x[..lower_before.len()]
+            .iter()
+            .zip(&lower_before)
+            .enumerate()
+        {
+            assert!(
+                after.distance(before) < 1e-12,
+                "lower-layer vertex {i} moved during scoped outer edit"
+            );
+        }
+        VbdSolver::new(Arc::new(garment.clone()), Some(&collider.surface), &state_a)
+            .expect("post-scoped-separation state must pass VbdSolver::new");
+
+        // Case B: Unscoped multi-layer conflict (`edited_panels = &[]`), with layer 0 and layer 1
+        // sharing the exact same waist radius (0.168 m) so they initially intersect.
+        let mut state_b = garment.initial_state.clone();
+        place_cylindrical(&mut state_b.x, [0.1680, 0.1680, 0.1900, 0.2100]);
+        assert!(
+            check_init(&garment, Some(&collider), &state_b).is_err(),
+            "shared layer 0/1 shell should collide initially"
+        );
+        let t1 = Instant::now();
+        let report_b = separate_for_ogc(
+            &template,
+            &garment,
+            &mut state_b,
+            Some(&collider),
+            &[],
+            ArrangeOptions::default(),
+        )
+        .expect("open_scope layer stratification should resolve overlapping layer 0 & layer 1");
+        let elapsed_b = t1.elapsed();
+        assert!(report_b.cleared);
+        assert!(
+            elapsed_b < Duration::from_secs(2),
+            "open_scope stratified separation took too long: {elapsed_b:?}"
+        );
+        VbdSolver::new(Arc::new(garment.clone()), Some(&collider.surface), &state_b)
+            .expect("post-open-scope separation must pass VbdSolver::new");
+        assert_eq!(garment.mesh.uv, rest_uv_before);
     }
 }

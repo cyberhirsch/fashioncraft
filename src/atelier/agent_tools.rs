@@ -105,10 +105,12 @@ impl Atelier {
                 let add = args.get("mode").and_then(Value::as_str) != Some("replace")
                     && !self.project.template.panels.is_empty();
                 let clear_before = self.blocker().is_none();
+                let sigs_before = self.snapshot_panel_signatures();
                 self.agent_draft(kind, from_avatar, &overrides, add)
                     .and_then(|text| {
                         if add {
-                            self.guard_change(clear_before, true)?;
+                            let added_panels = self.changed_panels_since(&sigs_before);
+                            self.guard_change_for(clear_before, true, &added_panels)?;
                         } else {
                             self.agent_spread_board();
                         }
@@ -128,9 +130,11 @@ impl Atelier {
                         let add = mode.as_ref().and_then(Value::as_str) != Some("replace")
                             && !self.project.template.panels.is_empty();
                         let clear_before = self.blocker().is_none();
+                        let sigs_before = self.snapshot_panel_signatures();
                         let built = self.agent_spec(&spec, add).and_then(|text| {
                             if add {
-                                self.guard_change(clear_before, true)?;
+                                let added_panels = self.changed_panels_since(&sigs_before);
+                                self.guard_change_for(clear_before, true, &added_panels)?;
                             } else {
                                 self.agent_spread_board();
                             }
@@ -863,17 +867,54 @@ impl Atelier {
         }
         let before = self.authoring.history.done().count();
         let clear_before = self.blocker().is_none();
+        let sigs_before = self.snapshot_panel_signatures();
+        let state_before_reset = (descriptor.id == commands::CommandId::ResetSimulation)
+            .then(|| self.scene.state.clone());
         self.dispatch_command(descriptor.id, ctx)?;
         let undoable = self.authoring.history.done().count() > before;
-        if descriptor.id == commands::CommandId::ResetSimulation && self.start_problem().is_some() {
-            self.separate_ogc_for_panels(&[]);
+        let touched = self.changed_panels_since(&sigs_before);
+        let mut note: Option<String> = None;
+        match descriptor.id {
+            commands::CommandId::ResetSimulation => {
+                if self.start_problem().is_some() {
+                    self.separate_ogc_for_panels(&[]);
+                }
+                if clear_before && let Some(problem) = self.blocker() {
+                    if let Some(prev) = state_before_reset {
+                        self.scene.state = prev;
+                        self.issue.invalidate();
+                        self.generation += 1;
+                        self.metrics = None;
+                        self.grab = None;
+                        self.agent.blocker = None;
+                    }
+                    return Err(format!(
+                        "Resetting all layers at once would make multi-layer pieces overlap in \
+                         their flat starting spots ({problem}), so the existing drape was kept. \
+                         Adjust or place only the piece you are working on (place_piece, \
+                         set_sleeve, transform_piece) instead of resetting every layer"
+                    ));
+                }
+            }
+            commands::CommandId::Undo | commands::CommandId::Redo => {
+                if clear_before && self.blocker().is_some() {
+                    self.separate_ogc_for_panels(&touched);
+                }
+                if clear_before && let Some(problem) = self.blocker() {
+                    note = Some(format!(
+                        " Note: an initial overlap remains ({problem}); undo once more, move \
+                         that piece clear, or run simulation.reset before simulating."
+                    ));
+                }
+            }
+            _ => self.guard_change_for(clear_before, undoable, &touched)?,
         }
-        self.guard_change_for(clear_before, undoable, &[])?;
         Ok(ToolResult::text(format!(
-            "Ran {key} ({}). {}{}",
+            "Ran {key} ({}). {}{}{}",
             descriptor.label.trim_end_matches('…'),
             self.status,
-            if undoable { " (undoable)" } else { "" }
+            if undoable { " (undoable)" } else { "" },
+            note.unwrap_or_default()
         )))
     }
 

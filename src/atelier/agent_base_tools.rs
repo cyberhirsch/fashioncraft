@@ -548,6 +548,7 @@ impl Atelier {
             )
         });
         let clear_before = self.blocker().is_none();
+        let sigs_before = self.snapshot_panel_signatures();
         if !self.edit_sequence(build.commands, &build.names, build.history_name) {
             return Err(self.status.clone());
         }
@@ -563,12 +564,21 @@ impl Atelier {
                  with command_run simulation.reset, add it, then simulate"
             ));
         }
+        let mut touched = self.changed_panels_since(&sigs_before);
+        if let Some(lay) = &build.lay {
+            let lay_piece = match lay {
+                Lay::Up { piece, .. } | Lay::Down { piece, .. } | Lay::Over { piece, .. } => piece,
+            };
+            if !touched.contains(lay_piece) {
+                touched.push(lay_piece.clone());
+            }
+        }
         // Ruffles follow the garment they hang from (see guard_change).
         if clear_before && self.start_problem().is_some() {
             self.relay_hanging_details();
         }
         if clear_before && self.start_problem().is_some() {
-            self.separate_ogc_for_panels(&[]);
+            self.separate_ogc_for_panels(&touched);
         }
         // A change must not leave cloth starting inside other cloth or the body: the simulation
         // would refuse to run.
@@ -667,6 +677,7 @@ impl Atelier {
             .or_else(|_| {
                 let mut opts = ArrangeOptions::from_contact_radius(self.settings.contact.radius);
                 opts.cloth_clearance_m = opts.cloth_clearance_m.max(clearance);
+                opts.max_wall_time = Some(Duration::from_millis(800));
                 sdf_arrange::separate_for_ogc(
                     &self.project.template,
                     &self.scene.garment,
@@ -694,6 +705,46 @@ impl Atelier {
         Err(self.name_faces(&last))
     }
 
+    /// Capture per-panel serialized signatures (`panel` + `panel_wraps` + `panel_layers`) so
+    /// tools that build or undo multiple panels can pass exact changed IDs to OGC separation.
+    pub(super) fn snapshot_panel_signatures(&self) -> std::collections::BTreeMap<String, Vec<u8>> {
+        self.project
+            .template
+            .panels
+            .iter()
+            .filter_map(|p| {
+                let sig = serde_json::to_vec(&(
+                    p,
+                    self.project.template.panel_wraps.get(&p.id),
+                    self.project.template.panel_layers.get(&p.id),
+                ))
+                .ok()?;
+                Some((p.id.clone(), sig))
+            })
+            .collect()
+    }
+
+    /// Panel IDs added or modified relative to a prior [`Self::snapshot_panel_signatures`].
+    pub(super) fn changed_panels_since(
+        &self,
+        before: &std::collections::BTreeMap<String, Vec<u8>>,
+    ) -> Vec<String> {
+        let now = self.snapshot_panel_signatures();
+        self.project
+            .template
+            .panels
+            .iter()
+            .filter_map(|p| {
+                let changed = match (before.get(&p.id), now.get(&p.id)) {
+                    (Some(a), Some(b)) => a != b,
+                    (None, Some(_)) => true,
+                    _ => false,
+                };
+                changed.then(|| p.id.clone())
+            })
+            .collect()
+    }
+
     /// Separate `edited_panels` and their directly sewn child bands/cuffs in 3D initial
     /// coordinates only (never altering 2D rest coordinates) so `VbdSolver::new` passes without
     /// OGC initial intersections. Returns whether separation succeeded.
@@ -703,7 +754,8 @@ impl Atelier {
             && !self.scene.collider.surface.vertices.is_empty())
         .then_some(&*self.scene.collider);
         let mut candidate = self.scene.state.clone();
-        let opts = ArrangeOptions::from_contact_radius(self.settings.contact.radius);
+        let mut opts = ArrangeOptions::from_contact_radius(self.settings.contact.radius);
+        opts.max_wall_time = Some(Duration::from_millis(1500));
         match sdf_arrange::separate_for_ogc(
             &self.project.template,
             &self.scene.garment,
@@ -928,25 +980,43 @@ impl Atelier {
         .map(|e| self.name_faces(&e))
     }
 
-    /// When the simulation stopped on an error (cloth starting inside other cloth or the body):
-    /// the error with the pieces named, and what to do.
+    /// When the simulation stopped on an error (cloth starting inside other cloth or the body,
+    /// or OGC failing mid-drape): the error with the pieces named, and what to do.
     pub(super) fn simulation_problem(&self) -> Option<Value> {
         let error = self.simulation_error.as_ref()?;
-        let inside = error.contains("intersection") || error.contains("touching");
-        Some(json!({
-            "simulation_paused": true,
-            "error": self.name_faces(error),
-            "what_to_do": if inside {
-                "Cloth starts inside other cloth or the body, so the simulation cannot run. Undo \
-                 the change that caused it (command_run edit.undo), or move that piece clear \
-                 (place_piece on an arrangement point; a sleeve with set_sleeve), or lay \
-                 everything out again (command_run simulation.reset). Then simulate."
-            } else {
-                "Read the error, change what caused it, then simulate again."
-            },
-        }))
+        Some(classify_simulation_problem(
+            error,
+            self.start_problem().is_some(),
+            self.name_faces(error),
+        ))
     }
+}
 
+fn classify_simulation_problem(error: &str, has_start_problem: bool, named_error: String) -> Value {
+    let starts_inside = error.contains("initial intersection")
+        || (!error.contains("numerically unresolved") && error.contains("intersection"))
+        || has_start_problem;
+    let unresolved = !starts_inside && error.contains("numerically unresolved");
+    json!({
+        "simulation_paused": true,
+        "error": named_error,
+        "what_to_do": if starts_inside {
+            "Cloth starts inside other cloth or the body, so the simulation cannot run. Undo \
+             the change that caused it (command_run edit.undo), or move that piece clear \
+             (place_piece on an arrangement point; a sleeve with set_sleeve), or lay \
+             everything out again (command_run simulation.reset). Then simulate."
+        } else if unresolved {
+            "The draped cloth hit a tight pinch during simulation (its current state was kept \
+             unchanged and still starts clear). Widen, ease, or loosen the pinched area or \
+             seams before simulating again — you do not need simulation.reset unless you want \
+             to re-arrange every layer."
+        } else {
+            "Read the error, change what caused it, then simulate again."
+        },
+    })
+}
+
+impl Atelier {
     /// The solver's "faces A and B" with the piece (or the avatar) each belongs to.
     fn name_faces(&self, message: &str) -> String {
         let garment = &self.scene.garment;
@@ -1943,5 +2013,40 @@ impl Atelier {
             report["simulation_paused"] = json!(true);
         }
         report
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_simulation_problem;
+
+    #[test]
+    fn simulation_problem_distinguishes_initial_intersection_from_mid_drape_unresolved() {
+        let mid_drape = classify_simulation_problem(
+            "OGC separation is numerically unresolved; state unchanged. Inspect or rearrange the touching region",
+            false,
+            "OGC separation is numerically unresolved; state unchanged. Inspect or rearrange the touching region".into(),
+        );
+        let hint = mid_drape["what_to_do"].as_str().unwrap();
+        assert!(
+            !hint.contains("Cloth starts inside other cloth"),
+            "mid-drape unresolved with clear start must not falsely blame initial intersection: {hint}"
+        );
+        assert!(
+            hint.contains("do not need simulation.reset"),
+            "mid-drape unresolved should advise against unnecessary simulation.reset: {hint}"
+        );
+
+        let initial = classify_simulation_problem(
+            "OGC initial intersection between faces 3 and 2139",
+            true,
+            "OGC initial intersection between faces 3 and 2139: front-right touches panel_1".into(),
+        );
+        assert!(
+            initial["what_to_do"]
+                .as_str()
+                .unwrap()
+                .contains("Cloth starts inside other cloth")
+        );
     }
 }
