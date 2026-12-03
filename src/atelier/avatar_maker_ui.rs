@@ -135,6 +135,11 @@ impl AvatarMakerUi {
         self.error = None;
     }
 
+    /// The tab shown.
+    pub(super) fn tab(&self) -> MakerTab {
+        self.tab
+    }
+
     /// Re-measure `body` if it changed and seed `target_cm` from it while `!custom_cm`.
     fn refresh_measurements(&mut self) {
         if self.measured.as_ref().map(|(b, _)| b) != Some(&self.body) {
@@ -460,8 +465,18 @@ impl Atelier {
             .min_width(380.)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut state.tab, MakerTab::Quick, tr("Quick"));
-                    ui.selectable_value(&mut state.tab, MakerTab::Measurements, tr("Measurements"));
+                    let quick = ui.selectable_value(&mut state.tab, MakerTab::Quick, tr("Quick"));
+                    super::demo::mark(ui.ctx(), "avatar.maker.tab.quick", quick.rect);
+                    let measurements = ui.selectable_value(
+                        &mut state.tab,
+                        MakerTab::Measurements,
+                        tr("Measurements"),
+                    );
+                    super::demo::mark(
+                        ui.ctx(),
+                        "avatar.maker.tab.measurements",
+                        measurements.rect,
+                    );
                 });
                 ui.separator();
 
@@ -712,11 +727,11 @@ impl Atelier {
                     if ui.button(tr("Reset")).clicked() {
                         state.reset();
                     }
-                    if ui
+                    let made = ui
                         .button(tr("Make avatar…"))
-                        .on_hover_text(tr("Make this body, then confirm it like an imported avatar"))
-                        .clicked()
-                    {
+                        .on_hover_text(tr("Make this body, then confirm it like an imported avatar"));
+                    super::demo::mark(ui.ctx(), "avatar.maker.make", made.rect);
+                    if made.clicked() {
                         make = true;
                     }
                 });

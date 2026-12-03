@@ -19,15 +19,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-windows-x64.msi"><img alt="Download for Windows" height="36" src="https://img.shields.io/badge/Windows-Download-dd2cce?style=for-the-badge&amp;labelColor=2c2d31&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8+PHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg=="></a>
+  <a href="https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-windows-x64.msi"><img alt="Download for Windows" height="36" src="https://img.shields.io/badge/Windows-Download-dd2cce?style=for-the-badge&amp;labelColor=2c2d31&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8+PHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg=="></a>
   &nbsp;
-  <a href="https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-macos-universal.dmg"><img alt="Download for macOS" height="36" src="https://img.shields.io/badge/macOS-Download-dd2cce?style=for-the-badge&amp;labelColor=2c2d31&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8+PHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg=="></a>
+  <a href="https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-macos-universal.dmg"><img alt="Download for macOS" height="36" src="https://img.shields.io/badge/macOS-Download-dd2cce?style=for-the-badge&amp;labelColor=2c2d31&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8+PHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg=="></a>
   &nbsp;
-  <a href="https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-linux-x86_64.AppImage"><img alt="Download for Linux" height="36" src="https://img.shields.io/badge/Linux-Download-dd2cce?style=for-the-badge&amp;labelColor=2c2d31&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8+PHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg=="></a>
+  <a href="https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-linux-x86_64.AppImage"><img alt="Download for Linux" height="36" src="https://img.shields.io/badge/Linux-Download-dd2cce?style=for-the-badge&amp;labelColor=2c2d31&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8+PHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg=="></a>
 </p>
 
 <p align="center">
-  <sub>Version 0.2.5 · Windows 10 and 11 (64-bit) · macOS 11 or newer, Apple silicon and Intel · Linux x86-64<br>
+  <sub>Version 0.2.6 · Windows 10 and 11 (64-bit) · macOS 11 or newer, Apple silicon and Intel · Linux x86-64<br>
   <a href="#download">Other files and first-launch notes</a> · <a href="https://github.com/opopina/fashioncraft/releases">All releases</a></sub>
 </p>
 
@@ -44,8 +44,7 @@
 ## Highlights
 
 - **Pattern and drape in one window.** A 2D pattern board and a 3D view side by side, with cloth
-  simulated on the GPU. The workflow follows desktop garment tools such as Marvelous Designer and
-  CLO.
+  simulated on the GPU. The workflow follows familiar desktop 3D pattern CAD workflows.
 - **Works with your pattern CAD.** DXF-AAMA and DXF-ASTM in and out, grading with points of
   measure and `.rul` rule tables, and a 1:1 PDF print.
 - **Avatars ready to dress.** Twelve ready-made bodies, a body generator from twenty measurements,
@@ -82,22 +81,26 @@
 
 The vest was recorded with the app's own demo mode (`FASHIONCRAFT_DEMO=vest`). Two more demos drive
 the same interface: `FASHIONCRAFT_DEMO=outfit` (trousers drafted from the avatar's measurements and
-an overshirt drawn by hand) and `FASHIONCRAFT_DEMO=cargo` (cargo trousers drawn piece by piece). A
-demo sets the language and layout it needs in its own window and leaves your preferences as they
-were.
+an overshirt drawn by hand) and `FASHIONCRAFT_DEMO=cargo` (cargo trousers drawn piece by piece).
+`FASHIONCRAFT_DEMO=layered` makes a 178 cm body in the Create avatar window, then dresses it in four
+layers, each in its own column on the 2D board and draped over the one before: boxer briefs, a polo
+with a shirt collar, cargo trousers and a hooded zip jacket. It then shows the 2D↔3D hover
+highlight, the Body comfort X-ray and the Relaxed pose. Every garment is compiled on your computer;
+it makes no network or Assistant calls. A demo sets the language and layout it needs in its own
+window and leaves your preferences as they were.
 
 ## Download
 
-The buttons above download version 0.2.5. Every file is in the
+The buttons above download version 0.2.6. Every file is in the
 [latest release](https://github.com/opopina/fashioncraft/releases/latest):
 
 | System | File | How to install |
 |---|---|---|
-| **Windows** 10 and 11 (64-bit) | [`fashioncraft-0.2.5-windows-x64.msi`](https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-windows-x64.msi) | Run it. It installs for your user, needs no administrator, and adds FashionCraft to the Start menu; uninstall it from Settings › Apps. |
-| | [`fashioncraft-0.2.5-windows-x64-portable.zip`](https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-windows-x64-portable.zip) | No installation: unzip it anywhere and open `fashioncraft.exe`. |
-| **macOS** 11 or newer (Apple silicon and Intel) | [`fashioncraft-0.2.5-macos-universal.dmg`](https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-macos-universal.dmg) | Open it and drag FashionCraft to Applications. |
-| **Linux** (x86-64) | [`fashioncraft-0.2.5-linux-x86_64.AppImage`](https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-linux-x86_64.AppImage) | Make it executable (`chmod +x`) and run it; works on most distributions. Also listed in the [AppImage catalog](https://appimage.github.io/FashionCraft/). |
-| | [`fashioncraft-0.2.5-linux-x86_64.tar.gz`](https://github.com/opopina/fashioncraft/releases/download/v0.2.5/fashioncraft-0.2.5-linux-x86_64.tar.gz) | Unpack it and run `bin/fashioncraft`. |
+| **Windows** 10 and 11 (64-bit) | [`fashioncraft-0.2.6-windows-x64.msi`](https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-windows-x64.msi) | Run it. It installs for your user, needs no administrator, and adds FashionCraft to the Start menu; uninstall it from Settings › Apps. |
+| | [`fashioncraft-0.2.6-windows-x64-portable.zip`](https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-windows-x64-portable.zip) | No installation: unzip it anywhere and open `fashioncraft.exe`. |
+| **macOS** 11 or newer (Apple silicon and Intel) | [`fashioncraft-0.2.6-macos-universal.dmg`](https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-macos-universal.dmg) | Open it and drag FashionCraft to Applications. |
+| **Linux** (x86-64) | [`fashioncraft-0.2.6-linux-x86_64.AppImage`](https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-linux-x86_64.AppImage) | Make it executable (`chmod +x`) and run it; works on most distributions. Also listed in the [AppImage catalog](https://appimage.github.io/FashionCraft/). |
+| | [`fashioncraft-0.2.6-linux-x86_64.tar.gz`](https://github.com/opopina/fashioncraft/releases/download/v0.2.6/fashioncraft-0.2.6-linux-x86_64.tar.gz) | Unpack it and run `bin/fashioncraft`. |
 
 `SHA256SUMS.txt` in each release lets you check the files.
 
@@ -201,7 +204,7 @@ MCP client. See [AI agents and the Assistant](docs/agents.md).
 | Avatar | OBJ, glTF/GLB, FBX, USD, Alembic; BVH motion | glTF/GLB, FBX |
 | Garment | — | OBJ + MTL, glTF/GLB, FBX, Alembic, USD/USDZ, PC2, MDD, OBJ sequence |
 
-Marvelous Designer and CLO project files are not supported; exchange formats are. See the
+Proprietary commercial project formats are not supported; open exchange formats are. See the
 [input/output contracts](docs/interoperability.md). DXF-AAMA/ASTM pieces carry their cut and sew
 lines, notches, grain line, name, size and quantity, and units. A graded garment goes out in its
 base size with its grade rules in a `.rul` file beside the DXF, and a DXF with its `.rul` comes in
@@ -265,6 +268,6 @@ and the compact skeleton follow NAVER LABS Europe's [Anny](https://github.com/na
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The icon is documented in the
 [artwork record](assets/branding/README.md).
 
-FashionCraft is not affiliated with CLO Virtual Fashion or Marvelous Designer; those names are
-trademarks of their owners. Only public manuals informed the workflow
+FashionCraft is not affiliated with any commercial garment software vendor; any trademarks belong
+to their owners. Only public manuals informed the workflow
 ([references](docs/manual-study.md)); no proprietary code, files, icons or garments are included.

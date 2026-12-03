@@ -1,5 +1,48 @@
 # Repository handoff
 
+## v0.2.6 release preparation (`t3/layered-demo-v026-release`) — 3 December 2026
+
+Prepared from `main` (`c7b8b1f`); not tagged, pushed or published.
+
+- **`collar` schema text (`src/garment_spec.rs`):** the JSON schema now says `polo_rib` and
+  `shirt_collar` also work on jackets, coats and jumpsuits with `set_in` sleeves (raglan still
+  refused), as `garment_spec/outerwear.rs` already built them. Unit test
+  `garment_spec::tests::a_coat_with_set_in_sleeves_takes_a_shirt_collar` (knee-length set-in
+  jacket: `collar-stand`, `collar-fall`, `collar-stand-attach`, the `collar-roll` seam fold).
+- **`wear_over` (`src/agent_build.rs`):** a garment worn over another now pastes into a column
+  of its own on the 2D board, to the right of the pieces there and level with their top
+  (`WEAR_COLUMN_GAP_M = 0.15`), instead of at the board origin, where `spread_on_board` scattered
+  its pieces one by one. Pieces wrapped round the body itself (a wrap axis within 0.95 cosine of
+  vertical and 12 cm of the avatar's axis: a jacket's bodice, a collar round the neck) now move
+  out by `Command::Arrange` with the wrap widened by the push about the same axis; before, every
+  wrapped piece stayed put, so a hooded jacket could never start clear over three draped layers.
+  Sleeves wrapped round an arm still stay. Arrangement only: rest geometry is unchanged.
+- **`FASHIONCRAFT_DEMO=layered` (`src/atelier/demo_layered.rs`):** 1440×810, English, dark
+  theme, no network or Assistant. A 178 cm "Man · medium" from Create avatar (Quick and
+  Measurements tabs, now demo targets `avatar.maker.tab.*` and `avatar.maker.make`), then boxer
+  briefs (contoured pouch, charcoal), a polo with a shirt collar and a 3-button placket
+  (off-white), cargo trousers with a waistband (olive) and a waist-length hooded zip jacket with
+  set-in long sleeves (navy), each by `agent_spec(..., add)` and draped 3.5 / 7 / 8 / 10 s,
+  guarded on the body and by `start_problem()`. Then 2D↔3D hover over each column, Body comfort
+  X-ray with its dock panel focused and a 70° orbit, the Relaxed pose by
+  `begin_pose_transition`, grain lines and seam chips on the board, a front-quarter orbit. The
+  jacket is waist length: at hip length its wrapped hem crowds the trousers' waistband. The
+  requested seam-allowance and notch toggles do not exist (`PatternDisplay` has none; the board
+  draws allowances and notches whenever a piece has them, and GarmentSpec pieces have none), so
+  the demo turns on `grain`, `seam_chips` and `names`. New `Step::CloseWhenRecorded` (first step
+  of the script): with `FASHIONCRAFT_DEMO_RECORD=1` the window closes once the demo finished or
+  stopped, after `review.md` and the video are written.
+- **Tests:** `demo_layered::tests::the_layered_outfit_lays_out_in_columns_and_starts_clear`
+  (default suite, ~7 s): the 178 cm man made as the window makes him; briefs, polo and trousers
+  worn over each other undraped start clear; the jacket alone starts clear; four columns apart,
+  seams within one garment. `the_layered_outfit_drapes_in_turn` (`#[ignore]`, 283 s on 2 CPU
+  threads): 120 CPU steps per layer, then the jacket over all three, all four start clear. Stacking
+  undraped layers under the wrapped jacket fails, so only the slow test checks the jacket's start.
+- **Release text:** version `0.2.6` (`Cargo.toml`, `Cargo.lock`, `README.md` download links);
+  README mentions the layered demo and no longer names commercial garment software. Screenshot
+  and video URLs are still the previous ones. The demo itself was not run (GPU and window not
+  used here).
+
 ## Post-merge review fixes (`fix/post-merge-review`) — 2 December 2026
 
 Implemented on isolated branch `fix/post-merge-review` from `main` (`d5e14d8`) covering workflow gating and six review items, each with a regression test that fails without the fix:

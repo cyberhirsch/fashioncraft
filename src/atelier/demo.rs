@@ -112,6 +112,11 @@ pub(super) enum Step {
     Orbit(f32, f64),
     /// Stop the demo unless this holds (before a step that would do harm otherwise).
     Guard(String, Check),
+    /// Once the demo has finished or stopped (its review written, its video closed), close the
+    /// window when it is recorded (`FASHIONCRAFT_DEMO_RECORD=1`), so a scripted recording
+    /// exits instead of waiting for a person. Put it first: a failed guard stops the demo too,
+    /// and the review says why.
+    CloseWhenRecorded,
 }
 
 /// Steps with less typing.
@@ -202,6 +207,8 @@ pub(super) struct Demo {
     paused: bool,
     stopped: bool,
     record_wanted: bool,
+    /// Close the window once finished (see [`Step::CloseWhenRecorded`]).
+    close_when_finished: bool,
     /// Draw no cursor, ripples or captions.
     clean: bool,
     recorder: Option<Recorder>,
@@ -241,6 +248,7 @@ impl Demo {
             paused: false,
             stopped: false,
             record_wanted: std::env::var("FASHIONCRAFT_DEMO_RECORD").is_ok_and(|v| v == "1"),
+            close_when_finished: false,
             clean: std::env::var("FASHIONCRAFT_DEMO_CLEAN").is_ok_and(|v| v == "1"),
             recorder: None,
             shot_pending: false,
@@ -476,6 +484,9 @@ impl Atelier {
             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
                 egui::WindowLevel::Normal,
             ));
+            if demo.close_when_finished {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
             return;
         }
         self.demo = Some(demo);
@@ -735,6 +746,12 @@ impl Atelier {
                     started: now,
                     ends: now + *seconds,
                 });
+            }
+            Step::CloseWhenRecorded => {
+                demo.close_when_finished = demo.record_wanted;
+                if demo.record_wanted {
+                    demo.note("· the window closes once the demo has finished");
+                }
             }
             Step::Record(start) => {
                 if *start && demo.record_wanted && demo.recorder.is_none() {

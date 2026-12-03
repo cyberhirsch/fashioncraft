@@ -15,7 +15,7 @@ use crate::garment::{
     graphics::{GraphicPlacement, GraphicSide},
     lines2d,
     seam::{BoundaryRef, Side},
-    template::Panel,
+    template::{Panel, PanelWrap},
     trims::{self, Trim, TrimKind},
 };
 use glam::{DQuat, DVec2, DVec3};
@@ -273,12 +273,25 @@ pub fn cut_from_fitting_fabric(template: &mut GarmentTemplate, kind: &str) -> St
 /// [`wear_over`]).
 pub const WEAR_PUSHES_M: [f64; 7] = [0., 0.01, 0.02, 0.03, 0.045, 0.06, 0.08];
 
+/// A wrap whose axis runs within this cosine of vertical and within [`WRAP_BODY_AXIS_M`] of
+/// the avatar's vertical axis goes round the body itself (a bodice, a collar round the neck),
+/// not round a limb: [`wear_over`] widens it to move it out.
+const WRAP_VERTICAL_COS: f64 = 0.95;
+/// See [`WRAP_VERTICAL_COS`], metres.
+const WRAP_BODY_AXIS_M: f64 = 0.12;
+
+/// The gap on the 2D board, metres, between the garment there and one worn over it, which
+/// [`wear_over`] lays out in a column to the right.
+pub const WEAR_COLUMN_GAP_M: f64 = 0.15;
+
 /// A second garment worn over what is on the avatar (a shirt with a skirt): `incoming`, a draft
 /// arranged around the avatar, is added keeping that 3D arrangement (a paste would move it
 /// aside), on a simulation layer outside every piece there, its pieces named after the garment
-/// (`garment` "shirt": "shirt front"), once the garment there is draped (`draped_now`). Each new
+/// (`garment` "shirt": "shirt front"), once the garment there is draped (`draped_now`), and laid
+/// out on the 2D board in a column to the right of the pieces there. Each new
 /// piece but those wrapped round a limb moves out from the avatar's vertical axis
-/// (through `axis`) by the least of [`WEAR_PUSHES_M`] for which `starts_clear` accepts the edit
+/// (through `axis`; a piece wrapped round the body by widening its wrap) by the least of
+/// [`WEAR_PUSHES_M`] for which `starts_clear` accepts the edit
 /// and its new pieces' ids (see [`starts_clear`], with the drape as it is now). With the
 /// distance used; an error when none is far enough.
 pub fn wear_over(
@@ -317,9 +330,27 @@ pub fn wear_over(
         }
     }
     let incoming = &incoming;
+    // On the 2D board it goes in a column of its own, to the right of the pieces there and
+    // level with their top, as a garment added from a file does: each layer reads apart.
+    let center = match (
+        authoring::clipboard::layout_bounds(incoming, &ids),
+        authoring::clipboard::layout_bounds(
+            current,
+            &current
+                .panels
+                .iter()
+                .map(|p| p.id.clone())
+                .collect::<Vec<_>>(),
+        ),
+    ) {
+        (Some((lo, hi)), Some((here_lo, here_hi))) => {
+            DVec2::new(here_hi.x + WEAR_COLUMN_GAP_M, here_lo.y) + (hi - lo) * 0.5
+        }
+        _ => DVec2::ZERO,
+    };
     let paste = Command::Paste {
         clipboard: authoring::clipboard::PatternClipboard::capture(incoming, &ids)?,
-        center: DVec2::ZERO,
+        center,
     };
     let before = current.panels.len();
     let pasted = authoring::apply(current, paste.clone())?.template;
@@ -348,11 +379,31 @@ pub fn wear_over(
                         / r.vertices.len() as f64
                 });
             // A piece wrapped round a limb (a sleeve) stays where the draft put it: moved
-            // sideways it sits off the arm, and as it falls it catches on it.
+            // sideways it sits off the arm, and as it falls it catches on it. One wrapped round
+            // the body (see `round_the_body`) widens instead.
             if incoming.panel_wraps.contains_key(&p.id) {
                 return DVec3::ZERO;
             }
             DVec3::new(centre.x - axis.x, 0., centre.z - axis.z).normalize_or_zero()
+        })
+        .collect();
+    // Pieces wrapped round the body itself (a jacket's bodice, a collar round the neck) move
+    // out by widening their wrap about the same axis: the piece moves out along its facing by
+    // the push and the wrap's radius (and half width) grows by as much, so the section stays
+    // centred where the draft put it.
+    let round_the_body: Vec<Option<(crate::garment::template::Placement, PanelWrap)>> = incoming
+        .panels
+        .iter()
+        .map(|p| {
+            let wrap = *incoming.panel_wraps.get(&p.id)?;
+            let rotation = p.placement.rotation();
+            let along = rotation * DVec3::Y;
+            let centre = p
+                .placement
+                .transform(DVec3::new(wrap.axis_x_m, 0., -wrap.radius_m));
+            let off_axis = DVec3::new(centre.x - axis.x, 0., centre.z - axis.z).length();
+            (along.y.abs() > WRAP_VERTICAL_COS && off_axis < WRAP_BODY_AXIS_M)
+                .then(|| (p.placement.clone(), wrap))
         })
         .collect();
     let layer = current.panel_layers.values().max().map_or(1, |l| l + 1);
@@ -379,11 +430,28 @@ pub fn wear_over(
         commands.extend(
             new.iter()
                 .zip(&outward)
-                .map(|(id, out)| Command::PlaceGroup {
-                    panels: vec![id.clone()],
-                    pivot: DVec3::ZERO,
-                    translation: back + *out * push,
-                    rotation: DQuat::IDENTITY,
+                .zip(&round_the_body)
+                .map(|((id, out), round)| match round {
+                    Some((placement, wrap)) => {
+                        let s = wrap.radius_m.signum();
+                        let mut placement = placement.clone();
+                        placement.translation += placement.rotation() * DVec3::Z * (s * push);
+                        Command::Arrange {
+                            panel: id.clone(),
+                            placement,
+                            wrap: Some(PanelWrap {
+                                radius_m: s * (wrap.radius_m.abs() + push),
+                                half_width_m: wrap.half_width_m.map(|a| a + push),
+                                ..*wrap
+                            }),
+                        }
+                    }
+                    None => Command::PlaceGroup {
+                        panels: vec![id.clone()],
+                        pivot: DVec3::ZERO,
+                        translation: back + *out * push,
+                        rotation: DQuat::IDENTITY,
+                    },
                 }),
         );
         commands.push(Command::SetLayer {

@@ -771,7 +771,7 @@ pub fn schema_properties() -> Value {
             }
         },
         "sleeve_style": {"type": "string", "enum": ["set_in", "raglan"], "description": "A jacket's or jumpsuit's sleeves: set_in (default) or raglan"},
-        "collar": {"type": "string", "enum": ["none", "band_rib", "hood", "stand", "polo_rib", "shirt_collar"], "description": "Jackets, jumpsuits, capes: band_rib (a bomber's ribbed neck band), hood, stand (a stand-up collar). Polos: polo_rib (a one-piece ribbed collar, stand and fall folded at a roll line) or shirt_collar (a stand and a fall sewn at the roll seam)"},
+        "collar": {"type": "string", "enum": ["none", "band_rib", "hood", "stand", "polo_rib", "shirt_collar"], "description": "Jackets (coats too), jumpsuits, capes: band_rib (a bomber's ribbed neck band), hood, stand (a stand-up collar). Polos, and jackets, coats and jumpsuits with set_in sleeves (not raglan): polo_rib (a one-piece ribbed collar, stand and fall folded at a roll line) or shirt_collar (a stand and a fall sewn at the roll seam)"},
         "cuffs": {"type": "string", "enum": ["none", "rib"], "description": "Ribbed cuffs on a jacket's, jumpsuit's or polo's sleeves (a short sleeve's arm band)"},
         "hem_band": {"type": "string", "enum": ["none", "rib", "waistband"], "description": "A jacket's hem: rib (eased in) or waistband (straight); trousers: waistband"},
         "front_opening": {"type": "string", "enum": ["closed", "zip", "open", "placket", "single_breasted"], "description": "Jackets, jumpsuits, capes: closed (a pullover), zip (sewn shut, the zipper drawn), open. Capes are open by default. Polos: placket (a buttoned slit from the neckline, the polo's default), single_breasted (buttoned to the hem, a shirt) or closed"},
@@ -4106,6 +4106,44 @@ mod tests {
             Some(&vertices),
         );
         assert!(built.is_ok(), "{:?}", built.err());
+    }
+
+    #[test]
+    fn a_coat_with_set_in_sleeves_takes_a_shirt_collar() {
+        // The schema offers shirt_collar on jackets, coats and jumpsuits with set-in sleeves,
+        // not only on polos: a knee-length coat builds its stand and fall and sews them on.
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/makehuman/mannequin.obj");
+        let vertices = SurfaceMesh::load_obj(&path).unwrap().vertices;
+        let coat = GarmentSpec {
+            kind: Kind::Jacket,
+            length: Some(Length::Knee),
+            straps: Straps::LongSleeves,
+            sleeve_style: Some(SleeveStyle::SetIn),
+            collar: Some(Collar::ShirtCollar),
+            front_opening: Some(FrontOpening::Zip),
+            ..Default::default()
+        };
+        let built = compile(&coat, &mannequin(), Some(&vertices))
+            .unwrap_or_else(|e| panic!("a set-in coat with a shirt collar: {e}"));
+        let t = &built.template;
+        for id in ["collar-stand", "collar-fall"] {
+            assert!(t.panels.iter().any(|p| p.id == id), "no {id} piece");
+        }
+        for id in ["collar-stand-attach", "collar-roll"] {
+            assert!(t.seams.iter().any(|s| s.id == id), "no {id} seam");
+        }
+        assert!(t.seam_folds.contains_key("collar-roll"));
+        assert!(built.summary.contains("shirt collar"), "{}", built.summary);
+        t.compile().unwrap();
+        // The schema says so, and still keeps raglan sleeves out.
+        let schema = schema_properties().to_string();
+        assert!(schema.contains("jackets, coats and jumpsuits with set_in sleeves"));
+        let raglan = GarmentSpec {
+            sleeve_style: Some(SleeveStyle::Raglan),
+            ..coat
+        };
+        assert!(compile(&raglan, &mannequin(), None).is_err());
     }
 
     #[test]

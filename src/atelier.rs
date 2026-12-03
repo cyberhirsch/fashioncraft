@@ -76,6 +76,8 @@ mod demo_cargo;
 mod demo_effects;
 #[path = "atelier/demo_grading.rs"]
 mod demo_grading;
+#[path = "atelier/demo_layered.rs"]
+mod demo_layered;
 #[path = "atelier/demo_looks.rs"]
 mod demo_looks;
 #[path = "atelier/demo_outfit.rs"]
