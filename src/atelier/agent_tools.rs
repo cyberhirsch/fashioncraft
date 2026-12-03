@@ -867,9 +867,31 @@ impl Atelier {
         }
         let before = self.authoring.history.done().count();
         let clear_before = self.blocker().is_none();
+        if descriptor.id == commands::CommandId::ResetSimulation && clear_before {
+            match super::agent_base_tools::preflight_reset_project(
+                &self.project,
+                self.settings.contact.radius,
+            ) {
+                Ok((reset_project, scene)) => {
+                    self.install_compiled_project(reset_project, scene);
+                    return Ok(ToolResult::text(format!(
+                        "Ran {key} ({}). {}",
+                        descriptor.label.trim_end_matches('…'),
+                        self.status,
+                    )));
+                }
+                Err(problem) => {
+                    return Err(format!(
+                        "Resetting all layers at once would make multi-layer pieces overlap in \
+                         their flat starting spots ({problem}), so the existing drape and undo \
+                         history were kept untouched. Adjust or place only the piece you are \
+                         working on (place_piece, set_sleeve, transform_piece) instead of \
+                         resetting every layer"
+                    ));
+                }
+            }
+        }
         let sigs_before = self.snapshot_panel_signatures();
-        let state_before_reset = (descriptor.id == commands::CommandId::ResetSimulation)
-            .then(|| self.scene.state.clone());
         self.dispatch_command(descriptor.id, ctx)?;
         let undoable = self.authoring.history.done().count() > before;
         let touched = self.changed_panels_since(&sigs_before);
@@ -878,22 +900,6 @@ impl Atelier {
             commands::CommandId::ResetSimulation => {
                 if self.start_problem().is_some() {
                     self.separate_ogc_for_panels(&[]);
-                }
-                if clear_before && let Some(problem) = self.blocker() {
-                    if let Some(prev) = state_before_reset {
-                        self.scene.state = prev;
-                        self.issue.invalidate();
-                        self.generation += 1;
-                        self.metrics = None;
-                        self.grab = None;
-                        self.agent.blocker = None;
-                    }
-                    return Err(format!(
-                        "Resetting all layers at once would make multi-layer pieces overlap in \
-                         their flat starting spots ({problem}), so the existing drape was kept. \
-                         Adjust or place only the piece you are working on (place_piece, \
-                         set_sleeve, transform_piece) instead of resetting every layer"
-                    ));
                 }
             }
             commands::CommandId::Undo | commands::CommandId::Redo => {

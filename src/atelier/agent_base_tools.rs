@@ -782,48 +782,24 @@ impl Atelier {
     /// changed shape. All of them together, checked to start clear, off the cloth by the
     /// contact distance or further; if none works they stay as they were. Whether they moved.
     pub(super) fn relay_hanging_details(&mut self) -> bool {
-        let lays = agent_build::hanging_details(&self.project.template);
-        if lays.is_empty() {
+        let mut candidate = self.scene.state.clone();
+        if !relay_hanging_on_state(
+            &self.project.template,
+            &self.scene.garment,
+            &mut candidate,
+            &self.scene.collider,
+            self.project.avatar_removed,
+            self.settings.contact.radius,
+            self.body_axis(),
+        ) {
             return false;
         }
-        let body = self.scene.collider.surface.clone();
-        let active_collider = (!self.project.avatar_removed && !body.vertices.is_empty())
-            .then_some(&*self.scene.collider);
-        let base = self.settings.contact.radius * 2. + 0.002;
-        for clearance in [base, 2. * base, 4. * base] {
-            let mut candidate = self.scene.state.clone();
-            for lay in &lays {
-                let placed = agent_build::lay_with_collider(
-                    &self.scene.garment,
-                    &candidate.x,
-                    lay,
-                    clearance,
-                    self.body_axis(),
-                    active_collider,
-                );
-                for (v, p) in placed {
-                    if v < candidate.x.len() {
-                        candidate.x[v] = p;
-                        candidate.v[v] = DVec3::ZERO;
-                    }
-                }
-            }
-            if fashioncraft::vbd::VbdSolver::new(
-                self.scene.garment.clone(),
-                Some(&body),
-                &candidate,
-            )
-            .is_ok()
-            {
-                self.scene.state = candidate;
-                self.issue.invalidate();
-                self.generation += 1;
-                self.metrics = None;
-                self.agent.blocker = None;
-                return true;
-            }
-        }
-        false
+        self.scene.state = candidate;
+        self.issue.invalidate();
+        self.generation += 1;
+        self.metrics = None;
+        self.agent.blocker = None;
+        true
     }
 
     /// [`Self::start_problem`], kept for as long as nothing has changed (the check builds a
@@ -1019,51 +995,7 @@ fn classify_simulation_problem(error: &str, has_start_problem: bool, named_error
 impl Atelier {
     /// The solver's "faces A and B" with the piece (or the avatar) each belongs to.
     fn name_faces(&self, message: &str) -> String {
-        let garment = &self.scene.garment;
-        let owner = |face: usize| {
-            garment
-                .panels
-                .iter()
-                .find(|p| p.triangles.contains(&face))
-                .map_or_else(|| "the avatar".to_owned(), |p| p.id.clone())
-        };
-        let faces: Vec<usize> = message
-            .split(|c: char| !c.is_ascii_digit())
-            .filter_map(|w| w.parse().ok())
-            .collect();
-        let x = &self.scene.state.x;
-        let at = |face: usize| {
-            garment
-                .mesh
-                .triangles
-                .get(face)
-                .map(|t| {
-                    let c = t.vertices.iter().map(|v| x[*v]).sum::<DVec3>() / 3.;
-                    let uv = t
-                        .vertices
-                        .iter()
-                        .map(|v| garment.mesh.uv[*v])
-                        .sum::<DVec2>()
-                        / 3.;
-                    format!(
-                        " (at ({:.1}, {:.1}) cm on the piece, {:.0} cm up)",
-                        uv.x * 100.,
-                        uv.y * 100.,
-                        c.y * 100.
-                    )
-                })
-                .unwrap_or_default()
-        };
-        match faces[..] {
-            [a, b, ..] => format!(
-                "{message}: {}{} touches {}{}",
-                owner(a),
-                at(a),
-                owner(b),
-                at(b)
-            ),
-            _ => message.to_owned(),
-        }
+        name_faces_in(&self.scene.garment, &self.scene.state.x, message)
     }
 
     fn agent_transform(&mut self, args: &Value) -> Result<ToolResult, String> {
@@ -2016,9 +1948,158 @@ impl Atelier {
     }
 }
 
+pub(super) fn name_faces_in(
+    garment: &fashioncraft::garment::CompiledGarment,
+    x: &[DVec3],
+    message: &str,
+) -> String {
+    let owner = |face: usize| {
+        garment
+            .panels
+            .iter()
+            .find(|p| p.triangles.contains(&face))
+            .map_or_else(|| "the avatar".to_owned(), |p| p.id.clone())
+    };
+    let faces: Vec<usize> = message
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    let at = |face: usize| {
+        garment
+            .mesh
+            .triangles
+            .get(face)
+            .map(|t| {
+                let c = t.vertices.iter().map(|v| x[*v]).sum::<DVec3>() / 3.;
+                let uv = t
+                    .vertices
+                    .iter()
+                    .map(|v| garment.mesh.uv[*v])
+                    .sum::<DVec2>()
+                    / 3.;
+                format!(
+                    " (at ({:.1}, {:.1}) cm on the piece, {:.0} cm up)",
+                    uv.x * 100.,
+                    uv.y * 100.,
+                    c.y * 100.
+                )
+            })
+            .unwrap_or_default()
+    };
+    match faces[..] {
+        [a, b, ..] => format!(
+            "{message}: {}{} touches {}{}",
+            owner(a),
+            at(a),
+            owner(b),
+            at(b)
+        ),
+        _ => message.to_owned(),
+    }
+}
+
+fn relay_hanging_on_state(
+    template: &fashioncraft::garment::GarmentTemplate,
+    garment: &std::sync::Arc<fashioncraft::garment::CompiledGarment>,
+    state: &mut fashioncraft::model::State,
+    collider: &fashioncraft::avatar::MeshCollider,
+    avatar_removed: bool,
+    contact_radius: f64,
+    axis: DVec3,
+) -> bool {
+    let lays = agent_build::hanging_details(template);
+    if lays.is_empty() {
+        return false;
+    }
+    let body = &collider.surface;
+    let active_collider = (!avatar_removed && !body.vertices.is_empty()).then_some(collider);
+    let base = contact_radius * 2. + 0.002;
+    for clearance in [base, 2. * base, 4. * base] {
+        let mut candidate = state.clone();
+        for lay in &lays {
+            let placed = agent_build::lay_with_collider(
+                garment,
+                &candidate.x,
+                lay,
+                clearance,
+                axis,
+                active_collider,
+            );
+            for (v, p) in placed {
+                if v < candidate.x.len() {
+                    candidate.x[v] = p;
+                    candidate.v[v] = DVec3::ZERO;
+                }
+            }
+        }
+        if fashioncraft::vbd::VbdSolver::new(garment.clone(), Some(body), &candidate).is_ok() {
+            *state = candidate;
+            return true;
+        }
+    }
+    false
+}
+
+/// Compile a reset copy of `project` (`state = None`), re-lay any hanging details, and run one
+/// bounded `separate_for_ogc(&[])` pass if needed without mutating any live [`Atelier`] state.
+/// Returns `Ok((reset_project, scene))` only if `VbdSolver::new` starts cleanly; otherwise returns
+/// the named conflict error with zero side effects on the caller's history, selection, or drape.
+pub(super) fn preflight_reset_project(
+    project: &FittingProject,
+    contact_radius: f64,
+) -> Result<(FittingProject, FittingScene), String> {
+    use fashioncraft::garment::sdf_arrange::{self, ArrangeOptions};
+    let mut reset_project = project.clone();
+    reset_project.state = None;
+    reset_project.mesh_signature = None;
+    reset_project.prearrange = false;
+    let mut scene = reset_project.compile()?;
+    let surface = &scene.collider.surface;
+    let active_collider =
+        (!reset_project.avatar_removed && !surface.vertices.is_empty()).then_some(&*scene.collider);
+    let axis = if surface.vertices.is_empty() || reset_project.avatar_removed {
+        scene.state.x.iter().sum::<DVec3>() / scene.state.x.len().max(1) as f64
+    } else {
+        surface.vertices.iter().sum::<DVec3>() / surface.vertices.len() as f64
+    };
+    let _ = relay_hanging_on_state(
+        &reset_project.template,
+        &scene.garment,
+        &mut scene.state,
+        &scene.collider,
+        reset_project.avatar_removed,
+        contact_radius,
+        axis,
+    );
+    if fashioncraft::vbd::VbdSolver::new(scene.garment.clone(), Some(surface), &scene.state)
+        .is_err()
+    {
+        let mut opts = ArrangeOptions::from_contact_radius(contact_radius);
+        opts.max_wall_time = Some(Duration::from_millis(1500));
+        if let Ok(report) = sdf_arrange::separate_for_ogc(
+            &reset_project.template,
+            &scene.garment,
+            &mut scene.state,
+            active_collider,
+            &[],
+            opts,
+        ) && report.cleared
+        {
+            scene.state.v.fill(DVec3::ZERO);
+        }
+    }
+    match fashioncraft::vbd::VbdSolver::new(scene.garment.clone(), Some(surface), &scene.state) {
+        Ok(_) => Ok((reset_project, scene)),
+        Err(e) => Err(name_faces_in(&scene.garment, &scene.state.x, &e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::classify_simulation_problem;
+    use super::{classify_simulation_problem, preflight_reset_project};
+    use fashioncraft::{fitting::FittingProject, garment::presets::GarmentKind};
+    use glam::{DVec2, DVec3};
+    use std::path::PathBuf;
 
     #[test]
     fn simulation_problem_distinguishes_initial_intersection_from_mid_drape_unresolved() {
@@ -2048,5 +2129,49 @@ mod tests {
                 .unwrap()
                 .contains("Cloth starts inside other cloth")
         );
+    }
+
+    #[test]
+    fn preflight_reset_project_validates_without_mutating_source_project() {
+        let mannequin =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/makehuman/mannequin.obj");
+        let ok_proj = FittingProject::basic(GarmentKind::Tshirt, 2, mannequin.clone());
+        let (_, scene) = match preflight_reset_project(&ok_proj, 0.003) {
+            Ok(res) => res,
+            Err(e) => panic!("valid tshirt reset should pass preflight: {e}"),
+        };
+        assert_eq!(scene.garment.panels.len(), ok_proj.template.panels.len());
+
+        // Pin two polygon panels overlapping at an angle so VbdSolver::new rejects reset
+        // cleanly without mutating `bad_proj`.
+        let mut bad_proj = FittingProject::basic(GarmentKind::Tshirt, 2, mannequin);
+        bad_proj.avatar_removed = true;
+        let poly_pts = bad_proj.template.panels[0]
+            .polygon
+            .as_ref()
+            .expect("tshirt panel has polygon")
+            .points
+            .clone();
+        bad_proj.template.panels[0].pin_points = poly_pts.clone();
+        let mut dup = bad_proj.template.panels[0].clone();
+        dup.id = "overlap-pinned".into();
+        dup.pin_points = poly_pts.clone();
+        let c_uv = poly_pts.iter().copied().sum::<DVec2>() / (poly_pts.len() as f64);
+        let local_c = DVec3::new(c_uv.x, -c_uv.y, 0.0);
+        let world_c = dup.placement.transform(local_c);
+        dup.placement.rotation_degrees.y += 30.0;
+        dup.placement.translation = world_c - dup.placement.rotation() * local_c;
+        bad_proj.template.panels.push(dup);
+        let before_json = serde_json::to_value(&bad_proj).unwrap();
+        let err = match preflight_reset_project(&bad_proj, 0.003) {
+            Ok(_) => panic!("pinned overlapping panels must be rejected cleanly by preflight"),
+            Err(e) => e,
+        };
+        assert!(
+            (err.contains("touches") || err.contains("intersection"))
+                && err.contains("overlap-pinned"),
+            "unexpected preflight error message: {err}"
+        );
+        assert_eq!(serde_json::to_value(&bad_proj).unwrap(), before_json);
     }
 }

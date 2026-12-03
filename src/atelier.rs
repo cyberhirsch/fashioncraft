@@ -1573,51 +1573,9 @@ impl Atelier {
         true
     }
     fn load(&mut self, p: FittingProject) -> bool {
-        let ui_lang = self.prefs.language;
         match p.compile() {
             Ok(scene) => {
-                self.document.dirty = true;
-                self.authoring.sewing = Default::default();
-                if let Some(poly) = p.template.panels.iter().find_map(|p| p.polygon.as_ref()) {
-                    let m = poly.meshing_settings();
-                    self.mesh_mm = m.target_edge_m * 1000.;
-                    self.anisotropy = m.anisotropy;
-                    self.mesh_axis = m.axis_degrees;
-                }
-                self.authoring
-                    .history
-                    .record_named(self.project.template.clone(), "Load");
-                self.authoring.board.fitted = false;
-                self.authoring.replace = false;
-                self.authoring.draft.clear();
-                self.authoring.tangents.clear();
-                self.authoring.edge = None;
-                self.authoring.board.clear_preview();
-                self.authoring.preview = None;
-                self.authoring.preview_state = None;
-                self.authoring.error = None;
-                self.authoring.fabric_draft = None;
-                self.authoring.drag = None;
-                self.authoring.ends.clear();
-                self.authoring.selected = p.template.panels.first().map(|p| p.id.clone());
-                self.authoring.drafting.line_panel = if self.authoring.tool == Tool::InternalLine {
-                    self.authoring.selected.clone()
-                } else {
-                    None
-                };
-                self.scene = scene;
-                self.issue.invalidate();
-                let saved = p.animation_take.clone();
-                self.project = p;
-                self.restore_take(saved);
-                self.generation += 1;
-                self.playing = false;
-                self.pending = false;
-                self.metrics = None;
-                self.grab = None;
-                self.drag_plane = None;
-                self.status =
-                    i18n::tr(ui_lang, "New arrangement · run to assemble the seams").into();
+                self.install_compiled_project(p, scene);
                 true
             }
             Err(e) => {
@@ -1625,6 +1583,53 @@ impl Atelier {
                 false
             }
         }
+    }
+
+    /// Install a previously compiled `FittingProject` + `FittingScene` (used by `load` and
+    /// preflight-validated `ResetSimulation` so failed resets leave live state untouched).
+    pub(super) fn install_compiled_project(&mut self, p: FittingProject, scene: FittingScene) {
+        let ui_lang = self.prefs.language;
+        self.document.dirty = true;
+        self.authoring.sewing = Default::default();
+        if let Some(poly) = p.template.panels.iter().find_map(|p| p.polygon.as_ref()) {
+            let m = poly.meshing_settings();
+            self.mesh_mm = m.target_edge_m * 1000.;
+            self.anisotropy = m.anisotropy;
+            self.mesh_axis = m.axis_degrees;
+        }
+        self.authoring
+            .history
+            .record_named(self.project.template.clone(), "Load");
+        self.authoring.board.fitted = false;
+        self.authoring.replace = false;
+        self.authoring.draft.clear();
+        self.authoring.tangents.clear();
+        self.authoring.edge = None;
+        self.authoring.board.clear_preview();
+        self.authoring.preview = None;
+        self.authoring.preview_state = None;
+        self.authoring.error = None;
+        self.authoring.fabric_draft = None;
+        self.authoring.drag = None;
+        self.authoring.ends.clear();
+        self.authoring.selected = p.template.panels.first().map(|p| p.id.clone());
+        self.authoring.drafting.line_panel = if self.authoring.tool == Tool::InternalLine {
+            self.authoring.selected.clone()
+        } else {
+            None
+        };
+        self.scene = scene;
+        self.issue.invalidate();
+        let saved = p.animation_take.clone();
+        self.project = p;
+        self.restore_take(saved);
+        self.generation += 1;
+        self.playing = false;
+        self.pending = false;
+        self.metrics = None;
+        self.grab = None;
+        self.drag_plane = None;
+        self.status = i18n::tr(ui_lang, "New arrangement · run to assemble the seams").into();
     }
     fn preset(&mut self, kind: GarmentKind) -> bool {
         self.load(FittingProject::basic(
