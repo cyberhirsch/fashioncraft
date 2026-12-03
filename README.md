@@ -32,7 +32,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/fashioncraft-workspace.png" alt="FashionCraft on macOS: cargo trousers draped on an avatar in the 3D view, their four pieces on the 2D board, and the object browser and property editor at the right">
+  <img src="docs/screenshots/fashioncraft-workspace.png" alt="FashionCraft 0.2.6 on macOS: a 178 cm avatar in the Relaxed pose wearing a four-layer outfit in the 3D view, the outfit's 28 pattern pieces with numbered seam chips on the 2D board, and the dockable Object browser and Property editor at the right">
 </p>
 
 > [!NOTE]
@@ -79,15 +79,11 @@
   </tr>
 </table>
 
-The vest was recorded with the app's own demo mode (`FASHIONCRAFT_DEMO=vest`). Two more demos drive
-the same interface: `FASHIONCRAFT_DEMO=outfit` (trousers drafted from the avatar's measurements and
-an overshirt drawn by hand) and `FASHIONCRAFT_DEMO=cargo` (cargo trousers drawn piece by piece).
-`FASHIONCRAFT_DEMO=layered` makes a 178 cm body in the Create avatar window, then dresses it in four
-layers, each in its own column on the 2D board and draped over the one before: boxer briefs, a polo
-with a shirt collar, cargo trousers and a hooded zip jacket. It then shows the 2D↔3D hover
-highlight, the Body comfort X-ray and the Relaxed pose. Every garment is compiled on your computer;
-it makes no network or Assistant calls. A demo sets the language and layout it needs in its own
-window and leaves your preferences as they were.
+The vest was recorded with the app's own demo mode (`FASHIONCRAFT_DEMO=vest`). Three more demos
+drive the same interface: `FASHIONCRAFT_DEMO=outfit` (drafted trousers and an overshirt),
+`FASHIONCRAFT_DEMO=cargo` (cargo trousers) and `FASHIONCRAFT_DEMO=layered` (a four-layer outfit on
+a 178 cm body). A demo sets the language and layout it needs in its own window and leaves your
+preferences as they were.
 
 ## Download
 
