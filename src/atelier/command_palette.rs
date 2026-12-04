@@ -258,6 +258,7 @@ fn aliases(id: CommandId) -> &'static str {
         GradingReview => "grading review nest all sizes overlay stack revision tallas",
         NextSize => "next size larger grading talla siguiente",
         PreviousSize => "previous size smaller grading talla anterior",
+        StartTour => "tour onboarding guide introduction help",
         ExportTechPack => {
             "tech pack bill of materials bom pdf workshop spec sheet seams trims fabric"
         }
@@ -1141,7 +1142,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             commands::REGISTRY[c.palette.selected].id,
-            CommandId::AddAvatarObject
+            CommandId::StartTour
         );
         h.key(
             "palette.query",

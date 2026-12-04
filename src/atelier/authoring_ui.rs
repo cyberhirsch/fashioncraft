@@ -1376,6 +1376,10 @@ impl Atelier {
                     )
                 };
                 self.smoke_target(key, button.rect.center());
+                if tool == Tool::Sew {
+                    let id = egui::Id::new(super::tour::SEW_BUTTON);
+                    ui.ctx().data_mut(|d| d.insert_temp(id, button.rect));
+                }
                 if button.clicked() {
                     self.set_authoring_tool(tool, rotate);
                 }

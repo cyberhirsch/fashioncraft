@@ -17,6 +17,7 @@ pub(super) enum WelcomeAction {
     ChooseAvatar,
     Pen,
     Rectangle,
+    Tour,
 }
 
 /// The four starts: icon, title, hint and what a click does.
@@ -124,6 +125,7 @@ impl Atelier {
         let t = |text| i18n::tr(lang, text);
         let pen_keys = self.tool_keys(CommandId::ToolDraw);
         let rect_keys = self.tool_keys(CommandId::ToolRectangle);
+        let tour_seen = self.prefs.tour_seen;
         let width = (rect.width() - 48.).clamp(260., 520.);
         let columns = if width >= 440. { 2 } else { 1 };
         let card_w = (width - 24. - 8. * (columns as f32 - 1.)) / columns as f32;
@@ -232,6 +234,15 @@ impl Atelier {
                                 action = Some(WelcomeAction::ImportSvg);
                             }
                         });
+                        ui.add_space(4.);
+                        let mut tour = egui::Button::new(t("Take the tour")).small();
+                        if !tour_seen {
+                            // Stands out until it has been seen once.
+                            tour = tour.stroke(Stroke::new(1., workspace::accent(&visuals)));
+                        }
+                        if ui.add(tour).clicked() {
+                            action = Some(WelcomeAction::Tour);
+                        }
                     });
             });
         if let Some(action) = action {
@@ -249,6 +260,7 @@ impl Atelier {
             WelcomeAction::ChooseAvatar => CommandId::OpenAvatarLibrary,
             WelcomeAction::Pen => CommandId::ToolDraw,
             WelcomeAction::Rectangle => CommandId::ToolRectangle,
+            WelcomeAction::Tour => CommandId::StartTour,
             WelcomeAction::AskAssistant => {
                 self.dock_focus(dock::PanelId::Assistant);
                 return;
@@ -339,6 +351,7 @@ mod tests {
             "Or draw by hand:",
             "Right-click for the skirt or the trousers",
             "Import an SVG pattern",
+            "Take the tour",
         ] {
             assert_ne!(i18n::tr(i18n::Language::Spanish, text), text, "{text}");
         }
