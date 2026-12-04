@@ -121,9 +121,13 @@ pub struct ScriptRun {
     pub garment: Option<GarmentTemplate>,
 }
 
-/// The Python 3 to run scripts with: `FASHIONCRAFT_PYTHON` when set, else `python3`.
+/// The Python 3 to run scripts with: `FASHIONCRAFT_PYTHON` when set, else `python3`; on
+/// Windows, whose python.org installer puts only `python` on the path, `python`.
 pub fn python() -> PathBuf {
-    std::env::var_os("FASHIONCRAFT_PYTHON").map_or_else(|| "python3".into(), PathBuf::from)
+    std::env::var_os("FASHIONCRAFT_PYTHON").map_or_else(
+        || if cfg!(windows) { "python" } else { "python3" }.into(),
+        PathBuf::from,
+    )
 }
 
 fn read_capped(mut from: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {

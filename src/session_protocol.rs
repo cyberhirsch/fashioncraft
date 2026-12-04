@@ -253,6 +253,18 @@ impl Session {
             next_change: 0,
         })
     }
+    /// The resident editable template, if one is open.
+    pub fn template(&self) -> Option<&GarmentTemplate> {
+        self.template.as_ref()
+    }
+    /// The opaque document-session identity that guards must name.
+    pub fn document_session(&self) -> String {
+        self.id()
+    }
+    /// The revision that guards must name.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
     fn id(&self) -> String {
         self.identity
             .path()

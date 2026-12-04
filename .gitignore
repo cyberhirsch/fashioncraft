@@ -4,3 +4,6 @@
 __pycache__/
 *.py[cod]
 /dist/
+/python/fashioncraft_sdk/*.pyd
+/python/fashioncraft_sdk/*.so
+/python/target/

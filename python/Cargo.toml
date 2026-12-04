@@ -1,0 +1,32 @@
+# The Python SDK's native module (`fashioncraft_sdk._native`). A package of its own, outside the
+# main crate's build: the default `cargo build --locked`, its Cargo.lock and CI never see PyO3.
+# Build it with scripts/build-python-sdk.ps1 (docs/python-sdk.md).
+[package]
+name = "fashioncraft-sdk-native"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "PyO3 bindings for FashionCraft's authoring session, CPU simulation and export"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+# CPU only: no egui, no wgpu, no window.
+fashioncraft = { path = "..", default-features = false }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# The stable ABI from Python 3.10 on: one module serves 3.10 to 3.13.
+pyo3 = { version = "=0.27.2", features = ["extension-module", "abi3-py310"] }
+
+# Its own root: never a member of an enclosing workspace.
+[workspace]
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
