@@ -230,7 +230,7 @@ pub fn tools() -> Vec<Tool> {
              disc (diameter_cm, depth_cm: a round housing with a recessed cone), stud or dome \
              (diameter_cm, depth_cm: a low button); or a 3D file: attachment (the name of an \
              attached .obj, .glb, .gltf, .stl, .ply, .fbx or .usd) or file (such a file's name \
-             in Documents/FashionCraft). Props are at most 2 m across.",
+             in Documents/FashionCraft). Props are at most 2 m across. They are looks only              unless given mass_g (added to the cloth under the prop, up to 20 kg) or rigid              (the cloth under it stays flat and moves as one plate, like a metal fitting).",
             object(
                 json!({
                     "piece": piece,
@@ -246,7 +246,9 @@ pub fn tools() -> Vec<Tool> {
                     "diameter_cm": {"type": "number", "minimum": 0.5, "maximum": 100},
                     "bezel_cm": {"type": "number", "minimum": 0.1, "maximum": 20},
                     "attachment": {"type": "string", "description": "The name of an attached 3D file."},
-                    "file": {"type": "string", "description": "A 3D file name in Documents/FashionCraft (no folders)."}
+                    "file": {"type": "string", "description": "A 3D file name in Documents/FashionCraft (no folders)."},
+                    "mass_g": {"type": "number", "minimum": 0, "maximum": 20000, "description": "Its weight on the cloth, grams (0: a look only)."},
+                    "rigid": {"type": "boolean", "description": "The cloth under it keeps its flat shape and moves as one plate."}
                 }),
                 &["piece"],
             ),
@@ -1248,6 +1250,8 @@ mod tests {
                     "bezel_cm",
                     "attachment",
                     "file",
+                    "mass_g",
+                    "rigid",
                 ][..],
             ),
         ] {

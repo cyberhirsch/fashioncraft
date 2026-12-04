@@ -1927,6 +1927,14 @@ fn spanish(text: &str) -> Option<&'static str> {
         }
         "Transform" => "Transformar",
         "Turn" => "Giro",
+        "Trim mass" => "Masa del avío",
+        "Rigid plate" => "Placa rígida",
+        "Added to the cloth under the object; 0 leaves it a look only" => {
+            "Se suma a la tela bajo el objeto; con 0 es solo aspecto"
+        }
+        "The cloth under the object keeps its flat shape and moves as one piece" => {
+            "La tela bajo el objeto conserva su forma plana y se mueve como una sola pieza"
+        }
         "Turn the image around its centre to square a skewed scan" => {
             "Girar la imagen alrededor de su centro para enderezar un escaneo torcido"
         }

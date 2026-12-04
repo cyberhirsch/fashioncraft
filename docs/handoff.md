@@ -149,6 +149,35 @@ USD (quads kept) and glTF (each quad as two triangles) through `src/export_mesh.
 - **Not verified:** the files were read back by this repository's importers and by byte-level
   checks, not opened in Blender, Maya or Unreal. No screenshot of the window had been taken
   when this was committed.
+## Physical object trims — 4 December 2026
+
+Decision 12 is `docs/physical-trims-decision.md`. Of the four sibling apps, none couples a rigid
+body to the cloth. formfabric and rustle3d close buttons and zippers with constraints, which
+FashionCraft already covers with tacks and `seam_zippers`. opendesign alone adds mass, and only
+along tapes.
+
+- **Mass:** an `Object` trim takes an optional `mass_kg`, up to 20 kg. It is added to the lumped
+  masses of the cloth vertices under the object's outline, shared in proportion to their own
+  mass. An object smaller than a mesh cell puts its mass on the triangle under its centre. The
+  total added is exact.
+- **Rigid:** `rigid` solidifies that patch of cloth to its flat rest shape (material u, v, 0)
+  through the existing shape-matching term, at 40 Hz (`RIGID_TRIM_STIFFNESS`). Solidify keeps
+  its 10 Hz: `SolidGroup` now carries its own `stiffness`, and `SOLIDIFY_STIFFNESS` moved to
+  `garment::template` and is re-exported from `vbd`.
+- **Compatibility:** both fields are left out of the file when off. `same_physics` keeps
+  physical trims, so placing or changing one resets the drape.
+- **Where:** trim inspector ("Trim mass" in grams, "Rigid plate"), the `attach_prop_3d` agent
+  tool (`mass_g`, `rigid`), template JSON for `cloth-template` and the Python SDK. Tests:
+  `tests/object_trim_physics.rs`.
+- **Measured** (umbrella test, 24 cm square held at its centre, 240 VBD steps): the rigid
+  12.5 cm plate's worst pairwise strain is 1.4%, against 66% without it. Its bow is 3.3 mm,
+  against 29.5 mm.
+- **Not done / not verified:** no coupled rigid body (no inertia tensor, no collision of the
+  object); the reference Newton solver has no Solidify term, so a rigid trim there acts
+  through its mass only. The footprint is the object's bounding rectangle, and the
+  turn direction assumes the drawn frame's "across" is material +v. The inspector controls have
+  not been seen in the running app.
+
 ## Python SDK — 4 December 2026
 
 `fashioncraft_sdk` (`python/`) is an importable Python package: open a native template file,

@@ -119,10 +119,7 @@ fn pressure_accelerations(garment: &CompiledGarment, x: &[DVec3]) -> Vec<DVec3> 
         .collect()
 }
 
-/// Stiffness per unit mass (1/s²) drawing a solidified panel to its fitted shape: a 10 Hz
-/// spring, firm against the cloth's own sag yet soft enough to stay well conditioned.
-pub const SOLIDIFY_STIFFNESS: f64 =
-    (2. * std::f64::consts::PI * 10.) * (2. * std::f64::consts::PI * 10.);
+pub use crate::garment::template::SOLIDIFY_STIFFNESS;
 
 /// The rotation part of `a` (Müller et al. 2016, "A robust method to extract the rotational
 /// part of deformations"), refined from `q`. Unlike a polar decomposition it is well defined
@@ -423,7 +420,7 @@ pub struct VbdSolver {
     damping_shift: Vec<DVec3>,
     /// This step's solidify target of each vertex (none outside solidified panels), and the
     /// last fitted rotation of each solidified panel, to start the next fit from.
-    solid_target: Vec<Option<DVec3>>,
+    solid_target: Vec<Option<(DVec3, f64)>>,
     solid_rotation: Vec<glam::DQuat>,
     /// Collision distance of each vertex's fabric, the largest of its triangles'; none where
     /// the scene's applies. Empty when no fabric sets its own.
@@ -682,8 +679,8 @@ impl VbdSolver {
             state.x[v] + (state.v[v] * dt + self.acceleration(settings, v) * dt * dt) / damp;
         let inertia = self.garment.mesh.masses[v] * damp / (dt * dt);
         match self.solid_target.get(v).copied().flatten() {
-            Some(s) => {
-                let k = self.garment.mesh.masses[v] * SOLIDIFY_STIFFNESS;
+            Some((s, stiffness)) => {
+                let k = self.garment.mesh.masses[v] * stiffness;
                 ((target * inertia + s * k) / (inertia + k), inertia + k)
             }
             None => (target, inertia),
@@ -722,7 +719,7 @@ impl VbdSolver {
             self.solid_rotation[k] = q;
             for (&v, r) in group.vertices.iter().zip(&group.reference) {
                 if self.garment.mesh.pins[v].is_none() {
-                    targets[v] = Some(centre + q * (*r - rest));
+                    targets[v] = Some((centre + q * (*r - rest), group.stiffness));
                 }
             }
         }

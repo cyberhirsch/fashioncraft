@@ -1811,7 +1811,8 @@ pub fn same_physics(a: &GarmentTemplate, b: &GarmentTemplate) -> bool {
         t.mirror_links.clear();
         t.fabric_appearance.clear();
         t.graphics.clear();
-        t.trims.clear();
+        // Trims are looks, except an object trim with a mass or marked rigid.
+        t.trims.retain(|trim| trim.is_physical());
         // Archived pieces are out of the simulation.
         t.archive.clear();
         // Board locks only filter 2D picking; flipping a piece's front only changes its look.

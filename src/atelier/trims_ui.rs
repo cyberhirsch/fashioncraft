@@ -65,12 +65,15 @@ fn fray_trim_controls(ui: &mut egui::Ui, ui_lang: i18n::Language, trim: &Trim) -
     (changed != *trim && changed.validate().is_ok()).then_some(changed)
 }
 
-/// Position, size and turn of an object trim; the trim as changed once an edit ends.
+/// Position, size, turn, mass and rigidity of an object trim; the trim as changed once an
+/// edit ends.
 fn object_trim_controls(ui: &mut egui::Ui, ui_lang: i18n::Language, trim: &Trim) -> Option<Trim> {
     let TrimKind::Object {
         center_m,
         turn_degrees,
         scale,
+        mass_kg,
+        rigid,
         ..
     } = &trim.kind
     else {
@@ -80,6 +83,8 @@ fn object_trim_controls(ui: &mut egui::Ui, ui_lang: i18n::Language, trim: &Trim)
     let mut centre_mm = *center_m * 1000.;
     let mut turn = *turn_degrees;
     let mut percent = *scale * 100.;
+    let mut grams = *mass_kg * 1000.;
+    let mut stiff = *rigid;
     let mut done = false;
     super::workspace::prop_row(ui, i18n::tr(ui_lang, "Position"), |ui| {
         for value in [&mut centre_mm.x, &mut centre_mm.y] {
@@ -105,6 +110,28 @@ fn object_trim_controls(ui: &mut egui::Ui, ui_lang: i18n::Language, trim: &Trim)
             ),
         );
     });
+    // Physical trim: its weight on the cloth under it, and that cloth held flat as a plate.
+    super::workspace::prop_row(ui, i18n::tr(ui_lang, "Trim mass"), |ui| {
+        let mass = ui
+            .add(
+                egui::DragValue::new(&mut grams)
+                    .range(0.0..=fashioncraft::garment::trims::MAX_OBJECT_MASS_KG * 1000.)
+                    .speed(1.0)
+                    .suffix(" g"),
+            )
+            .on_hover_text(i18n::tr(
+                ui_lang,
+                "Added to the cloth under the object; 0 leaves it a look only",
+            ));
+        done |= commit(&mass);
+        done |= ui
+            .checkbox(&mut stiff, i18n::tr(ui_lang, "Rigid plate"))
+            .on_hover_text(i18n::tr(
+                ui_lang,
+                "The cloth under the object keeps its flat shape and moves as one piece",
+            ))
+            .changed();
+    });
     if !done {
         return None;
     }
@@ -119,6 +146,10 @@ fn object_trim_controls(ui: &mut egui::Ui, ui_lang: i18n::Language, trim: &Trim)
         *center_m = centre_mm / 1000.;
         *turn_degrees = turn;
         *scale = percent / 100.;
+    }
+    if let TrimKind::Object { mass_kg, rigid, .. } = &mut changed.kind {
+        *mass_kg = grams / 1000.;
+        *rigid = stiff;
     }
     (changed != *trim && changed.validate().is_ok()).then_some(changed)
 }

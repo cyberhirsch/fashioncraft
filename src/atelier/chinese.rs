@@ -3580,6 +3580,14 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         }
         "New project · draw a piece or pick a template" => "新项目 · 绘制裁片或选择一个模板",
         "Nothing to export yet: the project has no pieces" => "还没有可导出的内容：项目没有裁片",
+        "Trim mass" => "辅料质量",
+        "Rigid plate" => "刚性板",
+        "Added to the cloth under the object; 0 leaves it a look only" => {
+            "加到物体下方的布料上；为 0 时仅作外观"
+        }
+        "The cloth under the object keeps its flat shape and moves as one piece" => {
+            "物体下方的布料保持平整并整体移动"
+        }
         "VIEWPORT DISPLAY" => "视口显示",
         "Anti-aliasing" => "抗锯齿",
         "Off" => "关",

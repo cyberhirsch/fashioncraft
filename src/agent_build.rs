@@ -2638,23 +2638,30 @@ pub fn attach_prop(
                 scale: 1.,
                 vertices,
                 triangles,
+                mass_kg: 0.,
+                rigid: false,
             }
         }
         (None, Some((default_name, mesh))) => {
             trims::object_from_mesh(label.unwrap_or(default_name), mesh, centre)?
         }
     };
+    let mass_kg = bounded(args, "mass_g", 0., 0., trims::MAX_OBJECT_MASS_KG * 1000.)? / 1000.;
+    let rigid = args.get("rigid").and_then(Value::as_bool).unwrap_or(false);
     let TrimKind::Object {
         name,
         turn_degrees,
         scale: kind_scale,
         vertices,
+        mass_kg: kind_mass,
+        rigid: kind_rigid,
         ..
     } = &mut kind
     else {
         return Err("The prop could not be made".into());
     };
     (*turn_degrees, *kind_scale) = (turn, scale);
+    (*kind_mass, *kind_rigid) = (mass_kg, rigid);
     let (lo, hi) = vertices.iter().fold(
         (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
         |(lo, hi), v| {
@@ -2682,7 +2689,7 @@ pub fn attach_prop(
     Ok(Build {
         done: format!(
             "Prop '{name}' ({}) fixed on {} {place}: {:.1} × {:.1} × {:.1} cm (width, length, \
-             height off the cloth){}. A rigid object that follows the cloth's drape; undoable",
+             height off the cloth){}{}. A rigid object that follows the cloth's drape; undoable",
             trim.id,
             panel.id,
             size.x * 100.,
@@ -2692,6 +2699,15 @@ pub fn attach_prop(
                 String::new()
             } else {
                 format!(", turned {turn:.0}°")
+            },
+            match (mass_kg > 0., rigid) {
+                (false, false) => String::new(),
+                (true, false) => format!(", {:.0} g on the cloth", mass_kg * 1000.),
+                (false, true) => ", the cloth under it held flat as a plate".into(),
+                (true, true) => format!(
+                    ", {:.0} g on the cloth, held flat as a plate",
+                    mass_kg * 1000.
+                ),
             },
         ),
         commands: vec![Command::SetTrim { trim }],
@@ -3289,6 +3305,50 @@ mod tests {
             .err()
             .unwrap()
             .contains("bezel")
+        );
+    }
+
+    #[test]
+    fn a_prop_takes_a_mass_and_a_rigid_patch_when_asked() {
+        let t = shirt();
+        let front = &t.panels[0];
+        let build = attach_prop(
+            &t,
+            &json!({"piece": front.id, "primitive": "box", "width_cm": 6, "height_cm": 4,
+                    "depth_cm": 0.3, "anchor": "centre", "mass_g": 40, "rigid": true}),
+            None,
+        )
+        .unwrap();
+        let Command::SetTrim { trim } = &build.commands[0] else {
+            panic!("a trim expected");
+        };
+        let TrimKind::Object { mass_kg, rigid, .. } = &trim.kind else {
+            panic!("an object trim expected");
+        };
+        assert!(
+            (mass_kg - 0.04).abs() < 1e-12 && *rigid,
+            "{mass_kg} {rigid}"
+        );
+        assert!(trim.is_physical());
+        assert!(build.done.contains("40 g"), "{}", build.done);
+        // Without them a prop stays a look.
+        let plain = attach_prop(
+            &t,
+            &json!({"piece": front.id, "primitive": "stud", "anchor": "centre"}),
+            None,
+        )
+        .unwrap();
+        let Command::SetTrim { trim } = &plain.commands[0] else {
+            panic!("a trim expected");
+        };
+        assert!(!trim.is_physical());
+        assert!(
+            attach_prop(
+                &t,
+                &json!({"piece": front.id, "primitive": "stud", "mass_g": 25000}),
+                None
+            )
+            .is_err()
         );
     }
 
