@@ -19,6 +19,14 @@
 //! [`MeshOptions::retopology`] each piece is remeshed as quads along its grain first (see
 //! [`crate::retopology`]) and every quad is written as two triangles, glTF having none.
 //!
+//! For game engines ([`MeshOptions::weld`], [`MeshOptions::lods`], [`MeshOptions::skin`]): a
+//! welded mesh keeps a vertex per piece along a seam (texture coordinates differ) at one shared
+//! position; each level of detail is a mesh and node of its own (`garment_LOD1`, …), named by
+//! the full mesh's node through the `MSFT_lod` extension; a skinned mesh is stored in the
+//! avatar's rest pose with `JOINTS_0` and `WEIGHTS_0` (four bones a vertex), the rig's bones as
+//! joint nodes at rest with their inverse bind matrices, and the pose the garment was draped in
+//! as a one-key animation named `pose` (see [`crate::export_mesh::skin`]).
+//!
 //! A take becomes morph targets, one per frame after the first, and an animation of the
 //! mesh's weights with one key per frame: blending linearly between neighbouring targets is
 //! exactly the linear interpolation of the cloth between frames. The avatar, when included,
@@ -26,7 +34,7 @@
 use crate::{
     avatar::SurfaceMesh,
     avatar_animation::Take,
-    export_mesh::{MeshOptions, Surface},
+    export_mesh::MeshOptions,
     garment::appearance::MapSlot,
     garment::{CompiledGarment, GarmentTemplate},
     model::State,
@@ -39,6 +47,7 @@ const ARRAY_BUFFER: u32 = 34962;
 const ELEMENT_ARRAY_BUFFER: u32 = 34963;
 const FLOAT: u32 = 5126;
 const UNSIGNED_INT: u32 = 5125;
+const UNSIGNED_SHORT: u32 = 5123;
 
 /// What to write.
 pub struct GltfScene<'a> {
@@ -143,6 +152,38 @@ impl Builder {
             "accessors",
             json!({"bufferView": view, "componentType": UNSIGNED_INT, "count": data.len(), "type": "SCALAR"}),
         )
+    }
+
+    /// Each vertex's joints (unsigned shorts) and weights (floats), four of each: the
+    /// `JOINTS_0` and `WEIGHTS_0` accessors.
+    fn influences(
+        &mut self,
+        weights: &[[(usize, f64); crate::export_mesh::skin::INFLUENCES]],
+    ) -> (usize, usize) {
+        let joints: Vec<u8> = weights
+            .iter()
+            .flatten()
+            .flat_map(|(bone, share)| {
+                // A place without weight names joint 0, as the format asks.
+                let joint = if *share > 0. { *bone as u16 } else { 0 };
+                joint.to_le_bytes()
+            })
+            .collect();
+        let view = self.view(&joints, Some(ARRAY_BUFFER));
+        let joints = self.push(
+            "accessors",
+            json!({"bufferView": view, "componentType": UNSIGNED_SHORT, "count": weights.len(), "type": "VEC4"}),
+        );
+        let shares: Vec<f32> = weights
+            .iter()
+            .flat_map(|w| {
+                // Rounded to f32, the four must still sum to one: the largest takes the rest.
+                let mut shares = w.map(|(_, share)| share as f32);
+                shares[0] = 1. - shares[1..].iter().sum::<f32>();
+                shares
+            })
+            .collect();
+        (joints, self.floats(&shares, 4, false))
     }
 
     /// Morph targets, one per frame after the first, displacing the base positions.
@@ -260,6 +301,157 @@ fn embed(
     Ok(k)
 }
 
+/// A fabric's metallic-roughness material, with its texture images embedded.
+fn fabric_material(
+    b: &mut Builder,
+    image_index: &mut Vec<(String, usize)>,
+    scene: &GltfScene,
+    appearance: Option<&crate::garment::appearance::FabricAppearance>,
+    name: String,
+) -> Result<usize, String> {
+    let color = appearance.map_or([0.91, 0.92, 0.94], |a| a.linear_color());
+    let metalness = appearance.map_or(0., |a| a.metalness);
+    let mut pbr = json!({
+        "baseColorFactor": [color[0], color[1], color[2], 1.0],
+        "metallicFactor": metalness,
+        "roughnessFactor": appearance.map_or(0.8, |a| a.roughness),
+    });
+    let mut material = json!({
+        "name": name,
+        "doubleSided": true,
+    });
+    if let Some((appearance, texture)) = appearance.and_then(|a| Some((a, a.texture.as_ref()?))) {
+        use crate::texture_maps as maps;
+        // The colour image, with the opacity map in its alpha when there is one: glTF
+        // cuts the cloth away where that alpha is under one half.
+        let (color, key) = match maps::color_with_opacity(texture, scene.images)? {
+            Some(file) => {
+                material["alphaMode"] = json!("MASK");
+                material["alphaCutoff"] = json!(0.5);
+                let opacity = texture.opacity_asset_id.as_deref().unwrap_or_default();
+                (file, format!("{}+{opacity}", texture.asset_id))
+            }
+            None => (
+                maps::plain(maps::source(scene.images, &texture.asset_id)?, true)?,
+                texture.asset_id.clone(),
+            ),
+        };
+        pbr["baseColorTexture"] = json!({"index": embed(b, image_index, &key, color)?});
+        if let Some(file) = maps::gltf_metallic_roughness(appearance, scene.images)? {
+            // Packed from both maps, or a map and the fabric's single value.
+            let key = format!(
+                "{}+{}",
+                texture
+                    .roughness_asset_id
+                    .clone()
+                    .unwrap_or_else(|| format!("{:.3}", appearance.roughness)),
+                texture
+                    .metalness_asset_id
+                    .clone()
+                    .unwrap_or_else(|| format!("{:.3}", appearance.metalness)),
+            );
+            pbr["metallicRoughnessTexture"] = json!({"index": embed(b, image_index, &key, file)?});
+            pbr["metallicFactor"] = json!(1.0);
+            pbr["roughnessFactor"] = json!(1.0);
+        }
+        if let Some(file) = maps::opengl_normal(texture, scene.images, true)? {
+            let asset = texture.normal_asset_id.as_deref().unwrap_or_default();
+            material["normalTexture"] = json!({"index": embed(b, image_index, asset, file)?});
+        }
+        if let Some(file) = maps::grey(texture, MapSlot::Occlusion, scene.images, true)? {
+            let asset = texture.occlusion_asset_id.as_deref().unwrap_or_default();
+            material["occlusionTexture"] = json!({"index": embed(b, image_index, asset, file)?});
+        }
+    }
+    material["pbrMetallicRoughness"] = pbr;
+    Ok(b.push("materials", material))
+}
+
+/// The skeleton as joint nodes at rest, a skin with their inverse bind matrices, and a
+/// one-key animation `pose` that turns the joints into the pose the garment was draped in.
+/// Returns the skin's index.
+fn skeleton_skin(b: &mut Builder, skeleton: &crate::export_mesh::skin::Skeleton) -> usize {
+    let bones = &skeleton.rig.bones;
+    let first = b.json["nodes"].as_array().unwrap().len();
+    for bone in bones {
+        let from = bone.parent.map_or(DVec3::ZERO, |p| bones[p].head);
+        b.push(
+            "nodes",
+            json!({"name": bone.name, "translation": (bone.head - from).as_vec3().to_array()}),
+        );
+    }
+    for (k, bone) in bones.iter().enumerate() {
+        match bone.parent {
+            Some(p) => {
+                let parent = &mut b.json["nodes"][first + p];
+                if parent.get("children").is_none() {
+                    parent["children"] = json!([]);
+                }
+                parent["children"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!(first + k));
+            }
+            None => b.json["scenes"][0]["nodes"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(first + k)),
+        }
+    }
+    // A joint's bind frame is a translation to its head: its inverse, column by column.
+    let inverse: Vec<f32> = bones
+        .iter()
+        .flat_map(|bone| {
+            let h = bone.head.as_vec3();
+            [
+                1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., -h.x, -h.y, -h.z, 1.,
+            ]
+        })
+        .collect();
+    let bytes: Vec<u8> = inverse.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let view = b.view(&bytes, None);
+    let matrices = b.push(
+        "accessors",
+        json!({"bufferView": view, "componentType": FLOAT, "count": bones.len(), "type": "MAT4"}),
+    );
+    let joints: Vec<usize> = (0..bones.len()).map(|k| first + k).collect();
+    if b.json.get("skins").is_none() {
+        b.json["skins"] = json!([]);
+    }
+    let skin = b.push(
+        "skins",
+        json!({"name": "avatar rig", "joints": joints, "inverseBindMatrices": matrices}),
+    );
+    let rotations = skeleton.local_rotations();
+    let input = b.scalars(&[0.], true);
+    let mut samplers = Vec::new();
+    let mut channels = Vec::new();
+    for (k, q) in rotations.iter().enumerate() {
+        if q.angle_between(glam::DQuat::IDENTITY) < 1e-9 {
+            continue;
+        }
+        let q = q.as_quat();
+        let bytes: Vec<u8> = [q.x, q.y, q.z, q.w]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let view = b.view(&bytes, None);
+        let output = b.push(
+            "accessors",
+            json!({"bufferView": view, "componentType": FLOAT, "count": 1, "type": "VEC4"}),
+        );
+        samplers.push(json!({"input": input, "output": output, "interpolation": "STEP"}));
+        channels.push(
+            json!({"sampler": samplers.len() - 1, "target": {"node": first + k, "path": "rotation"}}),
+        );
+    }
+    if !channels.is_empty() {
+        b.json["animations"] =
+            json!([{"name": "pose", "samplers": samplers, "channels": channels}]);
+    }
+    skin
+}
+
 fn build(scene: &GltfScene, options: &MeshOptions) -> Result<Builder, String> {
     let garment = scene.garment;
     let n = garment.mesh.uv.len();
@@ -295,155 +487,169 @@ fn build(scene: &GltfScene, options: &MeshOptions) -> Result<Builder, String> {
         }
     }
     let mut b = Builder::new();
-    // The exported surface: the simulation mesh, or each piece remeshed as quads (written as
-    // two triangles each, glTF having no quads).
-    let surface = Surface::build(garment, &front_triangles(scene.template, garment), options)?;
-    let base = surface.positions(&base);
-    let uv: Vec<[f32; 2]> = surface
-        .sample(&texture_coordinates(scene.template, garment))
-        .iter()
-        .map(|p| p.as_vec2().to_array())
-        .collect();
-    let piece_triangles: Vec<Vec<[u32; 3]>> = surface
-        .pieces
-        .iter()
-        .map(|p| {
-            p.triangles()
-                .into_iter()
-                .map(|t| t.map(|i| i as u32))
-                .collect()
-        })
-        .collect();
-    let triangles: Vec<[u32; 3]> = piece_triangles.concat();
-    let positions: Vec<f32> = base.iter().flat_map(|p| p.as_vec3().to_array()).collect();
-    let position = b.floats(&positions, 3, true);
-    let normal = b.floats(&normals(&base, &triangles), 3, false);
-    let texcoord = b.floats(&uv.concat(), 2, false);
-    let layout_uv: Vec<f32> = surface
-        .sample(&crate::garment::uv_layout::coordinates(
-            scene.template,
-            garment,
-        ))
-        .iter()
-        .flat_map(|p| p.as_vec2().to_array())
-        .collect();
-    let layout = b.floats(&layout_uv, 2, false);
+    // The exported surfaces: the simulation mesh, each piece remeshed as quads (written as two
+    // triangles each, glTF having no quads) or the welded mesh, and its levels of detail.
+    let front = front_triangles(scene.template, garment);
+    let levels = crate::export_mesh::levels(garment, &front, options, &base)?;
+    let surface = &levels[0];
+    let skinned = match options.skin {
+        Some(_) if take.is_some() => {
+            return Err("A skinned export holds the drape as it is shown, not a take".into());
+        }
+        Some(skeleton) => Some((
+            skeleton,
+            crate::export_mesh::skin::bind(skeleton, garment, surface, &base)?,
+        )),
+        None => None,
+    };
+    let drape = surface.positions(&base);
+    // A skinned mesh is stored in the skeleton's rest pose.
+    let written = skinned.as_ref().map_or(&drape, |(_, skin)| &skin.rest);
+    let uv = surface.sample(&texture_coordinates(scene.template, garment));
+    let layout_uv = surface.sample(&crate::garment::uv_layout::coordinates(
+        scene.template,
+        garment,
+    ));
     let cloth_frames: Option<Vec<Vec<DVec3>>> =
         cloth_frames.map(|frames| frames.iter().map(|f| surface.positions(f)).collect());
-    let targets = cloth_frames
-        .as_ref()
-        .map(|frames| b.targets(&base, frames))
-        .unwrap_or_default();
     // Embedded images and their textures, by asset and conversion.
     let mut image_index: Vec<(String, usize)> = Vec::new();
-    let mut primitives = Vec::new();
-    for (slot, fabric) in fabric_of.iter().enumerate() {
-        let indices: Vec<u32> = garment
-            .panels
+    // Each fabric's material, made by the first level that uses it and shared by the others.
+    let mut material_of: Vec<Option<usize>> = vec![None; fabric_of.len()];
+    let mut level_nodes: Vec<(usize, usize)> = vec![];
+    for (k, level) in levels.iter().enumerate() {
+        // The vertices this level uses, in order, and their place among them.
+        let used: Vec<usize> = level
+            .pieces
             .iter()
-            .zip(&piece_triangles)
-            .filter(|(p, _)| p.material == slot)
-            .flat_map(|(_, t)| t.concat())
+            .flat_map(|p| p.vertices.iter().copied())
             .collect();
-        if indices.is_empty() {
-            continue;
+        let mut place = vec![u32::MAX; surface.points.len()];
+        for (at, v) in used.iter().enumerate() {
+            place[*v] = at as u32;
         }
-        let appearance = appearances[slot].as_ref();
-        let color = appearance.map_or([0.91, 0.92, 0.94], |a| a.linear_color());
-        let metalness = appearance.map_or(0., |a| a.metalness);
-        let mut pbr = json!({
-            "baseColorFactor": [color[0], color[1], color[2], 1.0],
-            "metallicFactor": metalness,
-            "roughnessFactor": appearance.map_or(0.8, |a| a.roughness),
+        let piece_triangles: Vec<Vec<[u32; 3]>> = level
+            .pieces
+            .iter()
+            .map(|p| {
+                p.triangles()
+                    .into_iter()
+                    .map(|t| t.map(|i| place[i]))
+                    .collect()
+            })
+            .collect();
+        let triangles: Vec<[u32; 3]> = piece_triangles.concat();
+        let points: Vec<DVec3> = used.iter().map(|v| written[*v]).collect();
+        let positions: Vec<f32> = points.iter().flat_map(|p| p.as_vec3().to_array()).collect();
+        let position = b.floats(&positions, 3, true);
+        let normal = b.floats(&normals(&points, &triangles), 3, false);
+        let texcoords: Vec<f32> = used
+            .iter()
+            .flat_map(|v| uv[*v].as_vec2().to_array())
+            .collect();
+        let texcoord = b.floats(&texcoords, 2, false);
+        let layouts: Vec<f32> = used
+            .iter()
+            .flat_map(|v| layout_uv[*v].as_vec2().to_array())
+            .collect();
+        let layout = b.floats(&layouts, 2, false);
+        let targets = cloth_frames
+            .as_ref()
+            .map(|frames| {
+                let frames: Vec<Vec<DVec3>> = frames
+                    .iter()
+                    .map(|f| used.iter().map(|v| f[*v]).collect())
+                    .collect();
+                b.targets(&points, &frames)
+            })
+            .unwrap_or_default();
+        let mut attributes = json!({
+            "POSITION": position, "NORMAL": normal, "TEXCOORD_0": texcoord,
+            "TEXCOORD_1": layout,
         });
-        let mut material = json!({
-            "name": fabric.clone().unwrap_or_else(|| format!("fabric {slot}")),
-            "doubleSided": true,
-        });
-        if let Some((appearance, texture)) = appearance.and_then(|a| Some((a, a.texture.as_ref()?)))
-        {
-            use crate::texture_maps as maps;
-            // The colour image, with the opacity map in its alpha when there is one: glTF
-            // cuts the cloth away where that alpha is under one half.
-            let (color, key) = match maps::color_with_opacity(texture, scene.images)? {
-                Some(file) => {
-                    material["alphaMode"] = json!("MASK");
-                    material["alphaCutoff"] = json!(0.5);
-                    let opacity = texture.opacity_asset_id.as_deref().unwrap_or_default();
-                    (file, format!("{}+{opacity}", texture.asset_id))
+        if let Some((_, skin)) = &skinned {
+            let weights: Vec<_> = used.iter().map(|v| skin.weights[*v]).collect();
+            let (joints, shares) = b.influences(&weights);
+            attributes["JOINTS_0"] = json!(joints);
+            attributes["WEIGHTS_0"] = json!(shares);
+        }
+        let mut primitives = Vec::new();
+        for (slot, fabric) in fabric_of.iter().enumerate() {
+            let indices: Vec<u32> = garment
+                .panels
+                .iter()
+                .zip(&piece_triangles)
+                .filter(|(p, _)| p.material == slot)
+                .flat_map(|(_, t)| t.concat())
+                .collect();
+            if indices.is_empty() {
+                continue;
+            }
+            let material = match material_of[slot] {
+                Some(material) => material,
+                None => {
+                    let material = fabric_material(
+                        &mut b,
+                        &mut image_index,
+                        scene,
+                        appearances[slot].as_ref(),
+                        fabric.clone().unwrap_or_else(|| format!("fabric {slot}")),
+                    )?;
+                    material_of[slot] = Some(material);
+                    material
                 }
-                None => (
-                    maps::plain(maps::source(scene.images, &texture.asset_id)?, true)?,
-                    texture.asset_id.clone(),
-                ),
             };
-            pbr["baseColorTexture"] =
-                json!({"index": embed(&mut b, &mut image_index, &key, color)?});
-            if let Some(file) = maps::gltf_metallic_roughness(appearance, scene.images)? {
-                // Packed from both maps, or a map and the fabric's single value.
-                let key = format!(
-                    "{}+{}",
-                    texture
-                        .roughness_asset_id
-                        .clone()
-                        .unwrap_or_else(|| format!("{:.3}", appearance.roughness)),
-                    texture
-                        .metalness_asset_id
-                        .clone()
-                        .unwrap_or_else(|| format!("{:.3}", appearance.metalness)),
-                );
-                pbr["metallicRoughnessTexture"] =
-                    json!({"index": embed(&mut b, &mut image_index, &key, file)?});
-                pbr["metallicFactor"] = json!(1.0);
-                pbr["roughnessFactor"] = json!(1.0);
+            let indices = b.indices(&indices);
+            let mut primitive = json!({
+                "attributes": attributes.clone(),
+                "indices": indices,
+                "material": material,
+                "mode": 4,
+            });
+            if !targets.is_empty() {
+                primitive["targets"] = json!(targets);
             }
-            if let Some(file) = maps::opengl_normal(texture, scene.images, true)? {
-                let asset = texture.normal_asset_id.as_deref().unwrap_or_default();
-                material["normalTexture"] =
-                    json!({"index": embed(&mut b, &mut image_index, asset, file)?});
-            }
-            if let Some(file) = maps::grey(texture, MapSlot::Occlusion, scene.images, true)? {
-                let asset = texture.occlusion_asset_id.as_deref().unwrap_or_default();
-                material["occlusionTexture"] =
-                    json!({"index": embed(&mut b, &mut image_index, asset, file)?});
-            }
+            primitives.push(primitive);
         }
-        material["pbrMetallicRoughness"] = pbr;
-        let material = b.push("materials", material);
-        let indices = b.indices(&indices);
-        let mut primitive = json!({
-            "attributes": {
-                "POSITION": position, "NORMAL": normal, "TEXCOORD_0": texcoord,
-                "TEXCOORD_1": layout,
-            },
-            "indices": indices,
-            "material": material,
-            "mode": 4,
-        });
+        let name = if k == 0 {
+            "garment".to_string()
+        } else {
+            format!("garment_LOD{k}")
+        };
+        let mut garment_mesh = json!({"name": name, "primitives": primitives});
         if !targets.is_empty() {
-            primitive["targets"] = json!(targets);
+            garment_mesh["weights"] = json!(vec![0.0; targets.len()]);
         }
-        primitives.push(primitive);
+        let mesh = b.push("meshes", garment_mesh);
+        let node = b.push("nodes", json!({"name": name, "mesh": mesh}));
+        level_nodes.push((node, targets.len()));
     }
-    let mut garment_mesh = json!({"name": "garment", "primitives": primitives});
-    if !targets.is_empty() {
-        garment_mesh["weights"] = json!(vec![0.0; targets.len()]);
-    }
-    let mesh = b.push("meshes", garment_mesh);
-    let node = b.push("nodes", json!({"name": "garment", "mesh": mesh}));
+    let node = level_nodes[0].0;
     b.json["scenes"][0]["nodes"]
         .as_array_mut()
         .unwrap()
         .push(json!(node));
-    let mut animated = vec![(node, targets.len())];
+    if level_nodes.len() > 1 {
+        // Lower levels hang off the full one through MSFT_lod; a reader that does not know
+        // the extension shows the full mesh alone.
+        let ids: Vec<usize> = level_nodes[1..].iter().map(|(n, _)| *n).collect();
+        b.json["nodes"][node]["extensions"] = json!({"MSFT_lod": {"ids": ids}});
+        b.json["extensionsUsed"] = json!(["MSFT_lod"]);
+    }
+    let mut animated = level_nodes.clone();
+    let mut skinned_nodes: Vec<usize> = if skinned.is_some() {
+        level_nodes.iter().map(|(n, _)| *n).collect()
+    } else {
+        vec![]
+    };
     if let Some(avatar) = scene.avatar {
         let frames = take.and_then(|(_, bodies)| bodies);
-        let base: Vec<DVec3> = frames.map_or_else(|| avatar.vertices.clone(), |f| f[0].clone());
-        let triangles: Vec<[u32; 3]> = avatar
-            .triangles
-            .iter()
-            .map(|t| t.map(|i| i as u32))
-            .collect();
+        // Skinned, the avatar is its rest shape on the same skeleton; otherwise as given.
+        let body = skinned
+            .as_ref()
+            .map_or(avatar, |(skeleton, _)| &skeleton.rest);
+        let base: Vec<DVec3> = frames.map_or_else(|| body.vertices.clone(), |f| f[0].clone());
+        let triangles: Vec<[u32; 3]> = body.triangles.iter().map(|t| t.map(|i| i as u32)).collect();
         let positions: Vec<f32> = base.iter().flat_map(|p| p.as_vec3().to_array()).collect();
         let position = b.floats(&positions, 3, true);
         let normal = b.floats(&normals(&base, &triangles), 3, false);
@@ -460,6 +666,11 @@ fn build(scene: &GltfScene, options: &MeshOptions) -> Result<Builder, String> {
             "attributes": {"POSITION": position, "NORMAL": normal},
             "indices": indices, "material": material, "mode": 4,
         });
+        if let Some((skeleton, _)) = &skinned {
+            let (joints, shares) = b.influences(&skeleton.avatar_weights());
+            primitive["attributes"]["JOINTS_0"] = json!(joints);
+            primitive["attributes"]["WEIGHTS_0"] = json!(shares);
+        }
         let mut mesh = json!({"name": "avatar"});
         if !targets.is_empty() {
             primitive["targets"] = json!(targets);
@@ -474,6 +685,15 @@ fn build(scene: &GltfScene, options: &MeshOptions) -> Result<Builder, String> {
             .push(json!(node));
         if frames.is_some() {
             animated.push((node, targets.len()));
+        }
+        if skinned.is_some() {
+            skinned_nodes.push(node);
+        }
+    }
+    if let Some((skeleton, _)) = &skinned {
+        let skin = skeleton_skin(&mut b, skeleton);
+        for node in skinned_nodes {
+            b.json["nodes"][node]["skin"] = json!(skin);
         }
     }
     if let Some((take, _)) = take

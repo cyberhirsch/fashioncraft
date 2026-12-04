@@ -4366,6 +4366,19 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Quads are written as quads, with triangles only along the outline." => {
             "四边形按四边形写出，仅在轮廓附近使用三角形。"
         }
+        "Export a game asset…" => "导出游戏资产…",
+        "Game asset (skin, LODs)…" => "游戏资产（蒙皮、LOD）…",
+        "Export a game asset" => "导出游戏资产",
+        "Skin to the avatar's rig" => "蒙皮到虚拟人骨架",
+        "Levels of detail" => "细节层次",
+        "Include the avatar" => "包含虚拟人",
+        "There is no avatar to take a rig from" => "没有可提供骨架的虚拟人",
+        "The garment is written in the avatar's rest pose, bound to its bones." => {
+            "服装以虚拟人的静止姿势写出，并绑定到其骨骼。"
+        }
+        "The garment is written as it is draped, without bones." => {
+            "服装按当前悬垂状态写出，不含骨骼。"
+        }
         _ => return None,
     })
 }

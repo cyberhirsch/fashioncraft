@@ -702,12 +702,17 @@ pub fn tools() -> Vec<Tool> {
             "Export the draped garment for other 3D tools into Documents/FashionCraft: obj \
              (with its materials), glb (glTF binary), fbx or usda. With quad_mm every piece is \
              remeshed as quads of that size along its grain (fbx, usda and obj keep the quads, \
-             glb writes each as two triangles). Reports the path.",
+             glb writes each as two triangles). For a game engine, skin (glb and fbx) binds the \
+             garment to the avatar's bones in its rest pose, and lods adds that many levels of \
+             detail, each with half the triangles of the one before; both weld the seams and \
+             cannot be combined with quad_mm. Reports the path.",
             object(
                 json!({
                     "format": {"type": "string", "enum": ["obj", "glb", "fbx", "usda"]},
                     "name": {"type": "string", "description": "A file name without folders or extension."},
-                    "quad_mm": {"type": "number", "description": "Remesh as quads of this size, 2 to 500 mm. Leave out for the simulation triangles."}
+                    "quad_mm": {"type": "number", "description": "Remesh as quads of this size, 2 to 500 mm. Leave out for the simulation triangles."},
+                    "skin": {"type": "boolean", "description": "glb and fbx: bind the garment to the avatar's rig (four bones a vertex at most), stored in the rest pose with the current pose as an animation."},
+                    "lods": {"type": "integer", "description": "glb and fbx: levels of detail after the full mesh, 0 to 3."}
                 }),
                 &["format", "name"],
             ),

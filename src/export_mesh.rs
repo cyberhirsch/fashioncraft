@@ -5,7 +5,9 @@
 //! (positions of the drape or of each frame of a take, texture coordinates) is carried to the
 //! exported mesh by [`Surface::sample`]. The plain surface is the simulation mesh itself; a
 //! retopologized one is each piece remeshed as quads along its grain (see
-//! [`crate::retopology`]). Rest geometry is never rebuilt from the drape: the pattern's 2D
+//! [`crate::retopology`]); a welded one joins each seam's two edges vertex to vertex (see
+//! [`crate::weld`]); and levels of detail thin a welded surface ([`lod`]). [`skin`] binds a
+//! surface to the avatar's rig. Rest geometry is never rebuilt from the drape: the pattern's 2D
 //! coordinates stay the source, and the drape is only sampled.
 use crate::{garment::CompiledGarment, retopology};
 use glam::DVec3;
@@ -14,13 +16,40 @@ use std::{
     ops::{Add, Mul},
 };
 
+pub mod lod;
+pub mod skin;
+
 pub use crate::retopology::Point;
+
+/// The most levels of detail after the full mesh.
+pub const MAX_LODS: usize = 4;
 
 /// How the exported mesh is made from the garment's.
 #[derive(Clone, Debug, Default)]
-pub struct MeshOptions {
+pub struct MeshOptions<'a> {
     /// Each piece remeshed as quads of this size, metres; the simulation triangles when absent.
     pub retopology: Option<f64>,
+    /// Each seam's two edges joined vertex to vertex, so the pieces are one connected mesh
+    /// whose seams stay closed however it is posed. A vertex on a seam stays one vertex per
+    /// piece, at one shared position, each with its own texture coordinates.
+    pub weld: bool,
+    /// Levels of detail after the full mesh: for each, the share of the full mesh's triangles
+    /// it keeps, between 0 and 1 and falling (0.5, 0.25, …). Levels are welded.
+    pub lods: Vec<f64>,
+    /// The avatar's rig to skin the garment to.
+    pub skin: Option<&'a skin::Skeleton>,
+}
+
+impl MeshOptions<'_> {
+    /// Whether the mesh is welded: asked for, or needed by levels of detail.
+    pub fn welded(&self) -> bool {
+        self.weld || !self.lods.is_empty()
+    }
+
+    /// Whether these options ask for what only the game formats (glTF, FBX) hold.
+    pub fn for_engines(&self) -> bool {
+        !self.lods.is_empty() || self.skin.is_some()
+    }
 }
 
 /// One piece of the surface.
@@ -95,15 +124,64 @@ impl Surface {
         })
     }
 
-    /// The surface `options` ask for.
+    /// Every seam's two edges joined vertex to vertex (see [`crate::weld`]): each point where
+    /// either side has a vertex becomes a vertex of both, and the two share a position group.
+    pub fn welded(garment: &CompiledGarment, triangles: &[[usize; 3]]) -> Self {
+        let all = vec![true; garment.panels.len()];
+        let welded = crate::weld::weld(garment, triangles, &all);
+        let mut points: Vec<Point> = (0..welded.vertices)
+            .map(|i| [(i, 1.), (i, 0.), (i, 0.)])
+            .collect();
+        points.extend(
+            welded
+                .added
+                .iter()
+                .map(|a| [(a.edge[0], 1. - a.t), (a.edge[1], a.t), (a.edge[0], 0.)]),
+        );
+        let pieces = garment
+            .panels
+            .iter()
+            .zip(&welded.triangles)
+            .zip(&welded.piece_added)
+            .map(|((panel, triangles), added)| {
+                // Only the vertices its triangles use: a triangle whose corners were merged
+                // is gone.
+                let mut used = vec![false; points.len()];
+                for v in triangles.iter().flatten() {
+                    used[*v] = true;
+                }
+                Piece {
+                    vertices: panel
+                        .vertices
+                        .clone()
+                        .chain(added.iter().copied())
+                        .filter(|v| used[*v])
+                        .collect(),
+                    faces: triangles.iter().map(|t| t.to_vec()).collect(),
+                }
+            })
+            .collect();
+        Self {
+            points,
+            group: welded.group,
+            pieces,
+        }
+    }
+
+    /// The surface `options` ask for: the full mesh, before any level of detail.
     pub fn build(
         garment: &CompiledGarment,
         triangles: &[[usize; 3]],
         options: &MeshOptions,
     ) -> Result<Self, String> {
-        match options.retopology {
-            Some(size) => Self::retopologized(garment, triangles, size),
-            None => Ok(Self::plain(garment, triangles)),
+        match (options.retopology, options.welded()) {
+            (Some(_), true) => Err(
+                "Retopology keeps pieces apart: it cannot be welded or thinned into levels of detail"
+                    .into(),
+            ),
+            (Some(size), false) => Self::retopologized(garment, triangles, size),
+            (None, true) => Ok(Self::welded(garment, triangles)),
+            (None, false) => Ok(Self::plain(garment, triangles)),
         }
     }
 
@@ -160,6 +238,44 @@ impl Surface {
     pub fn quality(&self, x: &[DVec3]) -> Quality {
         quality(self.pieces.iter().flat_map(|p| &p.faces), x)
     }
+}
+
+/// The full surface `options` ask for and then each of its levels of detail, every level on
+/// the same vertices as the full surface (see [`lod::decimate`]). `x` are the garment's
+/// positions, as draped.
+pub fn levels(
+    garment: &CompiledGarment,
+    triangles: &[[usize; 3]],
+    options: &MeshOptions,
+    x: &[DVec3],
+) -> Result<Vec<Surface>, String> {
+    if options.lods.len() > MAX_LODS {
+        return Err(format!("At most {MAX_LODS} levels of detail"));
+    }
+    let mut kept = 1.;
+    for share in &options.lods {
+        if !(*share > 0. && *share < kept) {
+            return Err(
+                "Each level of detail keeps a share of the triangles between 0 and 1, less than the level before"
+                    .into(),
+            );
+        }
+        kept = *share;
+    }
+    let mut out = vec![Surface::build(garment, triangles, options)?];
+    if options.lods.is_empty() {
+        return Ok(out);
+    }
+    let positions = out[0].positions(x);
+    let pattern = out[0].sample(&garment.mesh.uv);
+    let full = out[0].triangle_count() as f64;
+    for share in &options.lods {
+        // Each level is thinned from the one before, towards its share of the full mesh.
+        let previous = out.last().unwrap();
+        let ratio = share * full / previous.triangle_count().max(1) as f64;
+        out.push(lod::decimate(previous, &positions, &pattern, ratio));
+    }
+    Ok(out)
 }
 
 /// How regular a mesh of triangles and quads is. A quad mesh made for subdivision, sculpting or
@@ -276,8 +392,12 @@ pub fn write(
                 avatar: scene.avatar,
                 atlas: None,
             };
+            if options.for_engines() {
+                return Err("OBJ has no levels of detail and no skin: use .glb or .fbx".into());
+            }
             let obj_options = crate::obj_export::ObjOptions {
                 retopology: options.retopology,
+                weld: options.weld,
                 ..Default::default()
             };
             crate::obj_export::write(&obj, &obj_options, path)?;
@@ -305,6 +425,11 @@ pub fn write(
             crate::fbx_export::write_with(&fbx, options, path)?;
         }
         "usda" | "usdz" => {
+            if options.for_engines() {
+                return Err(
+                    "The USD export has no levels of detail and no skin: use .glb or .fbx".into(),
+                );
+            }
             let usd = crate::usd_export::UsdScene {
                 template: scene.template,
                 garment: scene.garment,
@@ -324,4 +449,13 @@ pub fn write(
     let triangles = crate::gltf_export::front_triangles(scene.template, scene.garment);
     let surface = Surface::build(scene.garment, &triangles, options)?;
     Ok(surface.quality(&surface.positions(&scene.state.x)))
+}
+
+/// The triangles of the full mesh and of each level of detail `options` ask for, as written.
+pub fn level_triangles(scene: &Scene, options: &MeshOptions) -> Result<Vec<usize>, String> {
+    let triangles = crate::gltf_export::front_triangles(scene.template, scene.garment);
+    Ok(levels(scene.garment, &triangles, options, &scene.state.x)?
+        .iter()
+        .map(Surface::triangle_count)
+        .collect())
 }

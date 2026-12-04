@@ -268,6 +268,9 @@ fn aliases(id: CommandId) -> &'static str {
         ExportQuadMesh => {
             "export quad mesh quads retopology remesh topology fbx usd obj gltf subdivision"
         }
+        ExportGameAsset => {
+            "export game asset engine unreal unity godot skin skinned rig bones weights lod levels of detail weld fbx gltf glb"
+        }
         LockSelectedPieces => "lock freeze protect selected piece pattern 2d",
         LockAllPieces => "lock all pieces patterns 2d",
         UnlockAllPieces => "unlock all pieces patterns 2d",

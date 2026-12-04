@@ -763,6 +763,7 @@ impl Atelier {
             | Id::ExportFbx
             | Id::ExportAlembic
             | Id::ExportQuadMesh
+            | Id::ExportGameAsset
             | Id::SnapshotPatterns
             | Id::SaveGarment
             | Id::ExportTechPack
@@ -1213,6 +1214,7 @@ impl Atelier {
             Id::ExportFbx => self.export_fbx()?,
             Id::ExportAlembic => self.export_alembic()?,
             Id::ExportQuadMesh => self.open_quad_export(),
+            Id::ExportGameAsset => self.open_game_export(),
             Id::DraftTshirt => self.authoring.shirt_draft.open = !self.authoring.shirt_draft.open,
             Id::ToggleHistory => self.authoring.history_ui.open = !self.authoring.history_ui.open,
             Id::ToggleAssistant => self.assistant.open = !self.assistant.open,
@@ -2472,6 +2474,7 @@ impl eframe::App for Atelier {
             self.scene_window(&ctx);
             self.obj_export_window(&ctx);
             self.quad_export_window(&ctx);
+            self.game_export_window(&ctx);
             self.print_window(&ctx);
             self.shortcuts_window(&ctx);
             self.avatar_maker_window(&ctx);

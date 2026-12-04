@@ -1302,6 +1302,32 @@ impl Atelier {
         let dir = fashioncraft::agent::documents_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let format = args.get("format").and_then(Value::as_str);
+        let skin = args.get("skin").and_then(Value::as_bool) == Some(true);
+        let lods = args.get("lods").and_then(Value::as_u64).unwrap_or(0) as usize;
+        if skin || lods > 0 {
+            let Some(extension) = format.filter(|f| ["glb", "fbx"].contains(f)) else {
+                return Err(format!(
+                    "unknown format {format:?}: a skinned garment or levels of detail go to glb or fbx"
+                ));
+            };
+            if lods > 3 {
+                return Err("lods is 0 to 3".into());
+            }
+            if args.get("quad_mm").is_some() {
+                return Err("quad_mm cannot be combined with skin or lods".into());
+            }
+            let path = dir.join(format!("{name}.{extension}"));
+            let triangles = self.export_game_asset_to(&path, skin, lods, false)?;
+            return Ok(ToolResult::text(format!(
+                "Exported {}: welded{}, triangles by level {triangles:?}",
+                path.display(),
+                if skin {
+                    ", skinned to the avatar's rig in its rest pose"
+                } else {
+                    ""
+                }
+            )));
+        }
         if let Some(quad_mm) = args.get("quad_mm").and_then(Value::as_f64) {
             let Some(extension) = format.filter(|f| ["obj", "glb", "fbx", "usda"].contains(f))
             else {
@@ -1310,6 +1336,7 @@ impl Atelier {
             let path = dir.join(format!("{name}.{extension}"));
             let options = fashioncraft::export_mesh::MeshOptions {
                 retopology: Some(quad_mm / 1000.),
+                ..Default::default()
             };
             let quality = self.export_mesh_to(&path, &options, false)?;
             return Ok(ToolResult::text(format!(
