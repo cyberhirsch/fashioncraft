@@ -4393,6 +4393,16 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Turn on" => "开启",
         "Turn off" => "关闭",
         "Live Link is off." => "实时链接已关闭。",
+        "Formulas and measurements…" => "公式与尺寸…",
+        "Formulas and measurements" => "公式与尺寸",
+        "Variables" => "变量",
+        "Formulas on the pattern" => "版片上的公式",
+        "Apply formulas" => "应用公式",
+        "Boundary length" => "边线长度",
+        "Dart intake" => "省道收量",
+        "Dart height" => "省道高度",
+        "Point: across (X)" => "点：横向 (X)",
+        "Point: down (Y)" => "点：纵向 (Y)",
         _ => return None,
     })
 }

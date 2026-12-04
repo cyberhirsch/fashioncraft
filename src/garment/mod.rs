@@ -12,6 +12,7 @@ pub mod dxf_import;
 pub mod embedding;
 pub mod export;
 pub mod formula;
+pub mod formulas;
 pub mod freehand;
 pub mod grading;
 pub mod graphics;

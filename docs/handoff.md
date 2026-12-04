@@ -65,6 +65,38 @@ Export › Tech pack (PDF)…, `export.tech_pack`, `cloth-template tech-pack`. S
 `docs/tech-pack.md`. Tests: `tests/tech_pack.rs`. **Not done:** cut counts are not multiplied
 into totals, no agent tool, WinAnsi text only. **Not verified:** printed pages were not
 checked by a workshop.
+## Formulas on pattern points, lengths and darts — 4 December 2026
+
+Read [formulas](formulas.md). Only the evaluator existed (`src/garment/formula.rs`, from the
+Valentina/Seamly import work); nothing drove the pattern from it.
+
+- **Schema addition, to discuss:** `GarmentTemplate` v2 gains an optional `formulas` field
+  (`src/garment/formulas.rs`: measurements in millimetres, variables, rules). The version number
+  is unchanged. A file without formulas is read and written as before, with no `formulas` key
+  (tested); a file with formulas is refused by an older build (`deny_unknown_fields`). Rules name
+  panels, boundaries and darts by ID, never by index. `same_physics` ignores the field.
+- Rules set a point's X or Y from another point of the piece, a boundary's length, or a diamond
+  dart's intake or height. `authoring::apply` takes `SetMeasurement`, `SetVariable`, `SetFormula`
+  and `ApplyFormulas`; each re-evaluates every rule (`src/authoring/formulas.rs`, repeated until
+  nothing moves, refused when rules undo each other) and returns one `Edit`, so one undo step.
+  The geometry is moved by the existing hand-edit code; `set_length` was extracted from the
+  `SetLength` arm for it.
+- **Behaviour to know:** seams on a piece the formulas reshaped are set to `allow_ease`, as the
+  resize edits do, and the mark stays. Loading never re-evaluates: the file's 2D coordinates
+  remain the rest geometry.
+- Reachable from Pattern › Formulas and measurements… (`pattern.formulas`, command 233, window
+  in `src/atelier/formulas_ui.rs`), the command palette, agents through the `edit` tool, and
+  `cloth-template formulas <template> [--set NAME=MM]... [--output]`.
+- `tests/formulas.rs` (7 tests) works on the T-shirt preset and on files written to disk,
+  including grading: size L keeps its growth over the base after a measurement changes.
+- **Not done:** formulas on internal lines, notches, curve handles, allowances or placement;
+  angles and point-to-point distances; per-size measurements (formulas are evaluated for the
+  base size only); a link to the avatar's measurements or a size chart; cleaning up rules when a
+  boundary is renamed, split or merged (the next evaluation stops and names the rule); importing
+  formulas from other drafting programs. It is ordered repetition, not a constraint solver, and
+  can refuse a set a solver would satisfy.
+- **Not verified:** the window was type-checked, not driven by hand, and no screenshot was taken.
+
 ## Live Link: the drape as a USD layer, on change — 4 December 2026
 
 Read [live link](live-link.md). None of this existed; `usd_export` wrote a file on request only.

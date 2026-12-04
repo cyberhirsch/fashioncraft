@@ -80,6 +80,7 @@ The format priorities below remain product priorities: a **critical** animation 
 - [x] Arrangement points, body-aware placement (`arrangement.rs` + `sdf_arrange.rs`) and preflight intersection feedback.
 - [x] Native project picker, Open/Save/Save As, dirty state, portable OBJ assets and local recovery.
 - [ ] Multi-document tabs, portable texture/material dependencies and managed recovery history.
+- [x] Formulas over named measurements on outline points, boundary lengths and diamond darts, re-evaluated as one undoable edit (`docs/formulas.md`); per-size measurements, more kinds of quantity and a real constraint solver remain open.
 - [x] Seam allowance (`docs/dxf-aama-astm.md`), grain annotations, graded sizes and `.rul` rules (`docs/grading.md`), and 1:1 tiled PDF print layouts (`docs/printing.md`); grain line markers inside printed PDF tiles remain open.
 
 Acceptance: an unfamiliar user can draft a simple top, join its intended boundaries, place it outside the avatar, simulate, save and reproduce the same editable garment. New formats must not store transient mesh indices as sewing references.

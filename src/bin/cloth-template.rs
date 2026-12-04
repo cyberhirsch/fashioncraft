@@ -195,6 +195,18 @@ enum Command {
         #[arg(long, default_value_t = 30.)]
         timeout_s: f64,
     },
+    /// Report a template's measurements, variables and formulas as JSON (millimetres). With
+    /// --set NAME=MM, measurements are changed and the pattern re-evaluated first; --output
+    /// writes the result as a template. The input is never changed.
+    Formulas {
+        template: PathBuf,
+        /// A measurement to set, as NAME=MILLIMETRES. May be given several times.
+        #[arg(long, value_name = "NAME=MM")]
+        set: Vec<String>,
+        /// Write the re-evaluated template here.
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
     Simulate {
         template: PathBuf,
         #[arg(long, default_value = "output/template-simulation")]
@@ -685,6 +697,76 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "manifest": manifest,
                     "layer": status.layer,
                     "receivers": status.receivers,
+                }))?
+            );
+        }
+        Command::Formulas {
+            template,
+            set,
+            output,
+        } => {
+            let mut template = GarmentTemplate::load(&template)?;
+            for assignment in &set {
+                let (name, value) = assignment
+                    .split_once('=')
+                    .ok_or_else(|| format!("--set takes NAME=MM, not '{assignment}'"))?;
+                let value_mm: f64 = value
+                    .trim()
+                    .parse()
+                    .map_err(|_| format!("'{value}' is not a number of millimetres"))?;
+                template = fashioncraft::authoring::apply(
+                    &template,
+                    fashioncraft::authoring::Command::SetMeasurement {
+                        name: name.trim().to_string(),
+                        value_mm: Some(value_mm),
+                    },
+                )?
+                .template;
+            }
+            let formulas = template.formulas.clone().unwrap_or_default();
+            let residuals = fashioncraft::authoring::formula_residuals(&template);
+            let variables: serde_json::Map<String, serde_json::Value> = formulas
+                .variables
+                .iter()
+                .map(|(name, source)| {
+                    let value = match formulas.value(name) {
+                        Ok(mm) => serde_json::json!({"formula": source, "value_mm": mm}),
+                        Err(e) => serde_json::json!({"formula": source, "error": e}),
+                    };
+                    (name.clone(), value)
+                })
+                .collect();
+            let rules: Vec<serde_json::Value> = formulas
+                .rules
+                .iter()
+                .zip(&residuals)
+                .map(|(rule, off)| {
+                    let mut row = serde_json::json!({
+                        "panel": rule.panel,
+                        "target": rule.target,
+                        "sets": rule.target.describe(),
+                        "formula": rule.formula,
+                    });
+                    match (&formulas.evaluate(&rule.formula), off) {
+                        (Ok(mm), Ok(off)) => {
+                            row["value_mm"] = (*mm).into();
+                            row["off_mm"] = (off * 1000.).into();
+                        }
+                        (Err(e), _) | (_, Err(e)) => row["error"] = e.clone().into(),
+                    }
+                    row
+                })
+                .collect();
+            if let Some(output) = &output {
+                template.save(output)?;
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "measurements": formulas.measurements,
+                    "variables": variables,
+                    "rules": rules,
+                    "output": output,
                 }))?
             );
         }

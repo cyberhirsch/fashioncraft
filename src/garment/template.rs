@@ -603,6 +603,12 @@ pub struct GarmentTemplate {
     /// are derived, and the size on show is what compiles. Absent in ungraded documents.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grading: Option<super::grading::Grading>,
+    /// Named measurements, variables and the formulas that set points, boundary lengths and
+    /// darts from them (`crate::garment::formulas`). The panels hold the geometry the formulas
+    /// last gave; loading a document never re-evaluates them. Absent in documents without
+    /// formulas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formulas: Option<super::formulas::Formulas>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1770,6 +1776,7 @@ impl GarmentTemplate {
             internal_lines_locked: false,
             pins_attached: false,
             grading: None,
+            formulas: None,
             fabric_appearance: Default::default(),
             graphics: vec![],
             trims: vec![],
