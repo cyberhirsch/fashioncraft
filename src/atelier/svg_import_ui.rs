@@ -1,4 +1,5 @@
-//! Review SVG outlines before preparing one atomic authoring edit.
+//! Review imported outlines (SVG, or a Valentina / Seamly2D draft) before preparing one
+//! atomic authoring edit.
 use eframe::egui;
 use fashioncraft::{
     authoring::Edit,
@@ -6,6 +7,7 @@ use fashioncraft::{
         GarmentTemplate,
         meshing::MeshingSettings,
         svg_import::{self, Drawing, Options},
+        valentina_import,
     },
 };
 use std::{
@@ -14,30 +16,102 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_BYTES: u64 = 3 * 1024 * 1024;
+/// Which reader fills the dialog. Each yields closed outlines in metres, +Y down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Format {
+    #[default]
+    Svg,
+    Valentina,
+}
+impl Format {
+    fn max_bytes(self) -> u64 {
+        match self {
+            Self::Svg => 3 * 1024 * 1024,
+            Self::Valentina => 8 * 1024 * 1024,
+        }
+    }
+    fn too_large(self) -> &'static str {
+        match self {
+            Self::Svg => "SVG exceeds the 3 MiB input limit",
+            Self::Valentina => "Pattern exceeds the 8 MiB input limit",
+        }
+    }
+    fn kind(self) -> svg_import::OutlineKind {
+        match self {
+            Self::Svg => svg_import::SVG,
+            Self::Valentina => valentina_import::KIND,
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Svg => "Import SVG patterns",
+            Self::Valentina => "Import Valentina / Seamly2D patterns",
+        }
+    }
+    fn choose(self) -> &'static str {
+        match self {
+            Self::Svg => "Choose SVG…",
+            Self::Valentina => "Choose pattern (.val)…",
+        }
+    }
+    fn note(self) -> &'static str {
+        match self {
+            Self::Svg => "Physical units required · +Y down · no automatic holes or sewing",
+            Self::Valentina => {
+                "Formulas are evaluated once with the measurements below · no automatic sewing"
+            }
+        }
+    }
+    /// The file dialog's filter: its name and extensions.
+    pub fn filter(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Self::Svg => ("SVG", &["svg"]),
+            Self::Valentina => ("Valentina / Seamly2D", &["val"]),
+        }
+    }
+    /// The status line once the panels are in the garment.
+    pub fn added(self) -> &'static str {
+        match self {
+            Self::Svg => {
+                "SVG panels added · move and sew them in the workspace · Undo is available"
+            }
+            Self::Valentina => {
+                "Valentina panels added · move and sew them in the workspace · Undo is available"
+            }
+        }
+    }
+}
+fn read_text(path: &Path, max: u64, too_large: &str) -> Result<String, String> {
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .map_err(|e| e.to_string())?
+        .take(max + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    if text.len() as u64 > max {
+        return Err(too_large.into());
+    }
+    Ok(text)
+}
 struct Source {
     path: PathBuf,
     text: String,
 }
 impl Source {
-    fn load(path: &Path) -> Result<Self, String> {
-        let mut text = String::new();
-        std::fs::File::open(path)
-            .map_err(|e| e.to_string())?
-            .take(MAX_BYTES + 1)
-            .read_to_string(&mut text)
-            .map_err(|e| e.to_string())?;
-        if text.len() as u64 > MAX_BYTES {
-            return Err("SVG exceeds the 3 MiB input limit".into());
-        }
+    fn load(path: &Path, format: Format) -> Result<Self, String> {
         Ok(Self {
             path: path.to_owned(),
-            text,
+            text: read_text(path, format.max_bytes(), format.too_large())?,
         })
     }
 }
 pub(super) struct ImportUi {
     pub open: bool,
+    pub format: Format,
+    /// A Valentina draft's measurements: the file and what it holds.
+    measurements: Option<(PathBuf, valentina_import::Measurements)>,
+    /// Why there are no measurements, or which file was looked for.
+    measurements_note: Option<String>,
     source: Option<Source>,
     drawing: Option<Drawing>,
     selected: BTreeSet<usize>,
@@ -52,6 +126,9 @@ impl Default for ImportUi {
     fn default() -> Self {
         Self {
             open: false,
+            format: Format::Svg,
+            measurements: None,
+            measurements_note: None,
             source: None,
             drawing: None,
             selected: BTreeSet::new(),
@@ -67,6 +144,7 @@ impl Default for ImportUi {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Action {
     Choose,
+    ChooseMeasurements,
     Confirm,
     Cancel,
 }
@@ -119,8 +197,12 @@ impl ImportUi {
         )
     }
     pub fn begin(&mut self, template: &GarmentTemplate) {
+        self.begin_as(template, Format::Svg);
+    }
+    pub fn begin_as(&mut self, template: &GarmentTemplate, format: Format) {
         *self = Self {
             open: true,
+            format,
             fabric: template
                 .fabrics
                 .first()
@@ -138,23 +220,67 @@ impl ImportUi {
     pub fn choose(&mut self, path: &Path) {
         self.invalidate();
         self.source = None;
-        match Source::load(path) {
+        self.measurements = None;
+        self.measurements_note = None;
+        match Source::load(path, self.format) {
             Ok(s) => {
                 self.source = Some(s);
+                if self.format == Format::Valentina {
+                    self.find_measurements();
+                }
                 self.refresh();
             }
             Err(e) => self.error = Some(e),
         }
     }
+    /// Load the measurements file the draft names, when it can be found.
+    fn find_measurements(&mut self) {
+        let Some(source) = &self.source else {
+            return;
+        };
+        match valentina_import::locate_measurements(&source.path, &source.text) {
+            Ok(Some(path)) => self.load_measurements(&path),
+            Ok(None) => {
+                self.measurements_note = Some("The pattern names no measurements file".into());
+            }
+            Err(e) => self.measurements_note = Some(e),
+        }
+    }
+    fn load_measurements(&mut self, path: &Path) {
+        let read = valentina_import::load(path).and_then(|text| valentina_import::read_vit(&text));
+        match read {
+            Ok(m) => {
+                self.measurements = Some((path.to_owned(), m));
+                self.measurements_note = None;
+            }
+            Err(e) => {
+                self.measurements = None;
+                self.measurements_note = Some(e);
+            }
+        }
+    }
+    pub fn choose_measurements(&mut self, path: &Path) {
+        self.load_measurements(path);
+        if self.source.is_some() {
+            self.refresh();
+        }
+    }
     fn refresh(&mut self) {
         self.invalidate();
-        let result = (|| {
-            svg_import::read_svg(
+        let result = (|| match self.format {
+            Format::Svg => svg_import::read_svg(
                 &self.source.as_ref().ok_or("Choose an SVG file first")?.text,
                 Options {
                     chord_error_m: metres(&self.tolerance_mm)?,
                 },
-            )
+            ),
+            Format::Valentina => valentina_import::read_val(
+                &self.source.as_ref().ok_or("Choose a pattern first")?.text,
+                self.measurements.as_ref().map(|(_, m)| m),
+                valentina_import::Options {
+                    chord_error_m: metres(&self.tolerance_mm)?,
+                },
+            ),
         })();
         match result {
             Ok(d) => {
@@ -172,7 +298,7 @@ impl ImportUi {
         if !self.current() || !self.acknowledged {
             return Err("Review the current outlines and losses before importing".into());
         }
-        svg_import::prepare(
+        svg_import::prepare_outlines(
             template,
             self.drawing.as_ref().ok_or("No reviewed SVG")?,
             &self.selected.iter().copied().collect::<Vec<_>>(),
@@ -182,6 +308,7 @@ impl ImportUi {
                 ..Default::default()
             },
             origin,
+            self.format.kind(),
         )
     }
     pub fn show(&mut self, ctx: &egui::Context, template: &GarmentTemplate) -> Option<Action> {
@@ -199,15 +326,20 @@ impl ImportUi {
     }
     fn controls(&mut self, ui: &mut egui::Ui, template: &GarmentTemplate) -> Option<Action> {
         ui.set_width((ui.ctx().content_rect().width() - 64.).clamp(180., 620.));
-        ui.heading(crate::fitting_editor::i18n::tr_ui("Import SVG patterns"));
+        ui.heading(crate::fitting_editor::i18n::tr_ui(self.format.title()));
         let mut action = None;
         let height = (ui.ctx().content_rect().height() - 150.).clamp(100., 650.);
         egui::ScrollArea::vertical().id_salt("svg-details").auto_shrink([false,false]).max_height(height).min_scrolled_height(height).show(ui, |ui| {
-            if button(ui, "svg.choose", crate::fitting_editor::i18n::tr_ui("Choose SVG…"), true) { action = Some(Action::Choose); }
+            if button(ui, "svg.choose", crate::fitting_editor::i18n::tr_ui(self.format.choose()), true) { action = Some(Action::Choose); }
             if let Some(s) = &self.source { ui.label(s.path.display().to_string()); }
-            ui.small(crate::fitting_editor::i18n::tr_ui(
-                "Physical units required · +Y down · no automatic holes or sewing",
-            ));
+            ui.small(crate::fitting_editor::i18n::tr_ui(self.format.note()));
+            if self.format == Format::Valentina {
+                if button(ui, "svg.measurements", crate::fitting_editor::i18n::tr_ui("Choose measurements (.vit)…"), self.source.is_some()) { action = Some(Action::ChooseMeasurements); }
+                if let Some((path, m)) = &self.measurements {
+                    ui.label(format!("{} · {}", path.display(), crate::fitting_editor::i18n::trf!("{} measurements", m.values.len())));
+                }
+                if let Some(note) = &self.measurements_note { ui.colored_label(egui::Color32::YELLOW, note); }
+            }
             if field(ui, "svg.tolerance", crate::fitting_editor::i18n::tr_ui("Curve chord error (mm)"), &mut self.tolerance_mm) { self.invalidate(); }
             if button(ui, "svg.refresh", crate::fitting_editor::i18n::tr_ui("Update preview"), self.source.is_some()) { self.refresh(); }
             if self.source.is_some() && !self.current() { ui.colored_label(egui::Color32::YELLOW, crate::fitting_editor::i18n::tr_ui("Update preview and review the outlines again")); }
@@ -354,6 +486,8 @@ mod tests {
     fn draw(ui: &mut egui::Ui, c: &mut Case) {
         match c.document.svg_import.show(ui.ctx(), &c.project.template) {
             Some(Action::Choose) => c.document.svg_import.choose(&c.path),
+            // The SVG cases have no measurements to choose.
+            Some(Action::ChooseMeasurements) => {}
             Some(Action::Cancel) => c.document.svg_import = Default::default(),
             Some(Action::Confirm) => {
                 match prepare_svg_edit(&c.document.svg_import, &c.project, &c.scene) {
@@ -460,7 +594,7 @@ mod tests {
         c.document.svg_import.choose(&c.path);
         assert!(c.document.svg_import.error.is_some());
         assert!(!c.document.svg_import.current());
-        std::fs::write(&c.path, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
+        std::fs::write(&c.path, vec![b' '; Format::Svg.max_bytes() as usize + 1]).unwrap();
         c.document.svg_import.choose(&c.path);
         assert!(
             c.document
@@ -514,5 +648,44 @@ mod tests {
         assert!(!c.document.svg_import.open);
         assert!(c.document.dirty);
         assert_eq!(c.confirms, 0);
+    }
+    /// A Valentina draft in the same dialog: its measurements are found beside it, both
+    /// pieces (which overlap in the draft) are added, and other measurements can be chosen.
+    #[test]
+    fn a_valentina_draft_is_reviewed_with_its_measurements() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/valentina");
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = fixture(dir.path());
+        let ui = &mut c.document.svg_import;
+        ui.begin_as(&c.project.template, Format::Valentina);
+        assert_eq!(ui.format, Format::Valentina);
+        ui.choose(&fixtures.join("skirt.val"));
+        assert_eq!(ui.error, None);
+        assert!(ui.current());
+        assert_eq!(ui.measurements_note, None);
+        let (path, measurements) = ui.measurements.as_ref().unwrap();
+        assert_eq!(path, &fixtures.join("skirt.vit"));
+        assert_eq!(measurements.values.len(), 4);
+        assert_eq!(ui.drawing.as_ref().unwrap().outlines.len(), 2);
+        // Nothing is imported before the losses are accepted.
+        ui.selected = [0, 1].into();
+        assert!(prepare_svg_edit(ui, &c.project, &c.scene).is_err());
+        ui.acknowledged = true;
+        let edit = prepare_svg_edit(ui, &c.project, &c.scene).unwrap();
+        let panels = &edit.template.panels;
+        assert_eq!(panels.len(), c.project.template.panels.len() + 2);
+        assert_eq!(panels[panels.len() - 2].id, "val_1");
+        assert!(panels[panels.len() - 2].name.starts_with("Front"));
+        // The same body in millimetres gives the same review; a file that is no
+        // measurements file leaves the draft without any, and says so.
+        let ui = &mut c.document.svg_import;
+        ui.choose_measurements(&fixtures.join("skirt-mm.vit"));
+        assert!(ui.current() && ui.error.is_none());
+        assert!(ui.selected.is_empty() && !ui.acknowledged);
+        ui.choose_measurements(&fixtures.join("skirt.val"));
+        assert!(ui.measurements.is_none());
+        assert!(ui.measurements_note.as_ref().unwrap().contains("<vit>"));
+        assert!(ui.error.as_ref().unwrap().contains("waist_circ"));
+        assert!(!ui.current());
     }
 }

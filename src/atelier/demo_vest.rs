@@ -14,7 +14,7 @@ pub(super) const NAMES: &[&str] = &[
 /// Whether the 3D camera looks along preset `view`.
 pub(super) fn facing(a: &Atelier, view: PresetView) -> bool {
     let off = (a.camera.yaw - view.angles().0).rem_euclid(std::f32::consts::TAU);
-    off < 0.05 || off > std::f32::consts::TAU - 0.05
+    !(0.05..=std::f32::consts::TAU - 0.05).contains(&off)
 }
 
 /// Where piece `i` was put on the body, once it is no longer at the spot new pieces start at

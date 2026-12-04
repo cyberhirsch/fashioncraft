@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pattern>
+    <!--Written by hand for FashionCraft's tests: Seamly2D's element names.-->
+    <version>0.6.8</version>
+    <unit>inch</unit>
+    <description/>
+    <notes/>
+    <measurements/>
+    <increments>
+        <increment name="#side" description="" formula="2"/>
+    </increments>
+    <draftBlock name="Block 1">
+        <calculation>
+            <point type="single" id="1" name="A" x="1" y="1" mx="0.05" my="0.1"/>
+            <point type="endLine" id="2" name="A1" basePoint="1" length="#side" angle="0" lineType="solidLine" lineWeight="0.35" lineColor="black" mx="0.05" my="0.1"/>
+            <point type="endLine" id="3" name="A2" basePoint="2" length="#side" angle="270" lineType="solidLine" lineWeight="0.35" lineColor="black" mx="0.05" my="0.1"/>
+            <point type="endLine" id="4" name="A3" basePoint="1" length="#side" angle="270" lineType="solidLine" lineWeight="0.35" lineColor="black" mx="0.05" my="0.1"/>
+        </calculation>
+        <modeling>
+            <point type="modeling" id="5" idObject="1" inUse="true"/>
+            <point type="modeling" id="6" idObject="2" inUse="true"/>
+            <point type="modeling" id="7" idObject="3" inUse="true"/>
+            <point type="modeling" id="8" idObject="4" inUse="true"/>
+        </modeling>
+        <pieces>
+            <piece id="9" version="2" name="Square" color="black" fill="nobrush" mx="0" my="0" inLayout="true" forbidFlipping="false" seamAllowance="true" width="0.5" united="false" hideMainPath="false">
+                <data letter="" visible="false" fontSize="0" mx="0" my="0" width="1" height="1" rotation="0" onFold="false" quantity="1"/>
+                <patternInfo visible="false" fontSize="0" mx="0" my="0" width="1" height="1" rotation="0"/>
+                <grainline visible="false" mx="0" my="0" length="1" rotation="90" arrows="0"/>
+                <nodes>
+                    <node type="NodePoint" idObject="5" notch="true" notchType="slit"/>
+                    <node type="NodePoint" idObject="6"/>
+                    <node type="NodePoint" idObject="7"/>
+                    <node type="NodePoint" idObject="8"/>
+                </nodes>
+            </piece>
+        </pieces>
+    </draftBlock>
+</pattern>

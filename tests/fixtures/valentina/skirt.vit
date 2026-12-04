@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<vit>
+    <version>0.5.0</version>
+    <read-only>false</read-only>
+    <notes>Made up for FashionCraft's tests.</notes>
+    <unit>cm</unit>
+    <pm_system>998</pm_system>
+    <personal>
+        <family-name>Test</family-name>
+        <given-name>Body</given-name>
+        <birth-date>2000-01-01</birth-date>
+        <gender>unknown</gender>
+        <email/>
+    </personal>
+    <body-measurements>
+        <m name="waist_circ" value="72"/>
+        <m name="hip_circ" value="96"/>
+        <m name="@length" value="60" description="Skirt length" full_name="Length"/>
+        <m name="@half_hip" value="hip_circ/2" description="A formula over an earlier value"/>
+    </body-measurements>
+</vit>

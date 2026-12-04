@@ -566,6 +566,7 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Save as" => "Guardar como",
         "Import" => "Importar",
         "SVG patterns…" => "Patrones SVG…",
+        "Valentina / Seamly2D patterns…" => "Patrones de Valentina / Seamly2D…",
         "DXF patterns…" => "Patrones DXF…",
         "OBJ…" => "OBJ…",
         "FBX…" => "FBX…",
@@ -2729,6 +2730,16 @@ fn spanish(text: &str) -> Option<&'static str> {
         }
         "Add pieces" => "Añadir piezas",
         "Import SVG patterns…" => "Importar patrones SVG…",
+        "Import Valentina / Seamly2D patterns…" => "Importar patrones de Valentina / Seamly2D…",
+        "Import Valentina / Seamly2D patterns" => "Importar patrones de Valentina / Seamly2D",
+        "Choose pattern (.val)…" => "Elegir patrón (.val)…",
+        "Choose measurements (.vit)…" => "Elegir medidas (.vit)…",
+        "Formulas are evaluated once with the measurements below · no automatic sewing" => {
+            "Las fórmulas se evalúan una vez con las medidas de abajo · sin costura automática"
+        }
+        "Valentina panels added · move and sew them in the workspace · Undo is available" => {
+            "Piezas de Valentina añadidas · muévelas y cóselas en el espacio de trabajo · Deshacer está disponible"
+        }
         "Front view" => "Vista frontal",
         "Back view" => "Vista trasera",
         "View of the avatar's right side" => "Vista del lado derecho del avatar",

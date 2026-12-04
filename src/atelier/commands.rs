@@ -50,6 +50,7 @@ pub enum CommandId {
     ImportDxf,
     ImportDxfAama,
     ImportSvg,
+    ImportValentina,
     OpenTemplates,
     Undo,
     Redo,
@@ -678,6 +679,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         ImportSvg,
         "file.import_svg",
         "Import SVG patterns…",
+        File,
+        None,
+        TemplateHistory,
+        LocalFilesystem
+    ),
+    entry!(
+        ImportValentina,
+        "file.import_valentina",
+        "Import Valentina / Seamly2D patterns…",
         File,
         None,
         TemplateHistory,
@@ -2536,12 +2546,12 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | AddDiamondDart
         | KeyboardShortcuts => AgentUse::Window,
         NewProject | OpenProject | SaveProject | SaveProjectAs | RecoverSnapshot | ImportAvatar
-        | ImportDxf | ImportDxfAama | ImportSvg | ExportSession | ExportPointCache
-        | ExportObjSequence | CaptureView3d | CaptureVideo | ExportGltf | ExportDxfAama
-        | ExportObj | ExportObjSelected | ExportMdd | ExportMddZUp | ExportUsd | ExportFbx
-        | ExportAlembic | SnapshotPatterns | ImportBvh | ImportPointCache | SaveGarment
-        | AddGarment | SavePoseFile | LoadPoseFile | SaveAvatar | AddGraphic | OpenTrim
-        | AddAvatarObject | RunPythonScript => AgentUse::Dialog,
+        | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ExportSession
+        | ExportPointCache | ExportObjSequence | CaptureView3d | CaptureVideo | ExportGltf
+        | ExportDxfAama | ExportObj | ExportObjSelected | ExportMdd | ExportMddZUp | ExportUsd
+        | ExportFbx | ExportAlembic | SnapshotPatterns | ImportBvh | ImportPointCache
+        | SaveGarment | AddGarment | SavePoseFile | LoadPoseFile | SaveAvatar | AddGraphic
+        | OpenTrim | AddAvatarObject | RunPythonScript => AgentUse::Dialog,
         OpenUserManual | OpenWhatsNew => AgentUse::Web,
         // Every other command, listed so that a new one must be classified here (the match
         // has no catch-all) before it builds.
@@ -2746,8 +2756,8 @@ pub fn agent_reason(id: CommandId) -> Option<&'static str> {
             "replacing the open project asks the person about unsaved work; draft_garment \
              starts a new garment"
         }
-        ImportAvatar | ImportDxf | ImportDxfAama | ImportSvg | ImportBvh | ImportPointCache
-        | LoadPoseFile | AddGarment | RunPythonScript => {
+        ImportAvatar | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ImportBvh
+        | ImportPointCache | LoadPoseFile | AddGarment | RunPythonScript => {
             "it reads a file the person picks in a file dialog; agents read no files from disk"
         }
         ExportSession | ExportPointCache | ExportObjSequence | ExportDxfAama

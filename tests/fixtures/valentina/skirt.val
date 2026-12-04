@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pattern>
+    <!--Written by hand for FashionCraft's tests.-->
+    <version>0.7.12</version>
+    <unit>cm</unit>
+    <description>Quarter skirt</description>
+    <notes/>
+    <measurements>skirt.vit</measurements>
+    <increments>
+        <increment name="#ease" description="Ease on the quarter" formula="2"/>
+        <increment name="#hip_quarter" description="Uses a measurement and another increment" formula="@half_hip/2 + #ease"/>
+    </increments>
+    <draw name="Skirt">
+        <calculation>
+            <point type="single" id="1" name="A" x="0" y="0" mx="0.13" my="0.26"/>
+            <point type="endLine" id="2" name="B" basePoint="1" length="waist_circ/4 + #ease" angle="0" typeLine="hair" lineColor="black" mx="0.13" my="0.26"/>
+            <point type="endLine" id="3" name="C" basePoint="1" length="@length" angle="270" typeLine="hair" lineColor="black" mx="0.13" my="0.26"/>
+            <point type="endLine" id="4" name="D" basePoint="3" length="#hip_quarter" angle="0" typeLine="hair" lineColor="black" mx="0.13" my="0.26"/>
+            <point type="alongLine" id="5" name="E" firstPoint="1" secondPoint="3" length="20" typeLine="none" lineColor="black" mx="0.13" my="0.26"/>
+            <point type="endLine" id="6" name="F" basePoint="5" length="Line_C_D" angle="0" typeLine="hair" lineColor="black" mx="0.13" my="0.26"/>
+            <line id="7" firstPoint="6" secondPoint="4" typeLine="hair" lineColor="black"/>
+            <spline type="simpleInteractive" id="8" point1="2" point4="6" angle1="270" length1="6" angle2="90" length2="6" color="black"/>
+            <point type="endLine" id="9" name="G" basePoint="1" length="4" angle="90" typeLine="hair" lineColor="black" mx="0.13" my="0.26"/>
+            <point type="endLine" id="10" name="H" basePoint="2" length="4" angle="90" typeLine="hair" lineColor="black" mx="0.13" my="0.26"/>
+        </calculation>
+        <modeling>
+            <point type="modeling" id="101" idObject="1" inUse="true"/>
+            <point type="modeling" id="102" idObject="2" inUse="true"/>
+            <spline type="modelingSpline" id="108" idObject="8" inUse="true"/>
+            <point type="modeling" id="106" idObject="6" inUse="true"/>
+            <point type="modeling" id="104" idObject="4" inUse="true"/>
+            <point type="modeling" id="103" idObject="3" inUse="true"/>
+            <point type="modeling" id="111" idObject="1" inUse="true"/>
+            <point type="modeling" id="119" idObject="9" inUse="true"/>
+            <point type="modeling" id="120" idObject="10" inUse="true"/>
+            <point type="modeling" id="112" idObject="2" inUse="true"/>
+        </modeling>
+        <details>
+            <detail id="200" version="2" name="Front" mx="0" my="0" seamAllowance="true" width="1" united="false" forbidFlipping="false" inLayout="true">
+                <data letter="A" visible="false" fontSize="0" mx="0" my="0" width="1" height="1" rotation="0"/>
+                <patternInfo visible="false" fontSize="0" mx="0" my="0" width="1" height="1" rotation="0"/>
+                <grainline visible="false" mx="0" my="0" length="10" rotation="90" arrows="0"/>
+                <nodes>
+                    <node type="NodePoint" idObject="101"/>
+                    <node type="NodePoint" idObject="102"/>
+                    <node type="NodeSpline" idObject="108" reverse="0"/>
+                    <node type="NodePoint" idObject="106" passmark="true"/>
+                    <node type="NodePoint" idObject="104"/>
+                    <node type="NodePoint" idObject="103"/>
+                </nodes>
+            </detail>
+            <detail id="201" version="2" name="Waistband" mx="0" my="0" seamAllowance="false" width="0" united="false" forbidFlipping="false" inLayout="true">
+                <nodes>
+                    <node type="NodePoint" idObject="111"/>
+                    <node type="NodePoint" idObject="119"/>
+                    <node type="NodePoint" idObject="120"/>
+                    <node type="NodePoint" idObject="112"/>
+                </nodes>
+            </detail>
+        </details>
+    </draw>
+</pattern>

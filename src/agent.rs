@@ -526,7 +526,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         tool(
             "open_attachment",
-            "Open a pattern (DXF, DXF-AAMA/ASTM, SVG) or 3D model the person attached in \
+            "Open a pattern (DXF, DXF-AAMA/ASTM, SVG, Valentina/Seamly2D .val) or 3D model the person attached in \
              FashionCraft's own importer, with the file already chosen. The person reviews the \
              scale and pieces and confirms; the import is then one undoable step.",
             object(

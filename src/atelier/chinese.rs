@@ -115,6 +115,7 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Save as" => "另存为",
         "Import" => "导入",
         "SVG patterns…" => "SVG 纸样…",
+        "Valentina / Seamly2D patterns…" => "Valentina / Seamly2D 纸样…",
         "DXF patterns…" => "DXF 纸样…",
         "OBJ…" => "OBJ…",
         "FBX…" => "FBX…",
@@ -2117,6 +2118,8 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         }
         "Add pieces" => "添加裁片",
         "Import SVG patterns…" => "导入 SVG 纸样…",
+        "Import Valentina / Seamly2D patterns…" => "导入 Valentina / Seamly2D 纸样…",
+        "Import Valentina / Seamly2D patterns" => "导入 Valentina / Seamly2D 纸样",
         "Front view" => "正面视图",
         "Back view" => "背面视图",
         "View of the avatar's right side" => "人台右侧视图",

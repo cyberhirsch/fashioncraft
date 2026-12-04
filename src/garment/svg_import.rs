@@ -752,6 +752,37 @@ pub fn prepare(
     meshing: MeshingSettings,
     origin: DVec3,
 ) -> Result<Edit, String> {
+    prepare_outlines(source, drawing, selected, fabric, meshing, origin, SVG)
+}
+
+/// Which reader produced a `Drawing`: the word its messages use and the stem of the panel
+/// IDs it makes (`svg_1`, `val_1`).
+#[derive(Clone, Copy, Debug)]
+pub struct OutlineKind {
+    pub label: &'static str,
+    pub id_stem: &'static str,
+    /// The source draws each piece in its own place, so outlines that nest, touch or cross
+    /// are ambiguous (a hole? a cutting line round a sewing line?) and are refused. False
+    /// for a source that cuts its pieces from one shared draft.
+    pub drawn_apart: bool,
+}
+pub const SVG: OutlineKind = OutlineKind {
+    label: "SVG",
+    id_stem: "svg",
+    drawn_apart: true,
+};
+
+/// `prepare` for outlines from any reader that yields a `Drawing` in metres, +Y down.
+pub fn prepare_outlines(
+    source: &GarmentTemplate,
+    drawing: &Drawing,
+    selected: &[usize],
+    fabric: &str,
+    meshing: MeshingSettings,
+    origin: DVec3,
+    kind: OutlineKind,
+) -> Result<Edit, String> {
+    let label = kind.label;
     meshing.validate()?;
     if !origin.is_finite() {
         return Err("Import placement must be finite".into());
@@ -760,7 +791,9 @@ pub fn prepare(
         || selected.len() > MAX_PIECES
         || source.panels.len().saturating_add(selected.len()) > MAX_PIECES
     {
-        return Err("Choose 1..128 SVG outlines within the garment panel limit".into());
+        return Err(format!(
+            "Choose 1..128 {label} outlines within the garment panel limit"
+        ));
     }
     if !source.fabrics.iter().any(|f| f.id == fabric) {
         return Err("Choose an existing fabric".into());
@@ -769,19 +802,21 @@ pub fn prepare(
     let mut contours = Vec::with_capacity(selected.len());
     for &index in selected {
         if !seen.insert(index) {
-            return Err("An SVG outline was selected twice".into());
+            return Err(format!("An {label} outline was selected twice"));
         }
         let outline = drawing
             .outlines
             .get(index)
-            .ok_or("Stale SVG outline selection")?;
+            .ok_or_else(|| format!("Stale {label} outline selection"))?;
         if !(3..=MAX_CONTOUR_POINTS).contains(&outline.points.len())
             || outline
                 .points
                 .iter()
                 .any(|p| !p.is_finite() || p.abs().max_element() > 1000.)
         {
-            return Err("SVG contour needs 3..4096 finite points within 1000 metres".into());
+            return Err(format!(
+                "{label} contour needs 3..4096 finite points within 1000 metres"
+            ));
         }
         contours.push(outline);
     }
@@ -789,17 +824,22 @@ pub fn prepare(
     // Closed polygon validity (including self-intersection) is checked by compile.
     let mut comparisons = 0;
     for (i, a) in contours.iter().enumerate() {
+        if !kind.drawn_apart {
+            break;
+        }
         for b in contours.iter().skip(i + 1) {
             if domain::inside(a.points[0], &b.points) || domain::inside(b.points[0], &a.points) {
-                return Err("Selected SVG outlines are nested or overlapping".into());
+                return Err(format!(
+                    "Selected {label} outlines are nested or overlapping"
+                ));
             }
             for j in 0..a.points.len() {
                 for k in 0..b.points.len() {
                     comparisons += 1;
                     if comparisons > MAX_COMPARISONS {
-                        return Err(
-                            "SVG contour comparison budget exceeded; select fewer outlines".into(),
-                        );
+                        return Err(format!(
+                            "{label} contour comparison budget exceeded; select fewer outlines"
+                        ));
                     }
                     if edge_intersection(
                         a.points[j],
@@ -807,7 +847,7 @@ pub fn prepare(
                         b.points[k],
                         b.points[(k + 1) % b.points.len()],
                     ) {
-                        return Err("Selected SVG outlines touch or overlap".into());
+                        return Err(format!("Selected {label} outlines touch or overlap"));
                     }
                 }
             }
@@ -841,7 +881,7 @@ pub fn prepare(
         }
         let mut serial = 1;
         let id = loop {
-            let id = format!("svg_{serial}");
+            let id = format!("{}_{serial}", kind.id_stem);
             if !template.panels.iter().any(|p| p.id == id) {
                 break id;
             }

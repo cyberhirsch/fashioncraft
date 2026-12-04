@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pattern>
+    <!--Written by hand for FashionCraft's tests: every supported tool, coordinates checkable by hand.-->
+    <version>0.7.12</version>
+    <unit>mm</unit>
+    <description/>
+    <notes/>
+    <measurements/>
+    <increments/>
+    <draw name="Tools">
+        <calculation>
+            <point type="single" id="1" name="O" x="0" y="0" mx="1" my="2"/>
+            <point type="endLine" id="2" name="X" basePoint="1" length="100" angle="0" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="endLine" id="3" name="Y" basePoint="1" length="100" angle="270" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="normal" id="4" name="N" firstPoint="1" secondPoint="2" length="30" angle="0" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="bisector" id="5" name="B" firstPoint="2" secondPoint="1" thirdPoint="3" length="50" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="shoulder" id="6" name="S" p1Line="1" p2Line="2" pShoulder="3" length="125" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="single" id="7" name="P" x="100" y="100" mx="1" my="2"/>
+            <point type="lineIntersect" id="8" name="I" p1Line1="1" p2Line1="7" p1Line2="2" p2Line2="3" mx="1" my="2"/>
+            <point type="height" id="9" name="H" basePoint="7" p1Line="1" p2Line="2" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="pointOfIntersection" id="10" name="Q" firstPoint="2" secondPoint="3" mx="1" my="2"/>
+            <point type="pointOfContact" id="11" name="C" center="1" radius="80" firstPoint="2" secondPoint="3" mx="1" my="2"/>
+            <point type="single" id="12" name="L" x="-40" y="20" mx="1" my="2"/>
+            <point type="single" id="13" name="R" x="40" y="20" mx="1" my="2"/>
+            <point type="triangle" id="14" name="T" axisP1="1" axisP2="3" firstPoint="12" secondPoint="13" mx="1" my="2"/>
+            <point type="lineIntersectAxis" id="15" name="LA" basePoint="1" angle="315" p1Line="2" p2Line="7" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <arc type="simple" id="16" center="1" radius="50" angle1="0" angle2="90" color="black"/>
+            <point type="cutArc" id="17" name="CA" arc="16" length="50*_pi/4" mx="1" my="2"/>
+            <spline type="cubicBezier" id="18" point1="1" point2="2" point3="7" point4="3" color="black"/>
+            <point type="cutSpline" id="19" name="CS" spline="18" length="Spl_O_Y / 2" mx="1" my="2"/>
+            <point type="curveIntersectAxis" id="20" name="CI" basePoint="8" angle="0" curve="18" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <operation type="rotation" id="21" center="1" angle="90" suffix="r">
+                <source>
+                    <item idObject="2"/>
+                </source>
+                <destination>
+                    <item idObject="22" mx="1" my="2"/>
+                </destination>
+            </operation>
+            <operation type="flippingByAxis" id="23" center="7" axisType="1" suffix="a">
+                <source>
+                    <item idObject="1"/>
+                </source>
+                <destination>
+                    <item idObject="24" mx="1" my="2"/>
+                </destination>
+            </operation>
+            <operation type="flippingByLine" id="25" p1Line="1" p2Line="7" suffix="f">
+                <source>
+                    <item idObject="2"/>
+                </source>
+                <destination>
+                    <item idObject="26" mx="1" my="2"/>
+                </destination>
+            </operation>
+            <operation type="moving" id="27" angle="0" length="10" suffix="m">
+                <source>
+                    <item idObject="3"/>
+                </source>
+                <destination>
+                    <item idObject="28" mx="1" my="2"/>
+                </destination>
+            </operation>
+            <point type="endLine" id="29" name="Z" basePoint="1" length="Line_O_Xr / 4" angle="180" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="alongLine" id="30" name="M" firstPoint="1" secondPoint="7" length="Line_O_P / 2" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <point type="endLine" id="31" name="AL" basePoint="1" length="10" angle="AngleLine_O_P" typeLine="hair" lineColor="black" mx="1" my="2"/>
+            <spline type="pathInteractive" id="32" color="black">
+                <pathPoint pSpline="1" angle1="180" length1="0" angle2="0" length2="30"/>
+                <pathPoint pSpline="2" angle1="180" length1="30" angle2="270" length2="30"/>
+                <pathPoint pSpline="10" angle1="90" length1="30" angle2="270" length2="0"/>
+            </spline>
+            <point type="trueDarts" id="40" name1="D1" name2="D2" dartP1="1" dartP2="2" dartP3="3" baseLineP1="1" baseLineP2="2" mx1="1" my1="2" mx2="1" my2="2" point1="41" point2="42"/>
+        </calculation>
+        <modeling>
+            <point type="modeling" id="1001" idObject="4" inUse="true"/>
+            <point type="modeling" id="1002" idObject="5" inUse="true"/>
+            <point type="modeling" id="1003" idObject="6" inUse="true"/>
+            <point type="modeling" id="1004" idObject="8" inUse="true"/>
+            <point type="modeling" id="1005" idObject="9" inUse="true"/>
+            <point type="modeling" id="1006" idObject="10" inUse="true"/>
+            <point type="modeling" id="1007" idObject="11" inUse="true"/>
+            <point type="modeling" id="1008" idObject="14" inUse="true"/>
+            <point type="modeling" id="1009" idObject="15" inUse="true"/>
+            <point type="modeling" id="1010" idObject="17" inUse="true"/>
+            <point type="modeling" id="1011" idObject="19" inUse="true"/>
+            <point type="modeling" id="1012" idObject="22" inUse="true"/>
+            <point type="modeling" id="1013" idObject="20" inUse="true"/>
+            <point type="modeling" id="1014" idObject="24" inUse="true"/>
+            <point type="modeling" id="1015" idObject="26" inUse="true"/>
+            <point type="modeling" id="1016" idObject="28" inUse="true"/>
+            <point type="modeling" id="1017" idObject="29" inUse="true"/>
+            <point type="modeling" id="1018" idObject="30" inUse="true"/>
+            <point type="modeling" id="1019" idObject="31" inUse="true"/>
+            <point type="modeling" id="1020" idObject="1" inUse="true"/>
+            <arc type="modelingArc" id="1021" idObject="16" inUse="true"/>
+            <point type="modeling" id="1022" idObject="1" inUse="true"/>
+            <arc type="modelingArc" id="1023" idObject="16" inUse="true"/>
+            <spline type="modelingPath" id="1024" idObject="32" inUse="true"/>
+            <point type="modeling" id="1025" idObject="3" inUse="true"/>
+            <point type="modeling" id="1026" idObject="1" inUse="true"/>
+            <point type="modeling" id="1027" idObject="2" inUse="true"/>
+            <point type="modeling" id="1028" idObject="40" inUse="true"/>
+        </modeling>
+        <details>
+            <detail id="2000" version="2" name="Points" mx="0" my="0" seamAllowance="false" width="0" united="false" forbidFlipping="false" inLayout="true">
+                <nodes>
+                    <node type="NodePoint" idObject="1001"/>
+                    <node type="NodePoint" idObject="1002"/>
+                    <node type="NodePoint" idObject="1003"/>
+                    <node type="NodePoint" idObject="1004"/>
+                    <node type="NodePoint" idObject="1005"/>
+                    <node type="NodePoint" idObject="1006"/>
+                    <node type="NodePoint" idObject="1007"/>
+                    <node type="NodePoint" idObject="1008"/>
+                    <node type="NodePoint" idObject="1009"/>
+                    <node type="NodePoint" idObject="1010"/>
+                    <node type="NodePoint" idObject="1011"/>
+                    <node type="NodePoint" idObject="1012"/>
+                    <node type="NodePoint" idObject="1013"/>
+                    <node type="NodePoint" idObject="1014"/>
+                    <node type="NodePoint" idObject="1015"/>
+                    <node type="NodePoint" idObject="1016"/>
+                    <node type="NodePoint" idObject="1017"/>
+                    <node type="NodePoint" idObject="1018"/>
+                    <node type="NodePoint" idObject="1019"/>
+                </nodes>
+            </detail>
+            <detail id="2001" version="2" name="Arc" mx="0" my="0" seamAllowance="false" width="0" united="false" forbidFlipping="false" inLayout="true">
+                <nodes>
+                    <node type="NodePoint" idObject="1020"/>
+                    <node type="NodeArc" idObject="1021" reverse="0"/>
+                </nodes>
+            </detail>
+            <detail id="2002" version="2" name="ArcReversed" mx="0" my="0" seamAllowance="false" width="0" united="false" forbidFlipping="false" inLayout="true">
+                <nodes>
+                    <node type="NodePoint" idObject="1022"/>
+                    <node type="NodeArc" idObject="1023" reverse="1"/>
+                </nodes>
+            </detail>
+            <detail id="2003" version="2" name="Path" mx="0" my="0" seamAllowance="false" width="0" united="false" forbidFlipping="false" inLayout="true">
+                <nodes>
+                    <node type="NodeSplinePath" idObject="1024" reverse="0"/>
+                    <node type="NodePoint" idObject="1025"/>
+                </nodes>
+            </detail>
+            <detail id="2004" version="2" name="Broken" mx="0" my="0" seamAllowance="false" width="0" united="false" forbidFlipping="false" inLayout="true">
+                <nodes>
+                    <node type="NodePoint" idObject="1026"/>
+                    <node type="NodePoint" idObject="1027"/>
+                    <node type="NodePoint" idObject="1028"/>
+                </nodes>
+            </detail>
+        </details>
+    </draw>
+</pattern>
