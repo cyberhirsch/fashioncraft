@@ -33,6 +33,7 @@ pub mod shapes2d;
 pub mod spec_json_import;
 pub mod steam;
 pub mod svg_import;
+pub mod tech_pack;
 pub mod template;
 pub mod texture_set;
 pub mod transfer;

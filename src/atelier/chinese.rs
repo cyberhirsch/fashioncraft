@@ -2145,6 +2145,8 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Flip piece normals" => "翻转裁片法线",
         "Add a button" => "添加纽扣",
         "Add a buttonhole" => "添加扣眼",
+        "Tech pack (PDF)…" => "工艺单（PDF）…",
+        "Export tech pack and bill of materials (PDF)…" => "导出工艺单和物料清单（PDF）…",
         "Add a graphic…" => "添加图案…",
         "Cut and sew along the selected line" => "沿所选线剪开并缝合",
         "Replace the outline with the selected shape" => "用所选形状替换轮廓",

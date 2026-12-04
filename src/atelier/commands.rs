@@ -238,6 +238,7 @@ pub enum CommandId {
     GradingReview,
     NextSize,
     PreviousSize,
+    ExportTechPack,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2377,6 +2378,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         NotUndoable,
         NativeWorkspace
     ),
+    entry!(
+        ExportTechPack,
+        "export.tech_pack",
+        "Export tech pack and bill of materials (PDF)…",
+        Pattern,
+        None,
+        NotUndoable,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2561,9 +2571,8 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | ExportGltf | ExportDxfAama | ExportObj | ExportObjSelected | ExportMdd | ExportMddZUp
         | ExportUsd | ExportFbx | ExportAlembic | SnapshotPatterns | ImportBvh
         | ImportPointCache | SaveGarment | AddGarment | SavePoseFile | LoadPoseFile
-        | SaveAvatar | AddGraphic | OpenTrim | AddAvatarObject | RunPythonScript => {
-            AgentUse::Dialog
-        }
+        | SaveAvatar | AddGraphic | OpenTrim | AddAvatarObject | RunPythonScript
+        | ExportTechPack => AgentUse::Dialog,
         OpenUserManual | OpenWhatsNew => AgentUse::Web,
         // Every other command, listed so that a new one must be classified here (the match
         // has no catch-all) before it builds.
@@ -2775,7 +2784,7 @@ pub fn agent_reason(id: CommandId) -> Option<&'static str> {
         }
         ExportSession | ExportPointCache | ExportObjSequence | ExportDxfAama
         | ExportObjSelected | ExportMdd | ExportMddZUp | ExportUsd | ExportFbx | ExportAlembic
-        | SnapshotPatterns | SaveGarment | SavePoseFile | SaveAvatar => {
+        | SnapshotPatterns | SaveGarment | SavePoseFile | SaveAvatar | ExportTechPack => {
             "it writes where the person picks in a file dialog; export_garment writes OBJ and \
              GLB and save_project the project into Documents/FashionCraft"
         }

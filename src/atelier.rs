@@ -755,6 +755,7 @@ impl Atelier {
             | Id::ExportAlembic
             | Id::SnapshotPatterns
             | Id::SaveGarment
+            | Id::ExportTechPack
                 if self.project.template.panels.is_empty() =>
             {
                 return Err(i18n::tr(self.prefs.language, home::NOTHING_TO_EXPORT).into());
@@ -1189,6 +1190,7 @@ impl Atelier {
             Id::CaptureVideo => self.capture_video()?,
             Id::ExportGltf => self.export_gltf()?,
             Id::ExportDxfAama => self.open_dxf_aama_export(),
+            Id::ExportTechPack => self.export_tech_pack()?,
             Id::ExportObj => self.open_obj_export(false)?,
             Id::ExportObjSelected => self.open_obj_export(true)?,
             Id::ExportMdd => self.export_mdd(false)?,

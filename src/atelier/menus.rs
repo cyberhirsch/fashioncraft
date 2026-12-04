@@ -85,6 +85,7 @@ const FILE: &[Item] = &[
         &[
             Run("Session files (OBJ, patterns, previews)", C::ExportSession),
             Run("DXF-AAMA / ASTM patterns…", C::ExportDxfAama),
+            Run("Tech pack (PDF)…", C::ExportTechPack),
             Run("OBJ…", C::ExportObj),
             Run("OBJ (selected)…", C::ExportObjSelected),
             Run("FBX…", C::ExportFbx),

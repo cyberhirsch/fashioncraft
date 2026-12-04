@@ -553,6 +553,28 @@ impl Atelier {
         Ok(true)
     }
 
+    /// Save the tech pack and bill of materials as a PDF.
+    pub(super) fn export_tech_pack(&mut self) -> Result<(), String> {
+        let Some(path) = FileDialog::new()
+            .add_filter("PDF", &["pdf"])
+            .set_file_name("tech-pack.pdf")
+            .save_file()
+        else {
+            return Ok(());
+        };
+        let (bytes, summary) = fashioncraft::garment::tech_pack::tech_pack_pdf(
+            &self.project.template,
+            self.print_options().language,
+        )?;
+        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        self.status = format!(
+            "Tech pack saved: {} pages in {}",
+            summary.pages,
+            path.display()
+        );
+        Ok(())
+    }
+
     /// Open the OBJ export options, for every piece or only the selected ones.
     pub(super) fn open_obj_export(&mut self, selected_only: bool) -> Result<(), String> {
         if selected_only && self.selected_panels().is_empty() {
