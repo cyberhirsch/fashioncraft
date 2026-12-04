@@ -567,6 +567,7 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Import" => "Importar",
         "SVG patterns…" => "Patrones SVG…",
         "Valentina / Seamly2D patterns…" => "Patrones de Valentina / Seamly2D…",
+        "PDF patterns…" => "Patrones PDF…",
         "DXF patterns…" => "Patrones DXF…",
         "OBJ…" => "OBJ…",
         "FBX…" => "FBX…",
@@ -2731,6 +2732,15 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Add pieces" => "Añadir piezas",
         "Import SVG patterns…" => "Importar patrones SVG…",
         "Import Valentina / Seamly2D patterns…" => "Importar patrones de Valentina / Seamly2D…",
+        "Import PDF patterns…" => "Importar patrones PDF…",
+        "Import PDF patterns" => "Importar patrones PDF",
+        "Choose PDF…" => "Elegir PDF…",
+        "Vector paths only, at the file's own scale · each page on its own · no automatic sewing" => {
+            "Solo trazados vectoriales, a la escala del archivo · cada página por separado · sin costura automática"
+        }
+        "PDF panels added · move and sew them in the workspace · Undo is available" => {
+            "Piezas de PDF añadidas · muévelas y cóselas en el espacio de trabajo · Deshacer está disponible"
+        }
         "Import Valentina / Seamly2D patterns" => "Importar patrones de Valentina / Seamly2D",
         "Choose pattern (.val)…" => "Elegir patrón (.val)…",
         "Choose measurements (.vit)…" => "Elegir medidas (.vit)…",

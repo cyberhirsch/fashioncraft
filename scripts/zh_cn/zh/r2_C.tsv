@@ -2,6 +2,7 @@
 # diagnostics, captures and video, pose progress). English is the key; \n is a line break.
 extra	Import SVG patterns	导入 SVG 纸样
 extra	Import Valentina / Seamly2D patterns	导入 Valentina / Seamly2D 纸样
+extra	Import PDF patterns	导入 PDF 纸样
 extra	Choose SVG…	选择 SVG…
 extra	Physical units required · +Y down · no automatic holes or sewing	需要物理单位 · +Y 向下 · 不自动生成孔洞或推断缝合
 extra	Curve chord error (mm)	曲线弦误差（mm）

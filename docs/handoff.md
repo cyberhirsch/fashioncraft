@@ -1,5 +1,22 @@
 # Repository handoff
 
+## PDF pattern import — 4 December 2026
+
+`garment::pdf_import` reads the closed vector paths of a PDF (object streams, Flate,
+ASCII85/Hex, forms, `UserUnit`) into outlines at the file's own scale. **File → Import → PDF
+patterns…** (`file.import_pdf_pattern`) is `svg_import_ui::Format::Pdf`; the dialog's source now
+keeps raw bytes. `cloth-template pdf-import` is the headless route (`outline_summary` and
+`write_outline_template` are shared with `val-import`); `open_attachment` opens an attached
+`.pdf`. See [PDF import](pdf-import.md).
+
+- **Not done:** tiled multi-page patterns are not joined, page rotation is not applied,
+  encrypted files and stream predictors are refused, and the allowance is not told apart from
+  the sewing line.
+- **Verified:** FashionCraft's own 1:1 print reads back at every T-shirt piece's polygon size.
+  No PDF from another CAD program was read.
+- **Not shown:** the dialog has not yet been run in the built app; its CPU widget test
+  (`a_pdf_is_reviewed_and_its_outlines_added`) drives the real modal.
+
 ## Valentina / Seamly2D import — 4 December 2026
 
 `garment::valentina_import` reads `.val` drafts with `.vit` measurements into closed outlines;
