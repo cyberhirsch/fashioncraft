@@ -2169,6 +2169,24 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Save the session files here. File › Export has patterns, meshes and the tech pack." => {
             "在这里保存会话文件。文件 › 导出中有纸样、网格和工艺单。"
         }
+        "Block garments…" => "基础款服装…",
+        "Block garments" => "基础款服装",
+        "Overcoat" => "大衣",
+        "Peacoat" => "水手短大衣",
+        "Trench coat" => "风衣",
+        "Suit jacket" => "西装外套",
+        "Trouser suit" => "裤装套装",
+        "Waistcoat" => "马甲",
+        "Fixed body sizes, not the avatar's. Check the fit with a simulation." => {
+            "固定的人体尺码，而非模特尺寸。请通过模拟检查合身度。"
+        }
+        "Replace the garment with this block garment" => "用此基础款替换当前服装",
+        "Shirt" => "衬衫",
+        "Pants" => "长裤",
+        "Jumpsuit" => "连体裤",
+        "Bodysuit" => "紧身连体衣",
+        "Cape" => "斗篷",
+        "Coat" => "外套",
         "Add a graphic…" => "添加图案…",
         "Cut and sew along the selected line" => "沿所选线剪开并缝合",
         "Replace the outline with the selected shape" => "用所选形状替换轮廓",

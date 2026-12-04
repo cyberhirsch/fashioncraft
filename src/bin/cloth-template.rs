@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 #[allow(dead_code)]
 mod tour_steps;
 use fashioncraft::{
+    block_garments,
     garment::{
         GarmentTemplate, dxf_aama, export, grading, meshing::MeshingSettings, pdf_import,
         print_pdf, production_metrics, svg_import, tech_pack, valentina_import,
@@ -37,6 +38,16 @@ enum Command {
     /// Report net rest-mesh area and mass per panel and fabric (not nesting consumption).
     Metrics {
         template: PathBuf,
+    },
+    /// Write a graded block garment as a template: overcoat, peacoat, trench-coat,
+    /// suit-jacket, suit, waistcoat, dress, skirt, shirt, pants, jumpsuit, bodysuit,
+    /// cape or coat. Refuses to overwrite.
+    BlockGarment {
+        name: String,
+        output: PathBuf,
+        /// US4, US8, US12, US16 or US20.
+        #[arg(long, default_value = "US4")]
+        size: String,
     },
     /// Print the steps of the studio's workspace tour.
     Tour,
@@ -168,6 +179,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let template = GarmentTemplate::load(&template)?;
             let report = production_metrics::report(&template)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::BlockGarment { name, output, size } => {
+            let garment = block_garments::BlockGarment::from_id(&name)
+                .ok_or_else(|| format!("Unknown block garment {name}"))?;
+            let size = block_garments::sizes()
+                .into_iter()
+                .find(|s| s.name.eq_ignore_ascii_case(&size))
+                .ok_or_else(|| format!("Unknown size {size}"))?;
+            let template = block_garments::build(garment, &size)?;
+            let mut file = File::create_new(&output)?;
+            file.write_all(serde_json::to_string_pretty(&template)?.as_bytes())?;
         }
         Command::Tour => {
             for (i, step) in tour_steps::STEPS.iter().enumerate() {

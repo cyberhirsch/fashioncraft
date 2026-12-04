@@ -1333,3 +1333,83 @@ mod make_tests {
         assert!(!confirming);
     }
 }
+
+/// The block garments window: which garment, in which size.
+#[derive(Default)]
+pub(super) struct BlockGarmentsUi {
+    pub open: bool,
+    garment: usize,
+    size: usize,
+    error: Option<String>,
+    confirm_replace: bool,
+}
+
+impl super::Atelier {
+    pub(super) fn block_garments_window(&mut self, ctx: &egui::Context) {
+        use fashioncraft::block_garments::{BlockGarment, build, sizes};
+        let lang = self.prefs.language;
+        if !self.authoring.block_garments.open {
+            return;
+        }
+        let t = |text: &'static str| i18n::tr(lang, text);
+        let mut open = true;
+        let has_pieces = !self.project.template.panels.is_empty() && self.demo.is_none();
+        let mut make = None;
+        let state = &mut self.authoring.block_garments;
+        egui::Window::new(t("Block garments"))
+            .open(&mut open)
+            .resizable(false)
+            .default_width(300.)
+            .show(ctx, |ui| {
+                let garment = BlockGarment::ALL[state.garment];
+                egui::ComboBox::new("blocks.garment", t("Garment"))
+                    .selected_text(t(garment.label()))
+                    .show_ui(ui, |ui| {
+                        for (i, g) in BlockGarment::ALL.iter().enumerate() {
+                            ui.selectable_value(&mut state.garment, i, t(g.label()));
+                        }
+                    });
+                egui::ComboBox::new("blocks.size", t("Size"))
+                    .selected_text(sizes()[state.size].name)
+                    .show_ui(ui, |ui| {
+                        for (i, size) in sizes().iter().enumerate() {
+                            ui.selectable_value(&mut state.size, i, size.name);
+                        }
+                    });
+                ui.weak(t(
+                    "Fixed body sizes, not the avatar's. Check the fit with a simulation.",
+                ));
+                ui.horizontal(|ui| {
+                    make = make_buttons(
+                        ui,
+                        lang,
+                        has_pieces,
+                        &mut state.confirm_replace,
+                        "Replace the garment with this block garment",
+                        "draft.blocks.create",
+                    );
+                });
+                if let Some(confirmed) = confirm_replace(ui, lang, &mut state.confirm_replace) {
+                    make = Some(confirmed);
+                }
+                if let Some(e) = &state.error {
+                    ui.colored_label(Color32::LIGHT_RED, e);
+                }
+            });
+        self.authoring.block_garments.open &= open;
+        if let Some(make) = make {
+            let state = &self.authoring.block_garments;
+            let result = build(BlockGarment::ALL[state.garment], &sizes()[state.size]).and_then(
+                |template| {
+                    self.place_draft(
+                        template,
+                        make,
+                        "block garment",
+                        "Block garment drafted · simulate to check the fit",
+                    )
+                },
+            );
+            self.authoring.block_garments.error = result.err();
+        }
+    }
+}
