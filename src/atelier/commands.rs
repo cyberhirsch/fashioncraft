@@ -243,6 +243,7 @@ pub enum CommandId {
     OpenBlockGarments,
     ExportQuadMesh,
     ExportGameAsset,
+    ToggleLiveLink,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2427,6 +2428,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         NotUndoable,
         NativeWorkspace
     ),
+    entry!(
+        ToggleLiveLink,
+        "link.unreal_live_link",
+        "Unreal Live Link",
+        Simulation,
+        None,
+        NotUndoable,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2695,6 +2705,7 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | ToggleSmartGuides
         | ToggleSnapToGrid
         | ToggleSnapToPattern
+        | ToggleLiveLink
         | StressMap
         | ShowPins
         | ShowTrims

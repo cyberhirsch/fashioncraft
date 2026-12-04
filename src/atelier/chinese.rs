@@ -4379,6 +4379,12 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "The garment is written as it is draped, without bones." => {
             "服装按当前悬垂状态写出，不含骨骼。"
         }
+        "Unreal Live Link" => "Unreal 实时链接",
+        "Send to a local port" => "发送到本地端口",
+        "Port" => "端口",
+        "Turn on" => "开启",
+        "Turn off" => "关闭",
+        "Live Link is off." => "实时链接已关闭。",
         _ => return None,
     })
 }

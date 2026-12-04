@@ -72,6 +72,17 @@ retains its own MIT license; keep its notice when distributing a combined
 build. The pinned source and experimental limitations are recorded in
 [the solver laboratory](docs/solver-lab.md).
 
+## FormFabric (Live Link)
+
+`src/live_link.rs` ports the folder transport of FormFabric's Live Link from
+`native/crates/ffb-commands/src/link_cmds.rs` (FormFabric, Apache License 2.0, Copyright 2026
+NodeAgentc, Inc.): the layer written beside itself and renamed over the old one, tried again
+while a reader holds it (`replace_file`), and publishing on change at a bounded rate with one
+more frame when the cloth comes to rest. It was changed for FashionCraft: it publishes
+`usd_export`'s scene, and the manifest file, the checksum, the local TCP transport and the
+receivers are FashionCraft's own. The licence text is in
+[licenses/FormFabric-Apache-2.0.txt](licenses/FormFabric-Apache-2.0.txt).
+
 ## Parametric pattern references (GarmentSpec)
 
 The parametric garment block constructions and drafting proportions in `src/garment_spec.rs`

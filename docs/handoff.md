@@ -65,6 +65,34 @@ Export › Tech pack (PDF)…, `export.tech_pack`, `cloth-template tech-pack`. S
 `docs/tech-pack.md`. Tests: `tests/tech_pack.rs`. **Not done:** cut counts are not multiplied
 into totals, no agent tool, WinAnsi text only. **Not verified:** printed pages were not
 checked by a workshop.
+## Live Link: the drape as a USD layer, on change — 4 December 2026
+
+Read [live link](live-link.md). None of this existed; `usd_export` wrote a file on request only.
+
+- `src/live_link.rs` (no egui/wgpu) publishes `usd_export`'s scene as `<name>.usda`, replaced
+  atomically, then `<name>.link.json` (sequence, bytes, FNV-1a 64, reason, time), and, when a
+  port is given, sends manifest line + layer bytes to receivers on 127.0.0.1 (default 47800).
+  `Pacer` decides when: at start, on an edit, at most one frame per 100 ms while simulating and
+  once more when the cloth settles. Protocol version 1 is documented in the page.
+- The folder transport and the on-change triggers are ported from FormFabric (Apache-2.0); the
+  attribution is in `THIRD_PARTY_NOTICES.md` and the licence in `licenses/`.
+- Reachable from File › Export › Unreal Live Link (`link.unreal_live_link`, command 232, a
+  toggle with its window for folder, name and port), the command palette, agents through
+  `command_run`, and `cloth-template live-link <input> <folder> [--project] [--port]`.
+- `tests/live_link.rs` (5 tests) runs a mock receiver on the port and a reader on the folder
+  and compares the points they got with the state published, within 3e-5 m (the layer's five
+  decimals).
+- `scripts/unreal/fashioncraft_live_link.py` is the Unreal-side receiver (a USD Stage actor
+  reloaded when the manifest changes).
+- Checked once in Unreal 5.8.4 headless (no renderer): the engine's USD library reads the layer
+  and its reload sees the next frame, the importer builds a static mesh upright in centimetres,
+  the script's functions work. **Not verified:** anything on screen in Unreal, the script's
+  tick loop in an interactive editor, FashionCraft simulating while Unreal follows, textures.
+- **Not done:** deltas or binary `.usdc` (the whole stage is rewritten as text each frame,
+  0.54 MB at 20 mm); the avatar, takes and time samples; saving the link's settings; a native
+  Unreal plugin or an Epic Live Link source. The desktop toggle and window were type-checked,
+  not driven by hand, and no screenshot was taken.
+
 ## Game asset export: skin weights and levels of detail — 4 December 2026
 
 Read [game asset export](game-export.md). None of this existed: the exports wrote separate
