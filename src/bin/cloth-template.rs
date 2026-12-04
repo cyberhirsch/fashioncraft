@@ -145,6 +145,23 @@ enum Command {
         #[arg(long)]
         csv: bool,
     },
+    /// Write the garment as a mesh for other 3D tools, in the format the output's extension
+    /// names: .obj, .glb, .gltf, .fbx, .usda or .usdz. A template is written as it is laid
+    /// out; a fitting project (--project) as it is draped. Prints what was written as JSON.
+    ExportMesh {
+        input: PathBuf,
+        output: PathBuf,
+        /// Read a fitting-project v1 JSON: its draped state, fabric images and avatar.
+        #[arg(long)]
+        project: bool,
+        /// Remesh each piece as quads of this size (millimetres) along its grain. FBX, USD
+        /// and OBJ keep the quads; glTF writes each as two triangles.
+        #[arg(long)]
+        quad_mm: Option<f64>,
+        /// Write the project's avatar beside the garment.
+        #[arg(long, requires = "project")]
+        avatar: bool,
+    },
     Simulate {
         template: PathBuf,
         #[arg(long, default_value = "output/template-simulation")]
@@ -498,6 +515,61 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .collect();
             println!("{}", serde_json::to_string_pretty(&rows)?);
+        }
+        Command::ExportMesh {
+            input,
+            output,
+            project,
+            quad_mm,
+            avatar,
+        } => {
+            use fashioncraft::export_mesh::{self, MeshOptions};
+            let options = MeshOptions {
+                retopology: quad_mm.map(|mm| mm / 1000.),
+            };
+            let (template, garment, state, images, body) = if project {
+                let project = fashioncraft::fitting::FittingProject::load(&input)?;
+                let scene = project.compile()?;
+                let images: Vec<(String, PathBuf)> = project
+                    .image_assets
+                    .iter()
+                    .map(|a| (a.id.clone(), a.path.clone()))
+                    .collect();
+                let body = if avatar {
+                    project.body_surface()?
+                } else {
+                    None
+                };
+                (
+                    project.template.clone(),
+                    scene.garment.as_ref().clone(),
+                    scene.state,
+                    images,
+                    body,
+                )
+            } else {
+                let template = GarmentTemplate::load(&input)?;
+                let garment = template.compile()?;
+                let state = garment.initial_state.clone();
+                (template, garment, state, vec![], None)
+            };
+            let scene = export_mesh::Scene {
+                template: &template,
+                garment: &garment,
+                state: &state,
+                images: &images,
+                avatar: body.as_ref(),
+                take: None,
+            };
+            let quality = export_mesh::write(&scene, &options, &output)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "output": output,
+                    "quad_mm": quad_mm,
+                    "mesh": quality,
+                }))?
+            );
         }
         Command::Simulate {
             template,

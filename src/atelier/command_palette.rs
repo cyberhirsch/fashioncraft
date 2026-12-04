@@ -265,6 +265,9 @@ fn aliases(id: CommandId) -> &'static str {
         ExportTechPack => {
             "tech pack bill of materials bom pdf workshop spec sheet seams trims fabric"
         }
+        ExportQuadMesh => {
+            "export quad mesh quads retopology remesh topology fbx usd obj gltf subdivision"
+        }
         LockSelectedPieces => "lock freeze protect selected piece pattern 2d",
         LockAllPieces => "lock all pieces patterns 2d",
         UnlockAllPieces => "unlock all pieces patterns 2d",

@@ -138,6 +138,8 @@ mod measure;
 mod measure3d_ui;
 #[path = "atelier/menus.rs"]
 mod menus;
+#[path = "atelier/mesh_export_ui.rs"]
+mod mesh_export_ui;
 #[path = "atelier/mesh_select.rs"]
 mod mesh_select;
 #[path = "atelier/native_menu.rs"]
@@ -760,6 +762,7 @@ impl Atelier {
             | Id::ExportUsd
             | Id::ExportFbx
             | Id::ExportAlembic
+            | Id::ExportQuadMesh
             | Id::SnapshotPatterns
             | Id::SaveGarment
             | Id::ExportTechPack
@@ -1209,6 +1212,7 @@ impl Atelier {
             Id::ExportUsd => self.export_usd()?,
             Id::ExportFbx => self.export_fbx()?,
             Id::ExportAlembic => self.export_alembic()?,
+            Id::ExportQuadMesh => self.open_quad_export(),
             Id::DraftTshirt => self.authoring.shirt_draft.open = !self.authoring.shirt_draft.open,
             Id::ToggleHistory => self.authoring.history_ui.open = !self.authoring.history_ui.open,
             Id::ToggleAssistant => self.assistant.open = !self.assistant.open,
@@ -2467,6 +2471,7 @@ impl eframe::App for Atelier {
             settings::window(&ctx, &mut self.settings_open, &mut self.prefs, &mut changed);
             self.scene_window(&ctx);
             self.obj_export_window(&ctx);
+            self.quad_export_window(&ctx);
             self.print_window(&ctx);
             self.shortcuts_window(&ctx);
             self.avatar_maker_window(&ctx);

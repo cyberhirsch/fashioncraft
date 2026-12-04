@@ -2854,6 +2854,17 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Export USD / USDZ…" => "Exportar USD / USDZ…",
         "Export FBX…" => "Exportar FBX…",
         "Export Alembic…" => "Exportar Alembic…",
+        "Export a quad mesh…" => "Exportar una malla de cuadriláteros…",
+        "Quad mesh…" => "Malla de cuadriláteros…",
+        "Export a quad mesh" => "Exportar una malla de cuadriláteros",
+        "Format" => "Formato",
+        "Quad size" => "Tamaño del cuadrilátero",
+        "glTF has no quads: each is written as two triangles." => {
+            "glTF no tiene cuadriláteros: cada uno se escribe como dos triángulos."
+        }
+        "Quads are written as quads, with triangles only along the outline." => {
+            "Los cuadriláteros se escriben como tales, con triángulos solo junto al contorno."
+        }
         "2D patterns" => "Patrones 2D",
         "Skin" => "Piel",
         "Grey" => "Gris",

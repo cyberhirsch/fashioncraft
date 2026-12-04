@@ -14,10 +14,13 @@
 //! marked double-sided. Besides the fabric's texture coordinates (`st`), each piece carries
 //! the garment's UV layout as `uvLayout`, its island in the unit square (see
 //! [`crate::garment::uv_layout`]). The avatar is one more mesh. A take animates the points with one
-//! time sample per frame, at the take's frame rate. Units are metres, Y up.
+//! time sample per frame, at the take's frame rate. Units are metres, Y up. With
+//! [`MeshOptions::retopology`] each piece is remeshed as quads along its grain first (see
+//! [`crate::retopology`]); its faces are then written as they are, quads and triangles.
 use crate::{
     avatar::SurfaceMesh,
     avatar_animation::Take,
+    export_mesh::{MeshOptions, Surface},
     garment::{CompiledGarment, GarmentTemplate, appearance::MapSlot},
     gltf_export::{front_triangles, texture_coordinates},
     model::State,
@@ -66,15 +69,23 @@ fn points(out: &mut String, p: impl Iterator<Item = DVec3>) {
     out.push(']');
 }
 
-fn normals(x: &[DVec3], triangles: &[[usize; 3]]) -> Vec<DVec3> {
+/// Area-weighted vertex normals of faces wound counter-clockwise (a quad as two triangles).
+fn normals(x: &[DVec3], faces: &[Vec<usize>]) -> Vec<DVec3> {
     let mut n = vec![DVec3::ZERO; x.len()];
-    for t in triangles {
-        let face = (x[t[1]] - x[t[0]]).cross(x[t[2]] - x[t[0]]);
-        for i in t {
-            n[*i] += face;
+    for f in faces {
+        for k in 1..f.len() - 1 {
+            let t = [f[0], f[k], f[k + 1]];
+            let face = (x[t[1]] - x[t[0]]).cross(x[t[2]] - x[t[0]]);
+            for i in t {
+                n[i] += face;
+            }
         }
     }
     n.iter().map(|v| v.normalize_or(DVec3::Y)).collect()
+}
+
+fn triangle_faces(triangles: &[[usize; 3]]) -> Vec<Vec<usize>> {
+    triangles.iter().map(|t| t.to_vec()).collect()
 }
 
 /// One mesh prim: its points (animated when frames are given), normals, texture
@@ -83,7 +94,7 @@ fn normals(x: &[DVec3], triangles: &[[usize; 3]]) -> Vec<DVec3> {
 fn mesh(
     out: &mut String,
     name: &str,
-    triangles: &[[usize; 3]],
+    faces: &[Vec<usize>],
     rest: &[DVec3],
     frames: Option<&[Vec<DVec3>]>,
     st: Option<&[[f64; 2]]>,
@@ -97,11 +108,14 @@ fn mesh(
     )
     .unwrap();
     write!(out, "        int[] faceVertexCounts = [").unwrap();
-    for k in 0..triangles.len() {
-        out.push_str(if k == 0 { "3" } else { ", 3" });
+    for (k, f) in faces.iter().enumerate() {
+        if k > 0 {
+            out.push_str(", ");
+        }
+        write!(out, "{}", f.len()).unwrap();
     }
     out.push_str("]\n        int[] faceVertexIndices = [");
-    for (k, i) in triangles.iter().flatten().enumerate() {
+    for (k, i) in faces.iter().flatten().enumerate() {
         if k > 0 {
             out.push_str(", ");
         }
@@ -120,7 +134,7 @@ fn mesh(
         out.push_str("        }\n");
     }
     out.push_str("        normal3f[] normals = ");
-    points(out, normals(rest, triangles).into_iter());
+    points(out, normals(rest, faces).into_iter());
     out.push_str(" (\n            interpolation = \"vertex\"\n        )\n");
     for (name, coordinates) in [("st", st), ("uvLayout", layout)] {
         let Some(coordinates) = coordinates else {
@@ -350,6 +364,14 @@ fn map_inputs(
 
 /// The layer's text and the texture images it refers to, by the name it uses for each.
 pub fn usda(scene: &UsdScene) -> Result<(String, Vec<(String, TextureFile)>), String> {
+    usda_with(scene, &MeshOptions::default())
+}
+
+/// [`usda`] with the mesh made as `options` ask: a retopologized piece keeps its quads.
+pub fn usda_with(
+    scene: &UsdScene,
+    options: &MeshOptions,
+) -> Result<(String, Vec<(String, TextureFile)>), String> {
     let garment = scene.garment;
     let n = garment.mesh.uv.len();
     if scene.state.x.len() != n {
@@ -373,10 +395,16 @@ pub fn usda(scene: &UsdScene) -> Result<(String, Vec<(String, TextureFile)>), St
         .as_ref()
         .map_or_else(|| scene.state.x.clone(), |f| f[0].clone());
     let appearances = crate::garment::appearance::bind(scene.template, garment);
-    let triangles = front_triangles(scene.template, garment);
-    let uv = texture_coordinates(scene.template, garment);
+    let surface = Surface::build(garment, &front_triangles(scene.template, garment), options)?;
+    let base = surface.positions(&base);
+    let cloth: Option<Vec<Vec<DVec3>>> =
+        cloth.map(|frames| frames.iter().map(|f| surface.positions(f)).collect());
+    let uv = surface.sample(&texture_coordinates(scene.template, garment));
     // The UV layout, counted from the image's bottom as USD texture coordinates are.
-    let layout = crate::garment::uv_layout::coordinates(scene.template, garment);
+    let layout = surface.sample(&crate::garment::uv_layout::coordinates(
+        scene.template,
+        garment,
+    ));
     let mut out = String::from(
         "#usda 1.0\n(\n    defaultPrim = \"Root\"\n    metersPerUnit = 1\n    upAxis = \"Y\"\n",
     );
@@ -393,7 +421,7 @@ pub fn usda(scene: &UsdScene) -> Result<(String, Vec<(String, TextureFile)>), St
     let mut materials: BTreeMap<String, (usize, Option<String>, Vec<MapInput>)> = BTreeMap::new();
     let mut textures: Vec<(String, TextureFile)> = Vec::new();
     let mut names: HashMap<String, usize> = HashMap::new();
-    for panel in &garment.panels {
+    for (panel, piece) in garment.panels.iter().zip(&surface.pieces) {
         let fabric = scene
             .template
             .panels
@@ -433,11 +461,12 @@ pub fn usda(scene: &UsdScene) -> Result<(String, Vec<(String, TextureFile)>), St
         if *seen > 1 {
             name = format!("{name}_{seen}");
         }
-        let local: Vec<usize> = panel.vertices.clone().collect();
+        let local = &piece.vertices;
         let index: HashMap<usize, usize> = local.iter().enumerate().map(|(k, i)| (*i, k)).collect();
-        let piece_triangles: Vec<[usize; 3]> = triangles[panel.triangles.clone()]
+        let piece_faces: Vec<Vec<usize>> = piece
+            .faces
             .iter()
-            .map(|t| t.map(|i| index[&i]))
+            .map(|f| f.iter().map(|i| index[i]).collect())
             .collect();
         let rest: Vec<DVec3> = local.iter().map(|i| base[*i]).collect();
         let frames: Option<Vec<Vec<DVec3>>> = cloth.as_ref().map(|f| {
@@ -453,7 +482,7 @@ pub fn usda(scene: &UsdScene) -> Result<(String, Vec<(String, TextureFile)>), St
         mesh(
             &mut out,
             &name,
-            &piece_triangles,
+            &piece_faces,
             &rest,
             frames.as_deref(),
             Some(&st),
@@ -468,7 +497,7 @@ pub fn usda(scene: &UsdScene) -> Result<(String, Vec<(String, TextureFile)>), St
         mesh(
             &mut out,
             "avatar",
-            &avatar.triangles,
+            &triangle_faces(&avatar.triangles),
             &rest,
             frames.map(|f| f.as_slice()),
             None,
@@ -582,7 +611,12 @@ pub fn usdz_package(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
 /// Write `path`: a USDZ package when the extension is `.usdz`, otherwise a `.usda` text
 /// layer with its textures copied into a `textures` folder beside it.
 pub fn write(scene: &UsdScene, path: &Path) -> Result<(), String> {
-    let (text, textures) = usda(scene)?;
+    write_with(scene, &MeshOptions::default(), path)
+}
+
+/// [`write`] with the mesh made as `options` ask.
+pub fn write_with(scene: &UsdScene, options: &MeshOptions, path: &Path) -> Result<(), String> {
+    let (text, textures) = usda_with(scene, options)?;
     let package = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("usdz"));

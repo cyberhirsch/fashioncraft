@@ -241,6 +241,7 @@ pub enum CommandId {
     ExportTechPack,
     StartTour,
     OpenBlockGarments,
+    ExportQuadMesh,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2407,6 +2408,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         NotUndoable,
         NativeWorkspace
     ),
+    entry!(
+        ExportQuadMesh,
+        "export.quad_mesh",
+        "Export a quad mesh…",
+        Simulation,
+        None,
+        NotUndoable,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2586,7 +2596,8 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | AddDiamondDart
         | KeyboardShortcuts
         | StartTour
-        | OpenBlockGarments => AgentUse::Window,
+        | OpenBlockGarments
+        | ExportQuadMesh => AgentUse::Window,
         NewProject | OpenProject | SaveProject | SaveProjectAs | RecoverSnapshot | ImportAvatar
         | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ImportPdfPattern
         | ExportSession | ExportPointCache | ExportObjSequence | CaptureView3d | CaptureVideo
@@ -2742,7 +2753,7 @@ pub fn agent_instead(id: CommandId) -> Option<&'static str> {
         GradingTable => "grading",
         PointsOfMeasure => "points_of_measure (size_chart reads them)",
         SaveProject | SaveProjectAs => "save_project",
-        ExportObj | ExportGltf => "export_garment",
+        ExportObj | ExportGltf | ExportQuadMesh => "export_garment",
         ToolSew | FreeSewing | ChainSegmentSewing | ChainFreeSewing => "sew",
         ToolDraw | ToolFreehand | ToolRectangle | ToolEllipse | ToolSector => "create_piece",
         ToolMove | ToolRotate => "transform_piece or place_piece",
