@@ -900,11 +900,18 @@ pub const MAX_PRESSURE: f64 = 2000.;
 /// Stiffness factor of a strengthened panel.
 pub const STRENGTHEN_FACTOR: f64 = 10.;
 
-/// A solidified panel's vertices and the captured shape they are drawn to.
+/// Stiffness per unit mass (1/s²) drawing a solidified panel to its fitted shape: a 10 Hz
+/// spring, firm against the cloth's own sag yet soft enough to stay well conditioned.
+pub const SOLIDIFY_STIFFNESS: f64 =
+    (2. * std::f64::consts::PI * 10.) * (2. * std::f64::consts::PI * 10.);
+
+/// A solidified group's vertices, the shape they are drawn to, and how hard, per unit mass.
 #[derive(Clone, Debug)]
 pub struct SolidGroup {
     pub vertices: Vec<usize>,
     pub reference: Vec<DVec3>,
+    /// Stiffness per unit mass, 1/s²: [`SOLIDIFY_STIFFNESS`] for a solidified panel.
+    pub stiffness: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -1707,8 +1714,10 @@ impl GarmentTemplate {
             out.solid.push(SolidGroup {
                 vertices,
                 reference,
+                stiffness: SOLIDIFY_STIFFNESS,
             });
         }
+        super::trims::add_object_physics(&mut out, &self.trims)?;
         if self.panel_layers.values().any(|l| *l > 0) {
             out.layers = vec![0; out.mesh.uv.len()];
             for range in &out.panels {

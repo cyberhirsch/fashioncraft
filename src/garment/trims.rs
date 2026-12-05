@@ -1,4 +1,6 @@
-//! Nonphysical garment construction metadata in panel-local metres.
+//! Garment construction metadata in panel-local metres. Trims are drawn, not simulated, with
+//! one exception: an object trim with a mass or marked rigid changes the compiled cloth under
+//! it ([`add_object_physics`]).
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +53,10 @@ pub enum TrimKind {
     /// axis, Z out of the front face, centred across and with its back at Z = 0. The origin
     /// sits on the front face at `center_m`; `turn_degrees` turns it about the face normal and
     /// `scale` sizes it.
+    ///
+    /// With `mass_kg` above zero its mass is added to the cloth vertices under its outline;
+    /// `rigid` solidifies that patch of cloth to its flat rest shape (it then moves only as a
+    /// rigid plate). Both are left out of the file when off, so older files read the same.
     Object {
         name: String,
         center_m: DVec2,
@@ -60,12 +66,28 @@ pub enum TrimKind {
         scale: f64,
         vertices: Vec<[f32; 3]>,
         triangles: Vec<[u32; 3]>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        mass_kg: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        rigid: bool,
     },
 }
 
 fn unit_scale() -> f64 {
     1.
 }
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.
+}
+
+/// Heaviest object trim, kg: a sword with its scabbard is about 1.5.
+pub const MAX_OBJECT_MASS_KG: f64 = 20.;
+/// Stiffness per unit mass (1/s²) holding a rigid trim's patch to its flat shape: a 40 Hz
+/// spring, sixteen times Solidify's, since a small plate carries the weight of the cloth
+/// hanging from its edges with only its own patch's mass to scale the spring.
+pub const RIGID_TRIM_STIFFNESS: f64 =
+    (2. * std::f64::consts::PI * 40.) * (2. * std::f64::consts::PI * 40.);
 
 /// Lengths of fray threads, metres.
 pub const FRAY_LENGTH_M: std::ops::RangeInclusive<f64> = 0.001..=0.05;
@@ -153,6 +175,8 @@ pub fn object_from_mesh(
         scale: 1.,
         vertices,
         triangles,
+        mass_kg: 0.,
+        rigid: false,
     };
     Trim {
         id: "trim".into(),
@@ -184,6 +208,11 @@ fn path(points: &[DVec2]) -> bool {
 }
 
 impl Trim {
+    /// Whether the trim changes the simulated cloth: an object trim with a mass or rigid.
+    pub fn is_physical(&self) -> bool {
+        matches!(&self.kind, TrimKind::Object { mass_kg, rigid, .. } if *mass_kg > 0. || *rigid)
+    }
+
     /// Checks representation only; document validation resolves the panel ID.
     pub fn validate(&self) -> Result<(), String> {
         if !valid_id(&self.id) || !valid_id(&self.panel_id) {
@@ -224,8 +253,11 @@ impl Trim {
                 scale,
                 vertices,
                 triangles,
+                mass_kg,
+                ..
             } => {
                 name.chars().count() <= 120
+                    && (0.0..=MAX_OBJECT_MASS_KG).contains(mass_kg)
                     && point(*center_m)
                     && turn_degrees.is_finite()
                     && (0.01..=100.).contains(scale)
@@ -878,4 +910,125 @@ pub fn fray_triangles(
         }
     }
     out
+}
+
+/// The cloth vertices of `trim`'s piece under an object trim's outline seen from the front: those
+/// whose material point lies inside the object's bounding rectangle in its own frame (turned and
+/// scaled as drawn). Empty for any other trim, or when the object is smaller than the mesh.
+pub fn object_patch(garment: &super::CompiledGarment, trim: &Trim) -> Vec<usize> {
+    let TrimKind::Object {
+        center_m,
+        turn_degrees,
+        scale,
+        vertices,
+        ..
+    } = &trim.kind
+    else {
+        return vec![];
+    };
+    let Some(range) = garment.panels.iter().find(|r| r.id == trim.panel_id) else {
+        return vec![];
+    };
+    let (lo, hi) = vertices.iter().fold(
+        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+        |(lo, hi), v| {
+            let v = DVec2::new(f64::from(v[0]), f64::from(v[1])) * *scale;
+            (lo.min(v), hi.max(v))
+        },
+    );
+    let (sin, cos) = turn_degrees.to_radians().sin_cos();
+    range
+        .vertices
+        .clone()
+        .filter(|&v| {
+            // Into the object's frame: X along the material u axis turned by `turn_degrees`.
+            let d = garment.mesh.uv[v] - *center_m;
+            let local = DVec2::new(cos * d.x + sin * d.y, -sin * d.x + cos * d.y);
+            local.cmpge(lo).all() && local.cmple(hi).all()
+        })
+        .collect()
+}
+
+/// Make the object trims that have a mass or are rigid physical in the compiled cloth.
+///
+/// Mass: `mass_kg` is added to the lumped masses of the patch's vertices in proportion to their
+/// own mass (so to the cloth area each stands for); an object smaller than the mesh puts it on
+/// the vertices of the triangle under its centre, by barycentric weight. The total is exact.
+/// Inertia and gravity both read `mesh.masses`, so the trim weighs and resists acceleration in
+/// every solver, inside the same implicit objective; nothing is projected after a step.
+///
+/// Rigid: the patch becomes a solidified group whose reference is its flat rest shape (material
+/// u, v and zero), the shape-matching term the VBD solver already uses for Solidify, with the
+/// stiffer [`RIGID_TRIM_STIFFNESS`]. Rigid motion is free; bending and stretching of the
+/// patch are resisted. The CPU reference (Newton) solver has no Solidify term and only sees the
+/// mass.
+pub fn add_object_physics(
+    garment: &mut super::CompiledGarment,
+    trims: &[Trim],
+) -> Result<(), String> {
+    for trim in trims {
+        let TrimKind::Object {
+            name,
+            center_m,
+            mass_kg,
+            rigid,
+            ..
+        } = &trim.kind
+        else {
+            continue;
+        };
+        if *mass_kg == 0. && !rigid {
+            continue;
+        }
+        let patch = object_patch(garment, trim);
+        if *mass_kg > 0. {
+            let total: f64 = patch.iter().map(|&v| garment.mesh.masses[v]).sum();
+            let shares: Vec<(usize, f64)> = if total > 0. {
+                patch
+                    .iter()
+                    .map(|&v| (v, garment.mesh.masses[v] / total))
+                    .collect()
+            } else {
+                garment
+                    .material_point(&trim.panel_id, *center_m)
+                    .ok_or_else(|| format!("Trim {name} is not on its piece"))?
+            };
+            for (v, share) in shares {
+                garment.mesh.masses[v] += mass_kg * share;
+            }
+        }
+        if *rigid {
+            let reference: Vec<glam::DVec3> = patch
+                .iter()
+                .map(|&v| garment.mesh.uv[v].extend(0.))
+                .collect();
+            let spans_area = reference.len() >= 3
+                && reference.iter().any(|c| {
+                    (reference[1] - reference[0])
+                        .cross(*c - reference[0])
+                        .length()
+                        > 1e-12
+                });
+            if !spans_area {
+                return Err(format!(
+                    "Rigid trim {name} covers fewer than three cloth points: enlarge it or refine the piece's mesh"
+                ));
+            }
+            if garment
+                .solid
+                .iter()
+                .any(|g| g.vertices.iter().any(|v| patch.contains(v)))
+            {
+                return Err(format!(
+                    "Rigid trim {name} overlaps a solidified piece or another rigid trim"
+                ));
+            }
+            garment.solid.push(super::template::SolidGroup {
+                vertices: patch,
+                reference,
+                stiffness: RIGID_TRIM_STIFFNESS,
+            });
+        }
+    }
+    Ok(())
 }
