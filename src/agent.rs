@@ -700,11 +700,14 @@ pub fn tools() -> Vec<Tool> {
         tool(
             "export_garment",
             "Export the draped garment for other 3D tools into Documents/FashionCraft: obj \
-             (with its materials) or glb (glTF binary). Reports the path.",
+             (with its materials), glb (glTF binary), fbx or usda. With quad_mm every piece is \
+             remeshed as quads of that size along its grain (fbx, usda and obj keep the quads, \
+             glb writes each as two triangles). Reports the path.",
             object(
                 json!({
-                    "format": {"type": "string", "enum": ["obj", "glb"]},
-                    "name": {"type": "string", "description": "A file name without folders or extension."}
+                    "format": {"type": "string", "enum": ["obj", "glb", "fbx", "usda"]},
+                    "name": {"type": "string", "description": "A file name without folders or extension."},
+                    "quad_mm": {"type": "number", "description": "Remesh as quads of this size, 2 to 500 mm. Leave out for the simulation triangles."}
                 }),
                 &["format", "name"],
             ),

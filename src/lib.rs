@@ -28,6 +28,7 @@ pub mod bvh_import;
 pub mod contact;
 pub mod document;
 pub mod energy;
+pub mod export_mesh;
 pub mod fabric_kit;
 pub mod fabrics;
 pub mod fbx_export;

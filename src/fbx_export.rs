@@ -18,9 +18,13 @@
 //! channel per frame after the first, holding that frame's offsets from the first; the
 //! channel's `DeformPercent` rises from 0 to 100 at its frame and falls back at the next, so
 //! the mesh passes through every frame and blends linearly in between.
+//!
+//! With [`MeshOptions::retopology`] each piece is remeshed as quads along its grain first (see
+//! [`crate::retopology`]); its polygons are then written as they are, quads and triangles.
 use crate::{
     avatar::SurfaceMesh,
     avatar_animation::Take,
+    export_mesh::{MeshOptions, Surface},
     garment::{CompiledGarment, GarmentTemplate},
     gltf_export::{front_triangles, texture_coordinates},
     model::State,
@@ -361,29 +365,40 @@ fn take_animation(
     2 * channels.len()
 }
 
-/// A mesh's geometry node: centimetre positions, corners closing each triangle with a
-/// negative index, and per-corner normals and texture coordinates.
+/// A mesh's geometry node: centimetre positions, corners closing each polygon (a triangle or a
+/// quad) with a negative index, and per-corner normals and texture coordinates.
 fn geometry(
     id: i64,
     name: &str,
     points: &[DVec3],
-    triangles: &[[usize; 3]],
+    faces: &[Vec<usize>],
     uv: &[(&str, &[[f64; 2]])],
 ) -> Node {
     let mut normal = vec![DVec3::ZERO; points.len()];
-    for t in triangles {
-        let face = (points[t[1]] - points[t[0]]).cross(points[t[2]] - points[t[0]]);
-        for i in t {
-            normal[*i] += face;
+    for f in faces {
+        for k in 1..f.len() - 1 {
+            let t = [f[0], f[k], f[k + 1]];
+            let face = (points[t[1]] - points[t[0]]).cross(points[t[2]] - points[t[0]]);
+            for i in t {
+                normal[i] += face;
+            }
         }
     }
     let normal: Vec<DVec3> = normal.iter().map(|n| n.normalize_or(DVec3::Y)).collect();
     let vertices: Vec<f64> = points.iter().flat_map(|q| (*q * 100.).to_array()).collect();
-    let corners: Vec<i32> = triangles
+    let corners: Vec<i32> = faces
         .iter()
-        .flat_map(|[a, b, c]| [*a as i32, *b as i32, -(*c as i32) - 1])
+        .flat_map(|f| {
+            f.iter().enumerate().map(|(k, i)| {
+                if k + 1 == f.len() {
+                    -(*i as i32) - 1
+                } else {
+                    *i as i32
+                }
+            })
+        })
         .collect();
-    let normals: Vec<f64> = triangles
+    let normals: Vec<f64> = faces
         .iter()
         .flatten()
         .flat_map(|i| normal[*i].to_array())
@@ -417,7 +432,7 @@ fn geometry(
     let mut extra_layers = vec![];
     for (k, (name, uv)) in uv.iter().enumerate() {
         let values: Vec<f64> = uv.iter().flatten().copied().collect();
-        let index: Vec<i32> = triangles.iter().flatten().map(|i| *i as i32).collect();
+        let index: Vec<i32> = faces.iter().flatten().map(|i| *i as i32).collect();
         children.push(with(
             "LayerElementUV",
             vec![Prop::I32(k as i32)],
@@ -545,15 +560,27 @@ pub type Textures = Vec<(String, crate::texture_maps::TextureFile)>;
 
 /// The file's bytes, and the texture images to copy next to it by the name it uses.
 pub fn fbx(scene: &FbxScene, stem: &str) -> Result<(Vec<u8>, Textures), String> {
+    fbx_with(scene, &MeshOptions::default(), stem)
+}
+
+/// [`fbx`] with the mesh made as `options` ask: a retopologized piece keeps its quads.
+pub fn fbx_with(
+    scene: &FbxScene,
+    options: &MeshOptions,
+    stem: &str,
+) -> Result<(Vec<u8>, Textures), String> {
     let garment = scene.garment;
     if scene.state.x.len() != garment.mesh.uv.len() {
         return Err("The cloth does not match the garment".into());
     }
     let appearances = crate::garment::appearance::bind(scene.template, garment);
-    let triangles = front_triangles(scene.template, garment);
-    let uv = texture_coordinates(scene.template, garment);
+    let surface = Surface::build(garment, &front_triangles(scene.template, garment), options)?;
+    let uv = surface.sample(&texture_coordinates(scene.template, garment));
     // The UV layout, counted from the image's bottom as FBX texture coordinates are.
-    let layout = crate::garment::uv_layout::coordinates(scene.template, garment);
+    let layout = surface.sample(&crate::garment::uv_layout::coordinates(
+        scene.template,
+        garment,
+    ));
     let take = scene
         .take
         .as_ref()
@@ -570,9 +597,13 @@ pub fn fbx(scene: &FbxScene, stem: &str) -> Result<(Vec<u8>, Textures), String> 
         }
     }
     // With a take, the cloth starts at its first frame.
-    let cloth_frames: Option<Vec<Vec<DVec3>>> =
-        take.map(|(t, _)| (0..t.frames.len()).map(|k| t.positions(k)).collect());
-    let x = cloth_frames.as_ref().map_or(&scene.state.x, |f| &f[0]);
+    let cloth_frames: Option<Vec<Vec<DVec3>>> = take.map(|(t, _)| {
+        (0..t.frames.len())
+            .map(|k| surface.positions(&t.positions(k)))
+            .collect()
+    });
+    let shown = surface.positions(&scene.state.x);
+    let x = cloth_frames.as_ref().map_or(&shown, |f| &f[0]);
     let animated = take.is_some_and(|(t, _)| t.frames.len() > 1);
     let mut channels: Vec<(i64, usize)> = vec![];
     let mut deformers = 0;
@@ -586,7 +617,7 @@ pub fn fbx(scene: &FbxScene, stem: &str) -> Result<(Vec<u8>, Textures), String> 
     let mut materials: BTreeMap<String, i64> = BTreeMap::new();
     let mut textures: Textures = Vec::new();
     let (mut models, mut geometries, mut videos) = (0, 0, 0);
-    for panel in &garment.panels {
+    for (panel, part) in garment.panels.iter().zip(&surface.pieces) {
         let fabric = scene
             .template
             .panels
@@ -670,11 +701,12 @@ pub fn fbx(scene: &FbxScene, stem: &str) -> Result<(Vec<u8>, Textures), String> 
                 m
             }
         };
-        let local: Vec<usize> = panel.vertices.clone().collect();
+        let local = &part.vertices;
         let index: HashMap<usize, usize> = local.iter().enumerate().map(|(k, i)| (*i, k)).collect();
-        let piece: Vec<[usize; 3]> = triangles[panel.triangles.clone()]
+        let piece: Vec<Vec<usize>> = part
+            .faces
             .iter()
-            .map(|t| t.map(|i| index[&i]))
+            .map(|f| f.iter().map(|i| index[i]).collect())
             .collect();
         let points: Vec<DVec3> = local.iter().map(|i| x[*i]).collect();
         let st: Vec<[f64; 2]> = local.iter().map(|i| [uv[*i].x, uv[*i].y]).collect();
@@ -722,7 +754,11 @@ pub fn fbx(scene: &FbxScene, stem: &str) -> Result<(Vec<u8>, Textures), String> 
             g,
             "avatar",
             bodies.map_or(&avatar.vertices, |b| &b[0]),
-            &avatar.triangles,
+            &avatar
+                .triangles
+                .iter()
+                .map(|t| t.to_vec())
+                .collect::<Vec<_>>(),
             &[],
         ));
         if animated && let Some(bodies) = bodies {
@@ -888,12 +924,17 @@ pub fn fbx(scene: &FbxScene, stem: &str) -> Result<(Vec<u8>, Textures), String> 
 
 /// Write `path` and copy the fabric texture images next to it.
 pub fn write(scene: &FbxScene, path: &Path) -> Result<(), String> {
+    write_with(scene, &MeshOptions::default(), path)
+}
+
+/// [`write`] with the mesh made as `options` ask.
+pub fn write_with(scene: &FbxScene, options: &MeshOptions, path: &Path) -> Result<(), String> {
     let stem = path
         .file_stem()
         .ok_or("The file needs a name")?
         .to_string_lossy()
         .into_owned();
-    let (bytes, textures) = fbx(scene, &stem)?;
+    let (bytes, textures) = fbx_with(scene, options, &stem)?;
     let dir = path.parent().unwrap_or(Path::new("."));
     for (name, file) in textures {
         file.write(&dir.join(&name))?;

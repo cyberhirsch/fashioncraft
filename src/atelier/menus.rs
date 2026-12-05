@@ -92,6 +92,7 @@ const FILE: &[Item] = &[
             Run("glTF / GLB…", C::ExportGltf),
             Run("Alembic…", C::ExportAlembic),
             Run("USD…", C::ExportUsd),
+            Run("Quad mesh…", C::ExportQuadMesh),
             Run("Point cache…", C::ExportPointCache),
             Run("MDD cache…", C::ExportMdd),
             Run("MDD cache (Maya/3ds Max)…", C::ExportMddZUp),

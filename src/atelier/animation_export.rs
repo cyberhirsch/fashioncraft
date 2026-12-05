@@ -37,6 +37,7 @@ pub(super) struct Media3d {
     encoding: Option<std::thread::JoinHandle<Result<String, String>>>,
     obj: ObjDialog,
     print: PrintDialog,
+    pub(super) quad: super::mesh_export_ui::QuadDialog,
 }
 
 /// The 1:1 pattern print options, kept between saves.

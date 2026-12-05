@@ -1,0 +1,8 @@
+# Quad mesh export (File › Export › Quad mesh).
+key	Export a quad mesh…	导出四边形网格…
+key	Quad mesh…	四边形网格…
+key	Export a quad mesh	导出四边形网格
+key	Format	格式
+key	Quad size	四边形尺寸
+key	glTF has no quads: each is written as two triangles.	glTF 没有四边形：每个四边形写成两个三角形。
+key	Quads are written as quads, with triangles only along the outline.	四边形按四边形写出，仅在轮廓附近使用三角形。

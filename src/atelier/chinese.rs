@@ -4355,6 +4355,17 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         }
         "Tape along {line}: it no longer stretches" => "已沿 {} 添加牵条：它不再拉伸",
         "Topstitching along {name}" => "已沿 {} 添加明线",
+        "Export a quad mesh…" => "导出四边形网格…",
+        "Quad mesh…" => "四边形网格…",
+        "Export a quad mesh" => "导出四边形网格",
+        "Format" => "格式",
+        "Quad size" => "四边形尺寸",
+        "glTF has no quads: each is written as two triangles." => {
+            "glTF 没有四边形：每个四边形写成两个三角形。"
+        }
+        "Quads are written as quads, with triangles only along the outline." => {
+            "四边形按四边形写出，仅在轮廓附近使用三角形。"
+        }
         _ => return None,
     })
 }

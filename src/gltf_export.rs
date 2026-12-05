@@ -15,7 +15,9 @@
 //! elsewhere. Triangles are wound so
 //! the fabric's front face (opposite the solver's winding normal, or along it on a flipped
 //! piece) is glTF's front face, as the editor draws it. Vertices stay split along seams, each
-//! piece keeping its own texture coordinates. Units are metres, Y up.
+//! piece keeping its own texture coordinates. Units are metres, Y up. With
+//! [`MeshOptions::retopology`] each piece is remeshed as quads along its grain first (see
+//! [`crate::retopology`]) and every quad is written as two triangles, glTF having none.
 //!
 //! A take becomes morph targets, one per frame after the first, and an animation of the
 //! mesh's weights with one key per frame: blending linearly between neighbouring targets is
@@ -24,6 +26,7 @@
 use crate::{
     avatar::SurfaceMesh,
     avatar_animation::Take,
+    export_mesh::{MeshOptions, Surface},
     garment::appearance::MapSlot,
     garment::{CompiledGarment, GarmentTemplate},
     model::State,
@@ -257,7 +260,7 @@ fn embed(
     Ok(k)
 }
 
-fn build(scene: &GltfScene) -> Result<Builder, String> {
+fn build(scene: &GltfScene, options: &MeshOptions) -> Result<Builder, String> {
     let garment = scene.garment;
     let n = garment.mesh.uv.len();
     if scene.state.x.len() != n {
@@ -292,23 +295,41 @@ fn build(scene: &GltfScene) -> Result<Builder, String> {
         }
     }
     let mut b = Builder::new();
-    let uv: Vec<[f32; 2]> = texture_coordinates(scene.template, garment)
+    // The exported surface: the simulation mesh, or each piece remeshed as quads (written as
+    // two triangles each, glTF having no quads).
+    let surface = Surface::build(garment, &front_triangles(scene.template, garment), options)?;
+    let base = surface.positions(&base);
+    let uv: Vec<[f32; 2]> = surface
+        .sample(&texture_coordinates(scene.template, garment))
         .iter()
         .map(|p| p.as_vec2().to_array())
         .collect();
-    let triangles: Vec<[u32; 3]> = front_triangles(scene.template, garment)
-        .into_iter()
-        .map(|t| t.map(|i| i as u32))
+    let piece_triangles: Vec<Vec<[u32; 3]>> = surface
+        .pieces
+        .iter()
+        .map(|p| {
+            p.triangles()
+                .into_iter()
+                .map(|t| t.map(|i| i as u32))
+                .collect()
+        })
         .collect();
+    let triangles: Vec<[u32; 3]> = piece_triangles.concat();
     let positions: Vec<f32> = base.iter().flat_map(|p| p.as_vec3().to_array()).collect();
     let position = b.floats(&positions, 3, true);
     let normal = b.floats(&normals(&base, &triangles), 3, false);
     let texcoord = b.floats(&uv.concat(), 2, false);
-    let layout_uv: Vec<f32> = crate::garment::uv_layout::coordinates(scene.template, garment)
+    let layout_uv: Vec<f32> = surface
+        .sample(&crate::garment::uv_layout::coordinates(
+            scene.template,
+            garment,
+        ))
         .iter()
         .flat_map(|p| p.as_vec2().to_array())
         .collect();
     let layout = b.floats(&layout_uv, 2, false);
+    let cloth_frames: Option<Vec<Vec<DVec3>>> =
+        cloth_frames.map(|frames| frames.iter().map(|f| surface.positions(f)).collect());
     let targets = cloth_frames
         .as_ref()
         .map(|frames| b.targets(&base, frames))
@@ -318,12 +339,11 @@ fn build(scene: &GltfScene) -> Result<Builder, String> {
     let mut primitives = Vec::new();
     for (slot, fabric) in fabric_of.iter().enumerate() {
         let indices: Vec<u32> = garment
-            .mesh
-            .triangles
+            .panels
             .iter()
-            .zip(&triangles)
-            .filter(|(t, _)| t.material == slot)
-            .flat_map(|(_, w)| *w)
+            .zip(&piece_triangles)
+            .filter(|(p, _)| p.material == slot)
+            .flat_map(|(_, t)| t.concat())
             .collect();
         if indices.is_empty() {
             continue;
@@ -487,7 +507,12 @@ fn build(scene: &GltfScene) -> Result<Builder, String> {
 
 /// The scene as a single binary GLB file.
 pub fn glb(scene: &GltfScene) -> Result<Vec<u8>, String> {
-    let mut b = build(scene)?;
+    glb_with(scene, &MeshOptions::default())
+}
+
+/// [`glb`] with the mesh made as `options` ask.
+pub fn glb_with(scene: &GltfScene, options: &MeshOptions) -> Result<Vec<u8>, String> {
+    let mut b = build(scene, options)?;
     while !b.bin.len().is_multiple_of(4) {
         b.bin.push(0);
     }
@@ -513,7 +538,16 @@ pub fn glb(scene: &GltfScene) -> Result<Vec<u8>, String> {
 /// The scene as glTF JSON referring to a binary buffer file named `bin_name`, and that
 /// buffer's bytes.
 pub fn gltf(scene: &GltfScene, bin_name: &str) -> Result<(String, Vec<u8>), String> {
-    let mut b = build(scene)?;
+    gltf_with(scene, &MeshOptions::default(), bin_name)
+}
+
+/// [`gltf`] with the mesh made as `options` ask.
+pub fn gltf_with(
+    scene: &GltfScene,
+    options: &MeshOptions,
+    bin_name: &str,
+) -> Result<(String, Vec<u8>), String> {
+    let mut b = build(scene, options)?;
     b.json["buffers"] = json!([{"byteLength": b.bin.len(), "uri": bin_name}]);
     let text = serde_json::to_string_pretty(&b.json).map_err(|e| e.to_string())?;
     Ok((text, b.bin))
@@ -522,6 +556,11 @@ pub fn gltf(scene: &GltfScene, bin_name: &str) -> Result<(String, Vec<u8>), Stri
 /// Write the scene to `path`: GLB unless the extension is `.gltf`, in which case the buffer
 /// goes next to it with the same name and `.bin`.
 pub fn write(scene: &GltfScene, path: &Path) -> Result<(), String> {
+    write_with(scene, &MeshOptions::default(), path)
+}
+
+/// [`write`] with the mesh made as `options` ask.
+pub fn write_with(scene: &GltfScene, options: &MeshOptions, path: &Path) -> Result<(), String> {
     let gltf_json = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gltf"));
@@ -532,10 +571,10 @@ pub fn write(scene: &GltfScene, path: &Path) -> Result<(), String> {
             .ok_or("The file needs a name")?
             .to_string_lossy()
             .into_owned();
-        let (text, bytes) = gltf(scene, &name)?;
+        let (text, bytes) = gltf_with(scene, options, &name)?;
         std::fs::write(&bin, bytes).map_err(|e| e.to_string())?;
         std::fs::write(path, text).map_err(|e| e.to_string())
     } else {
-        std::fs::write(path, glb(scene)?).map_err(|e| e.to_string())
+        std::fs::write(path, glb_with(scene, options)?).map_err(|e| e.to_string())
     }
 }

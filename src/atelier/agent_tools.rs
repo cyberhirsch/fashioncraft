@@ -1301,7 +1301,28 @@ impl Atelier {
         )?;
         let dir = fashioncraft::agent::documents_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let path = match args.get("format").and_then(Value::as_str) {
+        let format = args.get("format").and_then(Value::as_str);
+        if let Some(quad_mm) = args.get("quad_mm").and_then(Value::as_f64) {
+            let Some(extension) = format.filter(|f| ["obj", "glb", "fbx", "usda"].contains(f))
+            else {
+                return Err(format!("unknown format {format:?}: obj, glb, fbx or usda"));
+            };
+            let path = dir.join(format!("{name}.{extension}"));
+            let options = fashioncraft::export_mesh::MeshOptions {
+                retopology: Some(quad_mm / 1000.),
+            };
+            let quality = self.export_mesh_to(&path, &options, false)?;
+            return Ok(ToolResult::text(format!(
+                "Exported {}: {} quads and {} triangles ({:.0}% quads, {:.0}% of the inside \
+                 vertices join four edges)",
+                path.display(),
+                quality.quads,
+                quality.triangles,
+                quality.quad_share * 100.,
+                quality.regular_share * 100.
+            )));
+        }
+        let path = match format {
             Some("obj") => {
                 let path = dir.join(format!("{name}.obj"));
                 self.export_obj_to(ctx, &path)?;
@@ -1312,7 +1333,12 @@ impl Atelier {
                 self.export_gltf_to(&path)?;
                 path
             }
-            other => return Err(format!("unknown format {other:?}: obj or glb")),
+            Some(extension @ ("fbx" | "usda")) => {
+                let path = dir.join(format!("{name}.{extension}"));
+                self.export_mesh_to(&path, &Default::default(), false)?;
+                path
+            }
+            other => return Err(format!("unknown format {other:?}: obj, glb, fbx or usda")),
         };
         Ok(ToolResult::text(format!("Exported {}", path.display())))
     }

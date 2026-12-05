@@ -65,6 +65,29 @@ Export › Tech pack (PDF)…, `export.tech_pack`, `cloth-template tech-pack`. S
 `docs/tech-pack.md`. Tests: `tests/tech_pack.rs`. **Not done:** cut counts are not multiplied
 into totals, no agent tool, WinAnsi text only. **Not verified:** printed pages were not
 checked by a workshop.
+## Quad mesh export to FBX, USD and glTF — 4 December 2026
+
+Read [quad mesh export](quad-mesh-export.md). Quad retopology (`src/retopology.rs`) already
+existed and already had a quality test, but only the OBJ export used it. It now reaches FBX and
+USD (quads kept) and glTF (each quad as two triangles) through `src/export_mesh.rs`:
+
+- `export_mesh::Surface` describes an exported mesh as points of the garment's triangles, so the
+  drape, a take's frames and texture coordinates are sampled, never rebuilt. `gltf_export`,
+  `fbx_export` and `usd_export` gained `*_with(scene, &MeshOptions, …)` entry points; the
+  functions without options write exactly the mesh they wrote before.
+- `Surface::quality` measures share of quads, share of inside vertices joining four edges and
+  the spread of edge lengths. On the T-shirt preset at 20 mm:
+  1,920 quads and 164 triangles (92.1 % quads), 96.1 % regular inside vertices, edge spread
+  0.081; `tests/quad_mesh_export.rs` asserts the thresholds and reads every format back.
+- Reachable from File › Export › Quad mesh… (`export.quad_mesh`, command 230), the command
+  palette, the agent tool `export_garment` (`quad_mm`, and the formats `fbx` and `usda`) and
+  `cloth-template export-mesh`.
+- **Not done:** pieces stay apart along seams (no welded quad mesh); Alembic and the point
+  caches still write triangles; no cross-field or singularity placement, the quads only follow
+  each piece's grain.
+- **Not verified:** the files were read back by this repository's importers and by byte-level
+  checks, not opened in Blender, Maya or Unreal. No screenshot of the window had been taken
+  when this was committed.
 ## Decision: no second GPU preview solver — 4 December 2026
 
 Read [the decision](gpu-preview-decision.md). Nothing was implemented.
