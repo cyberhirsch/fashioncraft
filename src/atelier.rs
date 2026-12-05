@@ -332,6 +332,12 @@ pub fn run(
         .map_err(|error| format!("Cannot decode the bundled app icon: {error}"))?;
     let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
+        // On Windows the Vulkan path panicked in egui-wgpu's index staging buffer once the
+        // window was maximised; DX12 draws the same frames. `WGPU_BACKEND` still overrides.
+        #[cfg(target_os = "windows")]
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            setup.instance_descriptor.backends = eframe::wgpu::Backends::DX12;
+        }
         let base = setup.device_descriptor.clone();
         setup.device_descriptor = std::sync::Arc::new(move |adapter| {
             let mut descriptor = base(adapter);
