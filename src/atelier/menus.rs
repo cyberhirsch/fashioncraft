@@ -272,6 +272,7 @@ const PATTERN_2D: &[Item] = &[
         ],
     ),
     Run("Auto fit", C::AutoFit),
+    Run("Formulas and measurements…", C::PatternFormulas),
     Sub(
         "Grading",
         &[
@@ -613,6 +614,7 @@ impl Atelier {
             C::BodyComfortMap => display.body_comfort,
             C::ToggleSmartGuides => self.authoring.board.smart_guides,
             C::ToggleLiveLink => self.authoring.media3d.link.is_on(),
+            C::PatternFormulas => self.authoring.media3d.formulas.open,
             C::ToggleSnapToGrid => self.authoring.board.snap,
             C::ToggleSnapToPattern => self.authoring.board.snap_pattern,
             C::PinBox | C::PinLasso => {

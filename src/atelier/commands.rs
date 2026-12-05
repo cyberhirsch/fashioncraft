@@ -244,6 +244,7 @@ pub enum CommandId {
     ExportQuadMesh,
     ExportGameAsset,
     ToggleLiveLink,
+    PatternFormulas,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2437,6 +2438,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         NotUndoable,
         NativeWorkspace
     ),
+    entry!(
+        PatternFormulas,
+        "pattern.formulas",
+        "Formulas and measurements…",
+        Pattern,
+        None,
+        TemplateHistory,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2618,7 +2628,8 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | StartTour
         | OpenBlockGarments
         | ExportQuadMesh
-        | ExportGameAsset => AgentUse::Window,
+        | ExportGameAsset
+        | PatternFormulas => AgentUse::Window,
         NewProject | OpenProject | SaveProject | SaveProjectAs | RecoverSnapshot | ImportAvatar
         | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ImportPdfPattern
         | ExportSession | ExportPointCache | ExportObjSequence | CaptureView3d | CaptureVideo
@@ -2776,6 +2787,7 @@ pub fn agent_instead(id: CommandId) -> Option<&'static str> {
         PointsOfMeasure => "points_of_measure (size_chart reads them)",
         SaveProject | SaveProjectAs => "save_project",
         ExportObj | ExportGltf | ExportQuadMesh | ExportGameAsset => "export_garment",
+        PatternFormulas => "edit (SetMeasurement, SetVariable, SetFormula, ApplyFormulas)",
         ToolSew | FreeSewing | ChainSegmentSewing | ChainFreeSewing => "sew",
         ToolDraw | ToolFreehand | ToolRectangle | ToolEllipse | ToolSector => "create_piece",
         ToolMove | ToolRotate => "transform_piece or place_piece",

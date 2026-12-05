@@ -100,6 +100,8 @@ mod environment_ui;
 mod fabric_kit_ui;
 #[path = "atelier/fabrics_ui.rs"]
 mod fabrics_ui;
+#[path = "atelier/formulas_ui.rs"]
+mod formulas_ui;
 #[path = "atelier/garment_display.rs"]
 mod garment_display;
 #[path = "atelier/garment_files.rs"]
@@ -1218,6 +1220,7 @@ impl Atelier {
             Id::ExportQuadMesh => self.open_quad_export(),
             Id::ExportGameAsset => self.open_game_export(),
             Id::ToggleLiveLink => self.toggle_live_link()?,
+            Id::PatternFormulas => self.open_formulas(),
             Id::DraftTshirt => self.authoring.shirt_draft.open = !self.authoring.shirt_draft.open,
             Id::ToggleHistory => self.authoring.history_ui.open = !self.authoring.history_ui.open,
             Id::ToggleAssistant => self.assistant.open = !self.assistant.open,
@@ -2480,6 +2483,7 @@ impl eframe::App for Atelier {
             self.quad_export_window(&ctx);
             self.game_export_window(&ctx);
             self.live_link_window(&ctx);
+            self.formulas_window(&ctx);
             self.print_window(&ctx);
             self.shortcuts_window(&ctx);
             self.avatar_maker_window(&ctx);

@@ -272,6 +272,9 @@ fn aliases(id: CommandId) -> &'static str {
             "export game asset engine unreal unity godot skin skinned rig bones weights lod levels of detail weld fbx gltf glb"
         }
         ToggleLiveLink => "unreal live link usd stream streaming stage engine realtime sync",
+        PatternFormulas => {
+            "formulas measurements variables parametric constraint expression drafting made to measure"
+        }
         LockSelectedPieces => "lock freeze protect selected piece pattern 2d",
         LockAllPieces => "lock all pieces patterns 2d",
         UnlockAllPieces => "unlock all pieces patterns 2d",

@@ -141,6 +141,9 @@ Materials, Avatar, Animation, Render, Display, Settings and Window.
   of instructions and a printer check ([printing](docs/printing.md)).
 - **Grading:** sizes and grade rules, points of measure with tolerances, a review that lays every
   size over the base, and the `.rul` rule table.
+- **Formulas:** named measurements and formulas that set an outline point, a boundary length or
+  a diamond dart; changing a measurement moves the pattern as one undoable edit
+  ([formulas](docs/formulas.md)).
 - **Sewing:** segment, free and M:N sewing, automatic sewing, easing, length checks, pleats, seams
   that break under load, and torn seams.
 - **3D garment:** arrangement points on the body, SDF collision-clear shell arrangement, fold

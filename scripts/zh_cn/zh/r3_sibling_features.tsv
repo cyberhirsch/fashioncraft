@@ -23,3 +23,14 @@ key	Port	端口
 key	Turn on	开启
 key	Turn off	关闭
 key	Live Link is off.	实时链接已关闭。
+# Formulas (Pattern › Formulas and measurements).
+key	Formulas and measurements…	公式与尺寸…
+key	Formulas and measurements	公式与尺寸
+key	Variables	变量
+key	Formulas on the pattern	版片上的公式
+key	Apply formulas	应用公式
+key	Boundary length	边线长度
+key	Dart intake	省道收量
+key	Dart height	省道高度
+key	Point: across (X)	点：横向 (X)
+key	Point: down (Y)	点：纵向 (Y)

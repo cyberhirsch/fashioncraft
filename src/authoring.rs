@@ -19,10 +19,12 @@ use glam::{DQuat, DVec2, DVec3, EulerRot};
 pub mod arrange2d;
 pub mod clipboard;
 pub mod constructions;
+mod formulas;
 mod geometry;
 mod linked;
 mod sewn_edit;
 mod topology;
+use crate::garment::formulas::FormulaTarget;
 use crate::garment::shapes::{BooleanOp, MirrorAxis, Primitive};
 
 /// A contour corner is the start of a named outgoing boundary, never a mesh index.
@@ -521,6 +523,28 @@ pub enum Command {
         axis: arrange2d::Axis,
         gap_m: f64,
     },
+    /// Set (or, without a value, remove) a named measurement, in millimetres, and bring the
+    /// pattern to what its formulas then say. One undo step, whatever moves.
+    SetMeasurement {
+        name: String,
+        value_mm: Option<f64>,
+    },
+    /// Set (or, without a formula, remove) a named variable: a formula over the measurements
+    /// and the other variables. The pattern follows as for a measurement.
+    SetVariable {
+        name: String,
+        formula: Option<String>,
+    },
+    /// Set (or, without a formula, remove) the formula that gives a point's coordinate, a
+    /// boundary's length or a dart's size on `panel`, and apply it. A formula already on that
+    /// quantity is replaced. Removing a formula leaves the geometry where it is.
+    SetFormula {
+        panel: String,
+        target: FormulaTarget,
+        formula: Option<String>,
+    },
+    /// Bring the pattern back to what its formulas say, after edits made by hand.
+    ApplyFormulas {},
     /// Change a boundary's length by scaling it about the end that stays: `moving` is the end
     /// that moves (`Center` moves both ends by the same amount). The curve keeps its shape and
     /// the handles of the neighbouring boundaries follow the moved points. A stored target
@@ -812,6 +836,10 @@ impl Command {
             Self::AlignPanels { .. } => "Align pieces",
             Self::DistributePanels { .. } => "Distribute pieces",
             Self::SetLength { .. } => "Set length",
+            Self::SetMeasurement { .. } => "Set measurement",
+            Self::SetVariable { .. } => "Set variable",
+            Self::SetFormula { .. } => "Set formula",
+            Self::ApplyFormulas {} => "Apply formulas",
             Self::MatchUp { .. } => "Match up",
             Self::CloneShapeAsPanel { .. } => "Clone shape as piece",
             Self::ClonePanelAsShape { .. } => "Clone outline as shape",
@@ -1815,6 +1843,8 @@ pub fn same_physics(a: &GarmentTemplate, b: &GarmentTemplate) -> bool {
         t.trims.retain(|trim| trim.is_physical());
         // Archived pieces are out of the simulation.
         t.archive.clear();
+        // Formulas are a recipe: what is simulated is the geometry they gave.
+        t.formulas = None;
         // Board locks only filter 2D picking; flipping a piece's front only changes its look.
         t.locked_panels.clear();
         t.flipped_panels.clear();
@@ -3017,50 +3047,74 @@ pub fn apply(source: &GarmentTemplate, command: Command) -> Result<Edit, String>
             length_m,
             moving,
         } => {
-            if !length_m.is_finite() || !(0.001..=50.).contains(&length_m) {
-                return Err("The length must be between 1 mm and 50 m".into());
-            }
             let index = panel_index(&template, &panel)?;
-            let p = &mut template.panels[index];
-            let polygon = p
-                .polygon
-                .as_ref()
-                .ok_or("This panel has no editable contour")?;
-            let k = polygon
-                .edges
-                .iter()
-                .position(|name| name == &edge)
-                .ok_or("Boundary not found")?;
-            let next = (k + 1) % polygon.points.len();
-            for _ in 0..4 {
-                let polygon = p.polygon.as_ref().unwrap();
-                let current = edge_length(polygon, &edge)?;
-                if current <= 0. {
-                    return Err("Boundary has zero length".into());
-                }
-                if (current - length_m).abs() <= length_m * 1e-12 {
-                    break;
-                }
-                let factor = length_m / current;
-                let pivot = arrange2d::scale_pivot(polygon.points[k], polygon.points[next], moving);
-                let own = polygon.curves.get(&edge).copied();
-                let scale = move |q: DVec2| pivot + (q - pivot) * factor;
-                remap_anchors(p, &[k, next], scale)?;
-                // The boundary's own handles scale with it, so its curve keeps its shape.
-                if let Some([first, second]) = own {
-                    p.polygon
-                        .as_mut()
-                        .unwrap()
-                        .curves
-                        .insert(edge.clone(), [scale(first), scale(second)]);
-                }
-            }
-            let polygon = p.polygon.as_mut().unwrap();
-            if polygon.target_lengths.contains_key(&edge) {
-                polygon.target_lengths.insert(edge.clone(), length_m);
-            }
-            normalize(p);
+            set_length(&mut template.panels[index], &edge, length_m, moving)?;
             selected = Some(panel);
+        }
+        Command::SetMeasurement { name, value_mm } => {
+            let formulas = template.formulas.get_or_insert_with(Default::default);
+            match value_mm {
+                Some(value) => {
+                    formulas.measurements.insert(name, value);
+                }
+                None => {
+                    formulas
+                        .measurements
+                        .remove(&name)
+                        .ok_or_else(|| format!("There is no measurement named '{name}'"))?;
+                }
+            }
+            formulas::settle(&mut template)?;
+        }
+        Command::SetVariable { name, formula } => {
+            let formulas = template.formulas.get_or_insert_with(Default::default);
+            match formula {
+                Some(source) => {
+                    formulas.variables.insert(name, source);
+                }
+                None => {
+                    formulas
+                        .variables
+                        .remove(&name)
+                        .ok_or_else(|| format!("There is no variable named '{name}'"))?;
+                }
+            }
+            formulas::settle(&mut template)?;
+        }
+        Command::SetFormula {
+            panel,
+            target,
+            formula,
+        } => {
+            panel_index(&template, &panel)?;
+            let formulas = template.formulas.get_or_insert_with(Default::default);
+            let at = formulas
+                .rules
+                .iter()
+                .position(|r| r.panel == panel && r.target.same_quantity(&target));
+            match (formula, at) {
+                (Some(source), Some(at)) => {
+                    formulas.rules[at].target = target;
+                    formulas.rules[at].formula = source;
+                }
+                (Some(source), None) => formulas.rules.push(crate::garment::formulas::Rule {
+                    panel: panel.clone(),
+                    target,
+                    formula: source,
+                }),
+                (None, Some(at)) => {
+                    formulas.rules.remove(at);
+                }
+                (None, None) => return Err("There is no formula on that".into()),
+            }
+            formulas::settle(&mut template)?;
+            selected = Some(panel);
+        }
+        Command::ApplyFormulas {} => {
+            if template.formulas.is_none() {
+                return Err("This pattern has no formulas".into());
+            }
+            formulas::settle(&mut template)?;
         }
         Command::MatchUp {
             reference,
@@ -5784,6 +5838,12 @@ pub fn apply(source: &GarmentTemplate, command: Command) -> Result<Edit, String>
     template
         .locked_panels
         .retain(|id| template.panels.iter().any(|p| &p.id == id));
+    // A piece that is gone takes its formulas with it.
+    if let Some(formulas) = template.formulas.as_mut() {
+        formulas
+            .rules
+            .retain(|r| template.panels.iter().any(|p| p.id == r.panel));
+    }
     prune_simulation_settings(&mut template);
     let garment = template.compile()?;
     Ok(Edit {
@@ -5793,6 +5853,64 @@ pub fn apply(source: &GarmentTemplate, command: Command) -> Result<Edit, String>
         selected,
         new_point,
     })
+}
+
+/// How far each of the template's formulas is from holding, metres, in their order; an error
+/// for one that cannot be read. Nothing is changed.
+pub fn formula_residuals(template: &GarmentTemplate) -> Vec<Result<f64, String>> {
+    formulas::residuals(template)
+}
+
+/// Scale the boundary `edge` of a piece to `length_m` about the end that stays (see
+/// [`Command::SetLength`]).
+fn set_length(
+    p: &mut Panel,
+    edge: &str,
+    length_m: f64,
+    moving: arrange2d::SegmentEnd,
+) -> Result<(), String> {
+    if !length_m.is_finite() || !(0.001..=50.).contains(&length_m) {
+        return Err("The length must be between 1 mm and 50 m".into());
+    }
+    let polygon = p
+        .polygon
+        .as_ref()
+        .ok_or("This panel has no editable contour")?;
+    let k = polygon
+        .edges
+        .iter()
+        .position(|name| name == edge)
+        .ok_or("Boundary not found")?;
+    let next = (k + 1) % polygon.points.len();
+    for _ in 0..4 {
+        let polygon = p.polygon.as_ref().unwrap();
+        let current = edge_length(polygon, edge)?;
+        if current <= 0. {
+            return Err("Boundary has zero length".into());
+        }
+        if (current - length_m).abs() <= length_m * 1e-12 {
+            break;
+        }
+        let factor = length_m / current;
+        let pivot = arrange2d::scale_pivot(polygon.points[k], polygon.points[next], moving);
+        let own = polygon.curves.get(edge).copied();
+        let scale = move |q: DVec2| pivot + (q - pivot) * factor;
+        remap_anchors(p, &[k, next], scale)?;
+        // The boundary's own handles scale with it, so its curve keeps its shape.
+        if let Some([first, second]) = own {
+            p.polygon
+                .as_mut()
+                .unwrap()
+                .curves
+                .insert(edge.to_string(), [scale(first), scale(second)]);
+        }
+    }
+    let polygon = p.polygon.as_mut().unwrap();
+    if polygon.target_lengths.contains_key(edge) {
+        polygon.target_lengths.insert(edge.to_string(), length_m);
+    }
+    normalize(p);
+    Ok(())
 }
 
 /// Rigid rotation around a material-space pivot. Rest UV and area never change.
