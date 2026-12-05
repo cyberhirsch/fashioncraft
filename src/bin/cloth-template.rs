@@ -1,7 +1,10 @@
 //! A CPU-only frontend; never imports eframe/wgpu or opens a window.
 use clap::{Parser, Subcommand};
 use fashioncraft::{
-    garment::{GarmentTemplate, dxf_aama, export, grading, production_metrics},
+    garment::{
+        GarmentTemplate, dxf_aama, export, grading, meshing::MeshingSettings, production_metrics,
+        svg_import, valentina_import,
+    },
     solver::{ReferenceSolver, SolverSettings},
 };
 use std::{
@@ -66,6 +69,23 @@ enum Command {
     /// imported, as JSON. A rule table (`.rul`) beside it is read too.
     DxfInspect {
         file: PathBuf,
+    },
+    /// Read a Valentina or Seamly2D draft (`.val`): its pieces, their sizes and what would
+    /// not be imported, as JSON. With --output, also write the pieces as an unsewn template.
+    ValImport {
+        file: PathBuf,
+        /// The individual measurements (`.vit`); the file the draft names when absent.
+        #[arg(long)]
+        measurements: Option<PathBuf>,
+        /// Write a garment template with one panel per piece. Refuses to overwrite.
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Maximum curve-to-chord error, millimetres.
+        #[arg(long, default_value_t = 0.1)]
+        tolerance_mm: f64,
+        /// Mesh spacing of the new panels, millimetres.
+        #[arg(long, default_value_t = 25.)]
+        mesh_mm: f64,
     },
     /// Write the garment in one size of its grading, as an ungraded template.
     GradeSize {
@@ -218,6 +238,83 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     rul_path.display()
                 );
             }
+        }
+        Command::ValImport {
+            file,
+            measurements,
+            output,
+            tolerance_mm,
+            mesh_mm,
+        } => {
+            let text = valentina_import::load(&file)?;
+            let (measurements_file, measurements_note) = match measurements {
+                Some(path) => (Some(path), None),
+                None => match valentina_import::locate_measurements(&file, &text) {
+                    Ok(found) => (found, None),
+                    Err(e) => (None, Some(e)),
+                },
+            };
+            let measurements = match &measurements_file {
+                Some(path) => Some(valentina_import::read_vit(&valentina_import::load(path)?)?),
+                None => None,
+            };
+            let drawing = valentina_import::read_val(
+                &text,
+                measurements.as_ref(),
+                valentina_import::Options {
+                    chord_error_m: tolerance_mm * 0.001,
+                },
+            )?;
+            let pieces: Vec<_> = drawing
+                .outlines
+                .iter()
+                .map(|o| {
+                    let (lo, hi) = o.points.iter().fold(
+                        (glam::DVec2::INFINITY, glam::DVec2::NEG_INFINITY),
+                        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+                    );
+                    serde_json::json!({
+                        "name": o.name,
+                        "points": o.points.len(),
+                        "size_mm": [(hi.x - lo.x) * 1000., (hi.y - lo.y) * 1000.],
+                    })
+                })
+                .collect();
+            if let Some(output) = &output {
+                // An empty garment that keeps the demo's fabric: the pieces arrive unsewn.
+                let mut base = GarmentTemplate::two_panel_demo();
+                base.panels.clear();
+                base.seams.clear();
+                base.name = file
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Valentina pattern".into());
+                let fabric = base.fabrics[0].id.clone();
+                let edit = svg_import::prepare_outlines(
+                    &base,
+                    &drawing,
+                    &(0..drawing.outlines.len()).collect::<Vec<_>>(),
+                    &fabric,
+                    MeshingSettings {
+                        target_edge_m: mesh_mm * 0.001,
+                        ..Default::default()
+                    },
+                    glam::DVec3::new(0., 1.5, 0.5),
+                    valentina_import::KIND,
+                )?;
+                let mut out = File::create_new(output)?;
+                out.write_all(serde_json::to_string_pretty(&edit.template)?.as_bytes())?;
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "measurements": measurements_file.map(|p| p.display().to_string()),
+                    "measurements_note": measurements_note,
+                    "pieces": pieces,
+                    "losses": drawing.losses,
+                    "template": output.map(|p| p.display().to_string()),
+                }))?
+            );
         }
         Command::DxfInspect { file } => {
             let text = dxf_aama::load(&file)?;

@@ -83,7 +83,7 @@ pub fn kind_of(name: &str) -> Kind {
         "csv" | "tsv" | "xls" | "xlsx" => Kind::Table,
         "mp4" | "mov" | "m4v" | "webm" | "avi" | "mkv" => Kind::Video,
         "mp3" | "wav" | "m4a" | "aac" | "ogg" | "flac" | "opus" => Kind::Audio,
-        "dxf" | "svg" => Kind::Pattern,
+        "dxf" | "svg" | "val" => Kind::Pattern,
         "obj" | "fbx" | "gltf" | "glb" | "vrm" | "usd" | "usda" | "usdz" | "abc" | "stl"
         | "ply" | "dae" => Kind::Model,
         "bvh" | "pc2" | "mdd" => Kind::Motion,
@@ -562,6 +562,17 @@ fn pattern_outlines(ext: &str, text: &str) -> Result<(Outlines, String), String>
             .map(|o| (o.name, o.points))
             .collect();
         return Ok((outlines, "SVG pattern".into()));
+    }
+    if ext == "val" {
+        // Without its measurements file: a draft that needs one says so in the error.
+        use crate::garment::valentina_import;
+        let drawing = valentina_import::read_val(text, None, valentina_import::Options::default())?;
+        let outlines = drawing
+            .outlines
+            .into_iter()
+            .map(|o| (o.name, o.points))
+            .collect();
+        return Ok((outlines, "Valentina / Seamly2D pattern".into()));
     }
     if dxf_aama::is_apparel(text) {
         let file = dxf_aama::read(text, dxf_aama::ReadOptions::default())?;

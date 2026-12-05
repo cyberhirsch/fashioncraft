@@ -228,19 +228,39 @@ impl Atelier {
         self.playing = false;
         self.document.svg_import.begin(&self.project.template);
     }
+    /// The same review dialog, reading a Valentina / Seamly2D draft.
+    pub(super) fn open_valentina_import(&mut self) {
+        self.open_svg_import();
+        if self.document.svg_import.open {
+            self.document
+                .svg_import
+                .begin_as(&self.project.template, svg_import_ui::Format::Valentina);
+        }
+    }
     fn svg_import_tick(&mut self, ctx: &egui::Context) {
         let ui_lang = self.prefs.language;
         use svg_import_ui::Action;
         match self.document.svg_import.show(ctx, &self.project.template) {
             Some(Action::Choose) => {
+                let format = self.document.svg_import.format;
+                let (filter, extensions) = format.filter();
                 if let Some(path) = self.svg_smoke_fixture() {
                     self.document.svg_import.choose(&path);
                 } else if let Some(path) = FileDialog::new()
-                    .set_title(i18n::tr(ui_lang, "Import SVG patterns"))
-                    .add_filter("SVG", &["svg"])
+                    .set_title(i18n::tr(ui_lang, format.title()))
+                    .add_filter(filter, extensions)
                     .pick_file()
                 {
                     self.document.svg_import.choose(&path);
+                }
+            }
+            Some(Action::ChooseMeasurements) => {
+                if let Some(path) = FileDialog::new()
+                    .set_title(i18n::tr(ui_lang, "Choose measurements (.vit)…"))
+                    .add_filter("Valentina / Seamly2D measurements", &["vit"])
+                    .pick_file()
+                {
+                    self.document.svg_import.choose_measurements(&path);
                 }
             }
             Some(Action::Cancel) => self.document.svg_import = Default::default(),
@@ -258,8 +278,9 @@ impl Atelier {
                         self.install_edit(edit);
                         self.svg_smoke_deliver(delayed);
                         self.authoring.board.request_fit();
+                        let added = self.document.svg_import.format.added();
                         self.document.svg_import = Default::default();
-                        self.status = i18n::tr(ui_lang, "SVG panels added · move and sew them in the workspace · Undo is available").into();
+                        self.status = i18n::tr(ui_lang, added).into();
                     }
                     Err(error) => self.document.svg_import.error = Some(error),
                 }
@@ -340,6 +361,11 @@ impl Atelier {
                 self.open_svg_import();
                 self.document.svg_import.choose(path);
                 Ok("the SVG pattern importer")
+            }
+            fashioncraft::attachments::Kind::Pattern if ext == "val" => {
+                self.open_valentina_import();
+                self.document.svg_import.choose(path);
+                Ok("the Valentina / Seamly2D pattern importer")
             }
             fashioncraft::attachments::Kind::Pattern => {
                 let apparel = fashioncraft::garment::dxf_aama::load(path)

@@ -1,5 +1,26 @@
 # Repository handoff
 
+## Valentina / Seamly2D import — 4 December 2026
+
+`garment::valentina_import` reads `.val` drafts with `.vit` measurements into closed outlines;
+`garment::formula` evaluates their formulas. **File → Import → Valentina / Seamly2D patterns…**
+(`file.import_valentina`) reuses the SVG review dialog (`svg_import_ui::Format`) and
+`svg_import::prepare_outlines`, which now takes the reader's label and panel-ID stem.
+`cloth-template val-import` is the headless route; `open_attachment` opens an attached `.val`.
+See [Valentina import](valentina-import.md) for the supported tools and the losses.
+
+- **Not done:** seam allowances, notches, internal paths and grainlines are not imported;
+  curves are flattened to polygon edges; the panels are not parametric.
+- **Not verified:** no file exported by Valentina or Seamly2D itself was read. The fixtures are
+  hand-written from the schema, and the choice between two solutions of `pointOfContact`,
+  `triangle` and `bisector` follows published behaviour, not a comparison.
+- **Clippy on Rust 1.97:** two lines of earlier code failed `manual_range_contains`
+  (`authoring.rs`, `atelier/demo_vest.rs`); they now use clippy's suggested range form.
+- **Not shown:** the dialog has not yet been run in the built app; its CPU widget test
+  (`a_valentina_draft_is_reviewed_with_its_measurements`) drives the real modal.
+- **Chinese:** the three new menu and title strings were added to `atelier/chinese.rs` by hand
+  and to `scripts/zh_cn/zh/` (`b01`, `b08`, `r2_C`); the dialog's other new strings fall back to English.
+
 ## Simplified Chinese interface — 3 December 2026
 
 `Language::Chinese` (`"chinese"` in `preferences.json`, also read as `"中文"`, `"简体中文"`,

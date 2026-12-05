@@ -11,6 +11,7 @@ pub mod dxf_aama;
 pub mod dxf_import;
 pub mod embedding;
 pub mod export;
+pub mod formula;
 pub mod freehand;
 pub mod grading;
 pub mod graphics;
@@ -36,5 +37,6 @@ pub mod texture_set;
 pub mod transfer;
 pub mod trims;
 pub mod uv_layout;
+pub mod valentina_import;
 
 pub use template::{CompiledGarment, FabricValues, GarmentTemplate};

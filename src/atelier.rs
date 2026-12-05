@@ -853,6 +853,7 @@ impl Atelier {
             Id::ImportDxf => self.open_pattern_import(),
             Id::ImportDxfAama => self.open_dxf_aama_import(),
             Id::ImportSvg => self.open_svg_import(),
+            Id::ImportValentina => self.open_valentina_import(),
             Id::OpenTemplates => self.open_template_browser(ctx),
             Id::Undo => self.undo_edit(false),
             Id::Redo => self.undo_edit(true),
