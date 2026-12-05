@@ -1,5 +1,25 @@
 # Repository handoff
 
+## Weave generator and woven bands — 5 December 2026
+
+`garment::woven` weaves a fabric's maps from threads (density, warp and weft colour sequences,
+and a draft: plain, twill, satin, tablet weaving or a supplementary weft from a small pattern;
+gold threads are metal; threads show their twist, slubs, and may be plied in several colours
+or space-dyed): base colour, normal, roughness, metalness, occlusion, height and opacity, as
+an endless tile or as a band of a set width with two selvedges. `GarmentTemplate::woven_bands`
+lays bands along named boundary edges; `woven::band_field` works out their coordinates from the
+rest geometry (distance to the edge, arc length along it, phase carried on across seams and
+edge joints) and the cloth shader overlays them (the vertex is now 45 floats). **Fabric
+inspector › Texture set › Generate weave…**, **Materials › Texture › Generate weave…**
+(`materials.generate_weave`), `cloth-template weave` and the MCP tool `generate_weave` reach it.
+See [Weave generator](weave-generator.md).
+
+- **Not done:** the photoreal render and the mesh exports (glTF, USD, OBJ, FBX) do not draw
+  bands; a band round a closed loop jumps at its last seam unless the loop is a whole number of
+  repeats; one density serves warp and weft; no mechanics are derived from the weave.
+- **Verified:** `tests/weave_generator.rs` on written and re-read PNG files and on compiled
+  garments (see the list in the document).
+
 ## PDF pattern import — 4 December 2026
 
 `garment::pdf_import` reads the closed vector paths of a PDF (object streams, Flate,

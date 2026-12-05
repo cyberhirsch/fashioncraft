@@ -870,6 +870,11 @@ impl FittingProject {
         // Images no graphic or fabric uses any more are left out of the saved document.
         let used = |id: &str| {
             copy.template.graphics.iter().any(|g| g.asset_id == id)
+                || copy
+                    .template
+                    .woven_bands
+                    .iter()
+                    .any(|b| b.maps.ids().contains(&id))
                 || copy.template.fabric_appearance.values().any(|a| {
                     a.texture
                         .as_ref()

@@ -450,6 +450,20 @@ pub enum Command {
         fabric: String,
         appearance: Option<crate::garment::appearance::FabricAppearance>,
     },
+    /// A fabric's look from the weave generator: the woven maps in its texture, and what
+    /// they were woven from. One undo step.
+    WovenFabric {
+        fabric: String,
+        appearance: crate::garment::appearance::FabricAppearance,
+        spec: crate::garment::woven::WeaveSpec,
+    },
+    /// Lay a woven band along a piece's boundary edge, or replace the band with its id.
+    WovenBand {
+        band: crate::garment::woven::WovenBand,
+    },
+    RemoveWovenBand {
+        id: String,
+    },
     /// Add closed internal rectangles or ellipses to a panel: `count` copies whose centres are
     /// `interval_m` apart along `angle_degrees` (0° up, 90° right), starting at `center`
     /// (material coordinates). One undo step.
@@ -826,6 +840,9 @@ impl Command {
             Self::SetSeamsActive { active: true, .. } => "Activate seams",
             Self::SetSeamsActive { active: false, .. } => "Deactivate seams",
             Self::FabricAppearance { .. } => "Fabric appearance",
+            Self::WovenFabric { .. } => "Woven fabric",
+            Self::WovenBand { .. } => "Woven band",
+            Self::RemoveWovenBand { .. } => "Remove woven band",
             Self::InternalShape { .. } => "Internal shape",
             Self::ConvertToHole { .. } => "Cut hole",
             Self::ConvertToInternalShape { .. } => "Fill hole",
@@ -1829,6 +1846,7 @@ pub fn prune_simulation_settings(template: &mut GarmentTemplate) {
     template.seam_strengths.retain(|id, _| seams.contains(id));
     template.steam.retain(|s| panels.contains(&s.panel));
     template.texture_offsets.retain(|id, _| panels.contains(id));
+    template.woven_bands.retain(|b| panels.contains(&b.panel));
     template.uv_layout.retain(|id, _| panels.contains(id));
 }
 
@@ -1849,6 +1867,8 @@ pub fn same_physics(a: &GarmentTemplate, b: &GarmentTemplate) -> bool {
         t.locked_panels.clear();
         t.flipped_panels.clear();
         t.texture_offsets.clear();
+        t.woven_bands.clear();
+        t.woven_fabrics.clear();
         t.uv_layout.clear();
         // A breaking strength changes nothing in the compiled garment: only when the
         // simulation opens a tear.
@@ -1907,6 +1927,8 @@ pub fn only_appearance_changed(a: &GarmentTemplate, b: &GarmentTemplate) -> bool
         && a.internal_lines_locked == b.internal_lines_locked
         && a.flipped_panels == b.flipped_panels
         && a.texture_offsets == b.texture_offsets
+        && a.woven_bands == b.woven_bands
+        && a.woven_fabrics == b.woven_fabrics
         && a.uv_layout == b.uv_layout
         && a.seam_strengths == b.seam_strengths
     {
@@ -1922,6 +1944,8 @@ pub fn only_appearance_changed(a: &GarmentTemplate, b: &GarmentTemplate) -> bool
         t.internal_lines_locked = false;
         t.flipped_panels.clear();
         t.texture_offsets.clear();
+        t.woven_bands.clear();
+        t.woven_fabrics.clear();
         t.uv_layout.clear();
         t.seam_strengths.clear();
         for p in &mut t.panels {
@@ -3868,6 +3892,53 @@ pub fn apply(source: &GarmentTemplate, command: Command) -> Result<Edit, String>
                 return Err(format!("Already on layer {layer}"));
             }
             selected = panels.first().cloned();
+        }
+        Command::WovenFabric {
+            fabric,
+            appearance,
+            spec,
+        } => {
+            if !template.fabrics.iter().any(|f| f.id == fabric) {
+                return Err("Fabric not found".into());
+            }
+            appearance.validate()?;
+            spec.validate()?;
+            template
+                .fabric_appearance
+                .insert(fabric.clone(), appearance);
+            template.woven_fabrics.insert(fabric.clone(), spec);
+            selected = template
+                .panels
+                .iter()
+                .find(|p| p.fabric == fabric)
+                .map(|p| p.id.clone());
+        }
+        Command::WovenBand { band } => {
+            band.validate()?;
+            let panel = template
+                .panels
+                .iter()
+                .find(|p| p.id == band.panel)
+                .ok_or("Piece not found")?;
+            let named = panel
+                .polygon
+                .as_ref()
+                .is_some_and(|polygon| polygon.edges.contains(&band.edge));
+            if !named {
+                return Err(format!("The piece has no edge named {}", band.edge));
+            }
+            selected = Some(band.panel.clone());
+            match template.woven_bands.iter_mut().find(|b| b.id == band.id) {
+                Some(old) => *old = band,
+                None => template.woven_bands.push(band),
+            }
+        }
+        Command::RemoveWovenBand { id } => {
+            let before = template.woven_bands.len();
+            template.woven_bands.retain(|b| b.id != id);
+            if template.woven_bands.len() == before {
+                return Err(format!("No woven band {id}"));
+            }
         }
         Command::FabricAppearance { fabric, appearance } => {
             if !template.fabrics.iter().any(|f| f.id == fabric) {

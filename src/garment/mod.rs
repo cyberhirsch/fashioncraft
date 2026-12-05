@@ -41,5 +41,6 @@ pub mod transfer;
 pub mod trims;
 pub mod uv_layout;
 pub mod valentina_import;
+pub mod woven;
 
 pub use template::{CompiledGarment, FabricValues, GarmentTemplate};

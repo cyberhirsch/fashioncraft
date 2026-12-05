@@ -78,6 +78,8 @@ pub(super) struct AuthoringUi {
     pub texture_edit: super::texture_ui::TextureEdit,
     /// The UV layout of exports and the baked atlas.
     pub uv_editor: super::uv_editor_ui::UvEditor,
+    /// Materials › Generate weave…, and the woven bands' faces for the 3D view.
+    pub weave: super::weave_ui::WeaveUi,
     pub style_lines: super::style_lines::StyleLines,
     pub script: super::script_ui::ScriptUi,
     pub steam: super::steam_ui::SteamUi,

@@ -4306,6 +4306,90 @@ fn spanish(text: &str) -> Option<&'static str> {
 /// other labels of the UX preview.
 fn ux_spanish(text: &str) -> Option<&'static str> {
     Some(match text {
+        "Draft grid" => "Cuadrícula de ligamento",
+        "Basket weave" => "Esterilla",
+        "Rib weave" => "Acanalado",
+        "Herringbone twill" => "Sarga de espiga",
+        "Diamond twill" => "Sarga de rombos",
+        "Draft grid, one repeat: rows are warp threads, columns picks; # lifts the warp over the weft, . leaves the weft on top" => {
+            "Cuadrícula de ligamento, una repetición: las filas son hilos de urdimbre, las columnas pasadas; # sube la urdimbre sobre la trama, . deja la trama encima"
+        }
+        "Variegated yarn" => "Hilo matizado",
+        "Ply colours" => "Colores de los cabos",
+        "Other plies twisted into the thread: the twist shows the colours in turn" => {
+            "Otros cabos retorcidos en el hilo: la torsión muestra los colores por turno"
+        }
+        "Dyed colours" => "Colores teñidos",
+        "Space-dyed thread: these colours follow the thread's own along its length" => {
+            "Hilo teñido por tramos: estos colores siguen al del hilo a lo largo de él"
+        }
+        "Colour length" => "Longitud del color",
+        "Plies of other colours and space-dyed colours" => {
+            "Cabos de otros colores y colores teñidos por tramos"
+        }
+        "Thread cover" => "Cobertura del hilo",
+        "How much of its spacing a thread fills: low for gauze with holes between the threads, 1 for packed cloth" => {
+            "Cuánto de su separación llena un hilo: bajo para gasa con huecos entre los hilos, 1 para tela tupida"
+        }
+        "Irregularity" => "Irregularidad",
+        "Thick and thin places, a wandering thread line and colour that varies along each thread; 0 is machine-even" => {
+            "Zonas gruesas y finas, un hilo que serpentea y color que varía a lo largo de cada hilo; 0 es regular como de máquina"
+        }
+        "Generate weave…" => "Generar tejido…",
+        "Weave applied to the fabric" => "Tejido aplicado a la tela",
+        "Woven band laid along the edge" => "Cinta tejida colocada a lo largo del borde",
+        "threads" => "hilos",
+        "Weave generator" => "Generador de tejidos",
+        "Woven from threads: each float drawn in its thread's colour, with its relief, roughness and metal. Looks only; the drape is unchanged." => {
+            "Tejido hilo a hilo: cada basta se dibuja con el color de su hilo, con su relieve, rugosidad y metal. Solo aspecto; la caída no cambia."
+        }
+        "Start from" => "Partir de",
+        "Endless fabric" => "Tela sin fin",
+        "Band" => "Cinta",
+        "Width of the band, selvedge to selvedge" => "Ancho de la cinta, de orillo a orillo",
+        "Density" => "Densidad",
+        "Threads per centimetre, warp and weft" => "Hilos por centímetro, urdimbre y trama",
+        "Weave draft" => "Ligamento",
+        "Tablet weaving" => "Tejido de tablillas",
+        "Supplementary weft" => "Trama suplementaria",
+        "S twill" => "Sarga en S",
+        "Shafts" => "Lizos",
+        "Satin move" => "Escalonado",
+        "Cards, one per line: the warp threads in its four holes (1 is the warp's first colour), and z for Z threading" => {
+            "Tablillas, una por línea: los hilos de urdimbre de sus cuatro agujeros (1 es el primer color de la urdimbre) y z para enhebrado en Z"
+        }
+        "Turning" => "Giros",
+        "One letter per pick: F forward, B backward" => {
+            "Una letra por pasada: F hacia delante, B hacia atrás"
+        }
+        "Pattern: # puts the pattern thread on top, . leaves the ground; rows run across the warp" => {
+            "Dibujo: # pone el hilo de dibujo encima, . deja el fondo; las filas cruzan la urdimbre"
+        }
+        "Pattern image…" => "Imagen del dibujo…",
+        "A small black-and-white image: one pixel per crossing, black puts the pattern thread on top" => {
+            "Una imagen pequeña en blanco y negro: un píxel por cruce; el negro pone el hilo de dibujo encima"
+        }
+        "Pattern thread" => "Hilo de dibujo",
+        "Warp colours" => "Colores de urdimbre",
+        "Weft colours" => "Colores de trama",
+        "Add a thread to the sequence" => "Añadir un hilo a la secuencia",
+        "Add band to selected edge" => "Añadir cinta al borde seleccionado",
+        "Edge" => "Borde",
+        "Apply to fabric" => "Aplicar a la tela",
+        "Select a piece: its fabric gets the weave" => {
+            "Selecciona una pieza: su tela recibe el tejido"
+        }
+        "Woven bands on this piece" => "Cintas tejidas de esta pieza",
+        "Wool" => "Lana",
+        "Silk" => "Seda",
+        "Gold" => "Oro",
+        "Weave the fabric's maps from threads: a draft, warp and weft colours and a density; or a band along an edge" => {
+            "Teje los mapas de la tela a partir de hilos: un ligamento, colores de urdimbre y trama y una densidad; o una cinta a lo largo de un borde"
+        }
+        "Woven fabric" => "Tela tejida",
+        "Woven band" => "Cinta tejida",
+        "Remove woven band" => "Quitar cinta tejida",
+        "Weaving a fabric" => "Tejiendo una tela",
         "Preferences" => "Preferencias",
         "Appearance" => "Apariencia",
         "Theme" => "Tema",

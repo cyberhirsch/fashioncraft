@@ -101,6 +101,7 @@ impl Atelier {
             palette: Some(&mut self.project.color_palette),
             eyedropper: self.authoring.eyedropper,
             language: ui_lang,
+            generate_weave: false,
         };
         let appearance_action = appearance_controls(
             ui,
@@ -111,6 +112,7 @@ impl Atelier {
         let (pick_texture, pick_map, eyedropper) =
             (extras.pick_texture, extras.pick_map, extras.eyedropper);
         let (pick_set, chosen_set) = (extras.pick_set, extras.chosen_set);
+        let extras_generate_weave = extras.generate_weave;
         if eyedropper != self.authoring.eyedropper {
             self.authoring.eyedropper = eyedropper;
             self.status = if eyedropper {
@@ -121,6 +123,9 @@ impl Atelier {
         }
         if pick_texture {
             self.pick_fabric_texture();
+        }
+        if extras_generate_weave {
+            self.open_weave_generator();
         }
         if let Some(slot) = pick_map {
             self.pick_fabric_map(slot);
@@ -558,6 +563,8 @@ struct AppearanceExtras<'a> {
     eyedropper: bool,
     /// Interface language of the labels.
     language: super::i18n::Language,
+    /// Set when the weave generator was asked for.
+    generate_weave: bool,
 }
 
 /// What the Texture set button does, and why `.sbsar` files are not on the list.
@@ -735,6 +742,10 @@ fn appearance_controls(
                 }
             });
             menu.response.on_hover_text(hover);
+            extras.generate_weave = ui
+                .button(tr("Generate weave…"))
+                .on_hover_text(tr("Weave the fabric's maps from threads: a draft, warp and weft colours and a density; or a band along an edge"))
+                .clicked();
         });
         if !extras.set_names.is_empty() {
             ui.small(tr("Choose the material to use:"));

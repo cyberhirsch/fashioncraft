@@ -304,6 +304,7 @@ const MATERIALS: &[Item] = &[
         &[
             Run("Edit texture (2D)", C::EditTexture2d),
             Run("Edit texture (3D)", C::EditTexture3d),
+            Run("Generate weave…", C::GenerateWeave),
             Run("Refresh textures", C::RefreshTextures),
         ],
     ),
@@ -615,6 +616,7 @@ impl Atelier {
             C::ToggleSmartGuides => self.authoring.board.smart_guides,
             C::ToggleLiveLink => self.authoring.media3d.link.is_on(),
             C::PatternFormulas => self.authoring.media3d.formulas.open,
+            C::GenerateWeave => self.authoring.weave.open,
             C::ToggleSnapToGrid => self.authoring.board.snap,
             C::ToggleSnapToPattern => self.authoring.board.snap_pattern,
             C::PinBox | C::PinLasso => {

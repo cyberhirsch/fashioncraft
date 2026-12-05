@@ -474,6 +474,7 @@ fn tool_label(name: &str) -> &'static str {
         "add_buttons" => "Adding buttons",
         "add_trim" => "Laying a trim",
         "place_graphic" => "Placing a graphic",
+        "generate_weave" => "Weaving a fabric",
         "attach_prop_3d" => "Attaching a 3D prop",
         "add_internal_line" => "Adding a line",
         "bend_segment" => "Bending a segment",

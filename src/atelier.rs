@@ -221,6 +221,8 @@ mod uv_editor_ui;
 mod vicu;
 #[path = "atelier/view_controls.rs"]
 mod view_controls;
+#[path = "atelier/weave_ui.rs"]
+mod weave_ui;
 #[path = "atelier/window_tools.rs"]
 mod window_tools;
 #[path = "atelier/worker.rs"]
@@ -1221,6 +1223,13 @@ impl Atelier {
             Id::ExportGameAsset => self.open_game_export(),
             Id::ToggleLiveLink => self.toggle_live_link()?,
             Id::PatternFormulas => self.open_formulas(),
+            Id::GenerateWeave => {
+                if self.authoring.weave.open {
+                    self.authoring.weave.open = false;
+                } else {
+                    self.open_weave_generator();
+                }
+            }
             Id::DraftTshirt => self.authoring.shirt_draft.open = !self.authoring.shirt_draft.open,
             Id::ToggleHistory => self.authoring.history_ui.open = !self.authoring.history_ui.open,
             Id::ToggleAssistant => self.assistant.open = !self.assistant.open,
@@ -2492,6 +2501,7 @@ impl eframe::App for Atelier {
             self.skirt_draft_window(&ctx);
             self.trousers_draft_window(&ctx);
             self.block_garments_window(&ctx);
+            self.weave_window(&ctx);
             self.assistant_window(&ctx);
             self.camera_props_window(&ctx);
             self.pleats_window(&ctx);

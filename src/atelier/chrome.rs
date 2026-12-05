@@ -1006,6 +1006,17 @@ impl Atelier {
             .iter()
             .map(|maps| maps.each_ref().map(Option::as_deref))
             .collect();
+        // Woven bands along garment edges, from the rest geometry.
+        let band_faces = self.woven_band_faces();
+        let band_images = if band_faces.is_some() {
+            self.woven_band_images(ctx)
+        } else {
+            vec![]
+        };
+        let band_images: Vec<_> = band_images
+            .iter()
+            .map(|maps| maps.each_ref().map(Option::as_deref))
+            .collect();
         let graphics: Vec<fashioncraft::render::GraphicDraw> = graphic_draws
             .iter()
             .map(
@@ -1125,6 +1136,12 @@ impl Atelier {
                         opacity: display.xray_opacity,
                         construction_lines: display.xray_construction,
                         lines: &self.scene.garment.lines,
+                    }),
+                    woven_bands: band_faces.as_deref().map(|faces| {
+                        fashioncraft::render::WovenBandsDraw {
+                            faces,
+                            images: &band_images,
+                        }
                     }),
                 },
             },

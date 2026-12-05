@@ -1,0 +1,58 @@
+key	Generate weave…	生成织物…
+key	Weave applied to the fabric	织纹已应用到面料
+key	Woven band laid along the edge	织带已沿边缘铺设
+key	threads	根纱线
+key	Weave generator	织物生成器
+key	Woven from threads: each float drawn in its thread's colour, with its relief, roughness and metal. Looks only; the drape is unchanged.	由纱线织成：每段浮线按其纱线颜色绘制，并带有起伏、粗糙度和金属度。仅影响外观，不改变悬垂。
+key	Start from	从此开始
+key	Endless fabric	连续面料
+key	Band	织带
+key	Width of the band, selvedge to selvedge	织带宽度（从布边到布边）
+key	Density	密度
+key	Threads per centimetre, warp and weft	每厘米纱线数（经纱和纬纱）
+key	Weave draft	组织图
+key	Tablet weaving	卡片织
+key	Supplementary weft	附加纬
+key	S twill	S 向斜纹
+key	Shafts	综框数
+key	Satin move	飞数
+key	Cards, one per line: the warp threads in its four holes (1 is the warp's first colour), and z for Z threading	卡片，每行一张：四个孔中的经纱（1 为经纱的第一种颜色），z 表示 Z 向穿纱
+key	Turning	转动
+key	One letter per pick: F forward, B backward	每一纬一个字母：F 向前，B 向后
+key	Pattern: # puts the pattern thread on top, . leaves the ground; rows run across the warp	花纹：# 让花纹纱线浮在上面，. 保留地组织；各行横跨经纱
+key	Pattern image…	花纹图像…
+key	A small black-and-white image: one pixel per crossing, black puts the pattern thread on top	一张小的黑白图像：每个交织点一个像素，黑色让花纹纱线浮在上面
+key	Pattern thread	花纹纱线
+key	Warp colours	经纱颜色
+key	Weft colours	纬纱颜色
+key	Add a thread to the sequence	向序列添加一根纱线
+key	Add band to selected edge	在所选边缘添加织带
+key	Edge	边缘
+key	Apply to fabric	应用到面料
+key	Select a piece: its fabric gets the weave	选择一个裁片：其面料将获得织纹
+key	Woven bands on this piece	此裁片上的织带
+key	Wool	羊毛
+key	Silk	丝
+key	Gold	金线
+key	Weave the fabric's maps from threads: a draft, warp and weft colours and a density; or a band along an edge	用纱线织出面料贴图：组织图、经纬纱颜色和密度；或沿边缘的织带
+key	Woven fabric	织造面料
+key	Woven band	织带
+key	Remove woven band	移除织带
+key	Weaving a fabric	正在织造面料
+key	Thread cover	纱线覆盖率
+key	How much of its spacing a thread fills: low for gauze with holes between the threads, 1 for packed cloth	纱线占其间距的比例：低值为纱线间有孔的薄纱，1 为紧密织物
+key	Irregularity	不匀度
+key	Thick and thin places, a wandering thread line and colour that varies along each thread; 0 is machine-even	粗细节、纱线走向的偏移以及沿每根纱线变化的颜色；0 为机器般均匀
+key	Variegated yarn	段染纱
+key	Ply colours	股线颜色
+key	Other plies twisted into the thread: the twist shows the colours in turn	捻入纱线的其他股线：捻度依次显示各颜色
+key	Dyed colours	染色颜色
+key	Space-dyed thread: these colours follow the thread's own along its length	段染纱线：这些颜色沿纱线长度接在其本色之后
+key	Colour length	颜色长度
+key	Plies of other colours and space-dyed colours	其他颜色的股线和段染颜色
+key	Draft grid	组织格
+key	Basket weave	方平组织
+key	Rib weave	重平组织
+key	Herringbone twill	人字斜纹
+key	Diamond twill	菱形斜纹
+key	Draft grid, one repeat: rows are warp threads, columns picks; # lifts the warp over the weft, . leaves the weft on top	组织格，一个循环：行为经纱，列为纬纱；# 使经纱浮在纬纱上，. 使纬纱在上

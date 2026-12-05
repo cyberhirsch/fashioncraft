@@ -245,6 +245,7 @@ pub enum CommandId {
     ExportGameAsset,
     ToggleLiveLink,
     PatternFormulas,
+    GenerateWeave,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2447,6 +2448,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         TemplateHistory,
         NativeWorkspace
     ),
+    entry!(
+        GenerateWeave,
+        "materials.generate_weave",
+        "Generate weave…",
+        Pattern,
+        None,
+        TemplateHistory,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2629,7 +2639,8 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | OpenBlockGarments
         | ExportQuadMesh
         | ExportGameAsset
-        | PatternFormulas => AgentUse::Window,
+        | PatternFormulas
+        | GenerateWeave => AgentUse::Window,
         NewProject | OpenProject | SaveProject | SaveProjectAs | RecoverSnapshot | ImportAvatar
         | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ImportPdfPattern
         | ExportSession | ExportPointCache | ExportObjSequence | CaptureView3d | CaptureVideo
@@ -2788,6 +2799,7 @@ pub fn agent_instead(id: CommandId) -> Option<&'static str> {
         SaveProject | SaveProjectAs => "save_project",
         ExportObj | ExportGltf | ExportQuadMesh | ExportGameAsset => "export_garment",
         PatternFormulas => "edit (SetMeasurement, SetVariable, SetFormula, ApplyFormulas)",
+        GenerateWeave => "generate_weave",
         ToolSew | FreeSewing | ChainSegmentSewing | ChainFreeSewing => "sew",
         ToolDraw | ToolFreehand | ToolRectangle | ToolEllipse | ToolSector => "create_piece",
         ToolMove | ToolRotate => "transform_piece or place_piece",

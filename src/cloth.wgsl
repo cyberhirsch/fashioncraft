@@ -27,6 +27,11 @@ struct VertexOut {
     @location(10) extra: vec4f,
     // Metalness (without a map) and displacement height in metres.
     @location(11) params: vec4f,
+    // Woven band: along it (repeats), across it (widths, 0..1 inside), and its colour and
+    // normal-map layers plus one (0 for none).
+    @location(12) band: vec4f,
+    // The band's roughness, metalness, occlusion and opacity layers plus one (0 for none).
+    @location(13) band_maps: vec4f,
 };
 
 @vertex
@@ -34,8 +39,11 @@ fn vs_main(@location(0) clip: vec4<f32>, @location(1) normal: vec3<f32>,
            @location(2) color: vec4<f32>, @location(3) bary: vec3<f32>, @location(4) roughness: f32,
            @location(5) back: vec3f, @location(6) uv: vec2f, @location(7) weave: vec3f,
            @location(8) map: vec4f, @location(9) detail: vec2f,
-           @location(10) extra: vec4f, @location(11) params: vec4f) -> VertexOut {
+           @location(10) extra: vec4f, @location(11) params: vec4f,
+           @location(12) band: vec4f, @location(13) band_maps: vec4f) -> VertexOut {
     var out: VertexOut;
+    out.band = band;
+    out.band_maps = band_maps;
     out.extra = extra;
     out.params = params;
     out.map = map;
@@ -106,6 +114,10 @@ const TRANSLUCENT_ALPHA: f32 = 0.45;
 
 fn shade(in: VertexOut, front: bool) -> vec4<f32> {
     var n = in.normal / max(length(in.normal), 0.000001) * select(-1.0, 1.0, front);
+    // The cloth's own normal, before any relief: a woven band's normal map tilts this one.
+    let n_geom = n;
+    let dband_dx = dpdx(in.band.xy);
+    let dband_dy = dpdy(in.band.xy);
     let derivative = max(fwidth(in.barycentric), vec3<f32>(0.00001));
     let edges = smoothstep(vec3<f32>(0.0), derivative * 1.2, in.barycentric);
     let wire = min(edges.x, min(edges.y, edges.z));
@@ -220,6 +232,41 @@ fn shade(in: VertexOut, front: bool) -> vec4<f32> {
             }
         }
     }
+    // A woven band along an edge replaces the fabric's look inside its width: its colour, its
+    // normal map in the band's own frame (along it, and up against its rows), roughness,
+    // metalness and occlusion.
+    var in_band = in.band.z > 0.5 && in.band.y >= 0.0 && in.band.y <= 1.0;
+    var band_rough = -1.0;
+    var band_metal = -1.0;
+    var band_occlusion = -1.0;
+    let buv = vec2f(in.band.x, clamp(in.band.y, 0.001, 0.999));
+    // The fabric shows through the holes between the band's threads.
+    let band_opacity = textureSampleGrad(fabric_maps, fabric_sampler, buv, i32(max(in.band_maps.w - 0.5, 0.0)), dband_dx, dband_dy).r;
+    if in.band_maps.w > 0.5 && band_opacity < 0.5 {
+        in_band = false;
+    }
+    if in_band {
+        base = textureSampleGrad(fabric_maps, fabric_sampler, buv, i32(in.band.z - 0.5), dband_dx, dband_dy).rgb;
+        n = n_geom;
+        if in.band.w > 0.5 && frame_ok {
+            let grad_bu = (r1 * dband_dx.x + r2 * dband_dy.x) / det;
+            let grad_bv = (r1 * dband_dx.y + r2 * dband_dy.y) / det;
+            let t = grad_bu / max(length(grad_bu), 1e-12);
+            let b0 = -grad_bv / max(length(grad_bv), 1e-12);
+            let b = normalize(b0 - n_geom * dot(b0, n_geom));
+            let m = textureSampleGrad(fabric_maps, fabric_sampler, buv, i32(in.band.w - 0.5), dband_dx, dband_dy).rgb * 2.0 - vec3f(1.0);
+            n = normalize(t * m.x + b * m.y + n_geom * max(m.z, 0.05));
+        }
+        if in.band_maps.x > 0.5 {
+            band_rough = textureSampleGrad(fabric_maps, fabric_sampler, buv, i32(in.band_maps.x - 0.5), dband_dx, dband_dy).r;
+        }
+        if in.band_maps.y > 0.5 {
+            band_metal = textureSampleGrad(fabric_maps, fabric_sampler, buv, i32(in.band_maps.y - 0.5), dband_dx, dband_dy).r;
+        }
+        if in.band_maps.z > 0.5 {
+            band_occlusion = textureSampleGrad(fabric_maps, fabric_sampler, buv, i32(in.band_maps.z - 0.5), dband_dx, dband_dy).r;
+        }
+    }
     let lighting = 0.35 * view.ambient.x + 0.65 * view.light.w * abs(dot(n, normalize(view.light.xyz)));
     if in.roughness < 0.0 {
         return vec4f(base * lighting * wire_factor, 1.0);
@@ -230,9 +277,14 @@ fn shade(in: VertexOut, front: bool) -> vec4<f32> {
     let nv = clamp(dot(n, v), 0.0001, 1.0);
     let nh = clamp(dot(n, h), 0.0, 1.0);
     let vh = clamp(dot(v, h), 0.0, 1.0);
-    let roughness = select(in.roughness, rough_texel, has_map && in.detail.y > -0.5);
-    let metal = clamp(select(in.params.x, metal_texel, has_map && in.extra.x > -0.5), 0.0, 1.0);
-    let occlusion = select(1.0, occlusion_texel, has_map && in.extra.w > -0.5);
+    var roughness = select(in.roughness, rough_texel, has_map && in.detail.y > -0.5);
+    var metal = clamp(select(in.params.x, metal_texel, has_map && in.extra.x > -0.5), 0.0, 1.0);
+    var occlusion = select(1.0, occlusion_texel, has_map && in.extra.w > -0.5);
+    if in_band {
+        roughness = select(in.roughness, band_rough, band_rough >= 0.0);
+        metal = max(band_metal, 0.0);
+        occlusion = select(1.0, band_occlusion, band_occlusion >= 0.0);
+    }
     let alpha = max(roughness * roughness, 0.02);
     let a2 = alpha * alpha;
     let denom = nh * nh * (a2 - 1.0) + 1.0;
