@@ -58,6 +58,7 @@ pub mod redrape;
 pub mod render;
 pub mod retopology;
 pub mod scripting;
+pub mod sdk;
 pub mod session_protocol;
 pub mod solver;
 pub mod solver_lab;

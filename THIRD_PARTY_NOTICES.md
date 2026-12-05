@@ -142,3 +142,12 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## formfabric
+
+The Python SDK's native module (`python/src/lib.rs`) adapts the shape of formfabric's `ffb-py`
+crate: one engine object behind a mutex, JSON text across the boundary, the interpreter lock
+released while the engine works, and engine panics caught and returned as errors. formfabric,
+Copyright 2026 NodeAgentc, Inc., is licensed under the Apache License, Version 2.0
+(<https://www.apache.org/licenses/LICENSE-2.0>). The code was rewritten against FashionCraft's
+own session (`src/sdk.rs`); no formfabric command set, catalogue or stream server is included.

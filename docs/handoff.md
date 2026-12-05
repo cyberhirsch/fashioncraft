@@ -149,6 +149,32 @@ USD (quads kept) and glTF (each quad as two triangles) through `src/export_mesh.
 - **Not verified:** the files were read back by this repository's importers and by byte-level
   checks, not opened in Blender, Maya or Unreal. No screenshot of the window had been taken
   when this was committed.
+## Python SDK — 4 December 2026
+
+`fashioncraft_sdk` (`python/`) is an importable Python package: open a native template file,
+edit it with the authoring protocol's operations, drape it on the CPU, export it. See
+`docs/python-sdk.md`.
+
+- **What existed:** File › Import › Python script (`src/scripting.rs`) runs a script in a
+  separate Python process on the window's garment through a pure-Python JSON helper;
+  `cloth-session` speaks the protocol on stdin/stdout without simulation or files; the MCP
+  tools need a window. None was an importable, headless library.
+- **Engine:** `src/sdk.rs` (`Document`) sends every edit through `Session::handle_line`, so
+  guards, validation, history and error codes are the protocol's. It adds file open/save,
+  `simulate` (the template-only CPU reference solver of `cloth-template simulate`, two threads
+  by default, a local rayon pool) and OBJ/artifact export. The drape belongs to one revision.
+  `Session` gained read-only `template()`, `document_session()` and `revision()`.
+- **Binding:** `python/` is its own Cargo root (`[workspace]`, own `python/Cargo.lock` copied
+  from the main lock, plus PyO3 0.27.2 with `abi3-py310`). The main `Cargo.lock`, the default
+  build and CI do not change. Build: `scripts/build-python-sdk.ps1`; test:
+  `python -m unittest discover -s python/tests -v`. Shape adapted from formfabric's `ffb-py`
+  (Apache-2.0, in `THIRD_PARTY_NOTICES.md`).
+- **Windows fix:** `scripting::python()` now defaults to `python` on Windows (the python.org
+  installer puts no `python3` on the path), so File › Import › Python script runs there
+  without `FASHIONCRAFT_PYTHON`.
+- **Not done / not verified:** no avatar fitting, fitting projects or GPU in the SDK; no wheel
+  or `pyproject.toml`; Linux and macOS builds not tried. The SDK adds no menu or palette
+  command: it is a library, and the window's route remains File › Import › Python script.
 ## Decision: no second GPU preview solver — 4 December 2026
 
 Read [the decision](gpu-preview-decision.md). Nothing was implemented.
