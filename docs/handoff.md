@@ -44,6 +44,19 @@ Export › Tech pack (PDF)…, `export.tech_pack`, `cloth-template tech-pack`. S
 `docs/tech-pack.md`. Tests: `tests/tech_pack.rs`. **Not done:** cut counts are not multiplied
 into totals, no agent tool, WinAnsi text only. **Not verified:** printed pages were not
 checked by a workshop.
+## Decision: no second GPU preview solver — 4 December 2026
+
+Read [the decision](gpu-preview-decision.md). Nothing was implemented.
+
+- The hybrid GPU VBD + OGC backend stays the only solver; preview is to be a coarser mesh of
+  the same solver, which needs the drape carried across a change of resolution (not built).
+- Measured in that pass, once each, T-shirt preset, 600 steps, two CPU threads, RTX 3090 free:
+  10.6 ms a settled step at 20 mm, 48.4 ms at 12 mm, 287 ms at 8 mm (23,044 vertices), where
+  contact detection on the CPU is 233 ms and the GPU compute timestamp 14.5 ms. At 8 mm the
+  seams were still 107 mm open after 600 steps; why was not investigated.
+- **Not measured:** the dress, window cadence at these sizes, repeats, more CPU threads. The
+  figures are one run and not a benchmark under the solver-challenge contract.
+
 
 ## Simplified Chinese interface — 3 December 2026
 
