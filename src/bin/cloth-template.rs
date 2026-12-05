@@ -2,8 +2,8 @@
 use clap::{Parser, Subcommand};
 use fashioncraft::{
     garment::{
-        GarmentTemplate, dxf_aama, export, grading, meshing::MeshingSettings, production_metrics,
-        svg_import, valentina_import,
+        GarmentTemplate, dxf_aama, export, grading, meshing::MeshingSettings, pdf_import,
+        production_metrics, svg_import, valentina_import,
     },
     solver::{ReferenceSolver, SolverSettings},
 };
@@ -83,6 +83,23 @@ enum Command {
         /// Maximum curve-to-chord error, millimetres.
         #[arg(long, default_value_t = 0.1)]
         tolerance_mm: f64,
+        /// Mesh spacing of the new panels, millimetres.
+        #[arg(long, default_value_t = 25.)]
+        mesh_mm: f64,
+    },
+    /// Read the closed vector paths of a PDF pattern: its pieces, their sizes and what would
+    /// not be imported, as JSON. With --output, also write them as an unsewn template.
+    PdfImport {
+        file: PathBuf,
+        /// Write a garment template with one panel per outline. Refuses to overwrite.
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Maximum curve-to-chord error, millimetres.
+        #[arg(long, default_value_t = 0.1)]
+        tolerance_mm: f64,
+        /// Closed paths whose larger side is under this are left out, millimetres.
+        #[arg(long, default_value_t = 20.)]
+        min_size_mm: f64,
         /// Mesh spacing of the new panels, millimetres.
         #[arg(long, default_value_t = 25.)]
         mesh_mm: f64,
@@ -265,45 +282,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     chord_error_m: tolerance_mm * 0.001,
                 },
             )?;
-            let pieces: Vec<_> = drawing
-                .outlines
-                .iter()
-                .map(|o| {
-                    let (lo, hi) = o.points.iter().fold(
-                        (glam::DVec2::INFINITY, glam::DVec2::NEG_INFINITY),
-                        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
-                    );
-                    serde_json::json!({
-                        "name": o.name,
-                        "points": o.points.len(),
-                        "size_mm": [(hi.x - lo.x) * 1000., (hi.y - lo.y) * 1000.],
-                    })
-                })
-                .collect();
+            let pieces = outline_summary(&drawing);
             if let Some(output) = &output {
-                // An empty garment that keeps the demo's fabric: the pieces arrive unsewn.
-                let mut base = GarmentTemplate::two_panel_demo();
-                base.panels.clear();
-                base.seams.clear();
-                base.name = file
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "Valentina pattern".into());
-                let fabric = base.fabrics[0].id.clone();
-                let edit = svg_import::prepare_outlines(
-                    &base,
-                    &drawing,
-                    &(0..drawing.outlines.len()).collect::<Vec<_>>(),
-                    &fabric,
-                    MeshingSettings {
-                        target_edge_m: mesh_mm * 0.001,
-                        ..Default::default()
-                    },
-                    glam::DVec3::new(0., 1.5, 0.5),
-                    valentina_import::KIND,
-                )?;
-                let mut out = File::create_new(output)?;
-                out.write_all(serde_json::to_string_pretty(&edit.template)?.as_bytes())?;
+                write_outline_template(&file, &drawing, mesh_mm, valentina_import::KIND, output)?;
             }
             println!(
                 "{}",
@@ -311,6 +292,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "measurements": measurements_file.map(|p| p.display().to_string()),
                     "measurements_note": measurements_note,
                     "pieces": pieces,
+                    "losses": drawing.losses,
+                    "template": output.map(|p| p.display().to_string()),
+                }))?
+            );
+        }
+        Command::PdfImport {
+            file,
+            output,
+            tolerance_mm,
+            min_size_mm,
+            mesh_mm,
+        } => {
+            let bytes = std::fs::read(&file)?;
+            let drawing = pdf_import::read_pdf(
+                &bytes,
+                pdf_import::Options {
+                    chord_error_m: tolerance_mm * 0.001,
+                    min_size_m: min_size_mm * 0.001,
+                },
+            )?;
+            if let Some(output) = &output {
+                write_outline_template(&file, &drawing, mesh_mm, pdf_import::KIND, output)?;
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "pieces": outline_summary(&drawing),
                     "losses": drawing.losses,
                     "template": output.map(|p| p.display().to_string()),
                 }))?
@@ -482,5 +490,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    Ok(())
+}
+
+/// Each outline's name, point count and size, for the import subcommands' JSON.
+fn outline_summary(drawing: &svg_import::Drawing) -> Vec<serde_json::Value> {
+    drawing
+        .outlines
+        .iter()
+        .map(|o| {
+            let (lo, hi) = o.points.iter().fold(
+                (glam::DVec2::INFINITY, glam::DVec2::NEG_INFINITY),
+                |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+            );
+            serde_json::json!({
+                "name": o.name,
+                "points": o.points.len(),
+                "size_mm": [(hi.x - lo.x) * 1000., (hi.y - lo.y) * 1000.],
+            })
+        })
+        .collect()
+}
+
+/// Every outline as an unsewn panel of an otherwise empty garment that keeps the demo's
+/// fabric, written to `output` (never over an existing file).
+fn write_outline_template(
+    source: &std::path::Path,
+    drawing: &svg_import::Drawing,
+    mesh_mm: f64,
+    kind: svg_import::OutlineKind,
+    output: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut base = GarmentTemplate::two_panel_demo();
+    base.panels.clear();
+    base.seams.clear();
+    base.name = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Imported pattern".into());
+    let fabric = base.fabrics[0].id.clone();
+    let edit = svg_import::prepare_outlines(
+        &base,
+        drawing,
+        &(0..drawing.outlines.len()).collect::<Vec<_>>(),
+        &fabric,
+        MeshingSettings {
+            target_edge_m: mesh_mm * 0.001,
+            ..Default::default()
+        },
+        glam::DVec3::new(0., 1.5, 0.5),
+        kind,
+    )?;
+    let mut out = File::create_new(output)?;
+    out.write_all(serde_json::to_string_pretty(&edit.template)?.as_bytes())?;
     Ok(())
 }

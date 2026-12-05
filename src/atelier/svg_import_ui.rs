@@ -6,6 +6,7 @@ use fashioncraft::{
     garment::{
         GarmentTemplate,
         meshing::MeshingSettings,
+        pdf_import,
         svg_import::{self, Drawing, Options},
         valentina_import,
     },
@@ -22,36 +23,42 @@ pub(super) enum Format {
     #[default]
     Svg,
     Valentina,
+    Pdf,
 }
 impl Format {
     fn max_bytes(self) -> u64 {
         match self {
             Self::Svg => 3 * 1024 * 1024,
             Self::Valentina => 8 * 1024 * 1024,
+            Self::Pdf => pdf_import::MAX_BYTES as u64,
         }
     }
     fn too_large(self) -> &'static str {
         match self {
             Self::Svg => "SVG exceeds the 3 MiB input limit",
             Self::Valentina => "Pattern exceeds the 8 MiB input limit",
+            Self::Pdf => "PDF exceeds the 64 MiB input limit",
         }
     }
     fn kind(self) -> svg_import::OutlineKind {
         match self {
             Self::Svg => svg_import::SVG,
             Self::Valentina => valentina_import::KIND,
+            Self::Pdf => pdf_import::KIND,
         }
     }
     pub fn title(self) -> &'static str {
         match self {
             Self::Svg => "Import SVG patterns",
             Self::Valentina => "Import Valentina / Seamly2D patterns",
+            Self::Pdf => "Import PDF patterns",
         }
     }
     fn choose(self) -> &'static str {
         match self {
             Self::Svg => "Choose SVG…",
             Self::Valentina => "Choose pattern (.val)…",
+            Self::Pdf => "Choose PDF…",
         }
     }
     fn note(self) -> &'static str {
@@ -60,6 +67,9 @@ impl Format {
             Self::Valentina => {
                 "Formulas are evaluated once with the measurements below · no automatic sewing"
             }
+            Self::Pdf => {
+                "Vector paths only, at the file's own scale · each page on its own · no automatic sewing"
+            }
         }
     }
     /// The file dialog's filter: its name and extensions.
@@ -67,6 +77,7 @@ impl Format {
         match self {
             Self::Svg => ("SVG", &["svg"]),
             Self::Valentina => ("Valentina / Seamly2D", &["val"]),
+            Self::Pdf => ("PDF", &["pdf"]),
         }
     }
     /// The status line once the panels are in the garment.
@@ -78,30 +89,45 @@ impl Format {
             Self::Valentina => {
                 "Valentina panels added · move and sew them in the workspace · Undo is available"
             }
+            Self::Pdf => {
+                "PDF panels added · move and sew them in the workspace · Undo is available"
+            }
         }
     }
 }
-fn read_text(path: &Path, max: u64, too_large: &str) -> Result<String, String> {
-    let mut text = String::new();
+fn read_bytes(path: &Path, max: u64, too_large: &str) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
     std::fs::File::open(path)
         .map_err(|e| e.to_string())?
         .take(max + 1)
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    if text.len() as u64 > max {
+    if bytes.len() as u64 > max {
         return Err(too_large.into());
     }
-    Ok(text)
+    Ok(bytes)
 }
+/// The chosen file: its text for the XML formats, its bytes for a PDF.
 struct Source {
     path: PathBuf,
     text: String,
+    bytes: Vec<u8>,
 }
 impl Source {
     fn load(path: &Path, format: Format) -> Result<Self, String> {
+        let bytes = read_bytes(path, format.max_bytes(), format.too_large())?;
+        let (text, bytes) = match format {
+            Format::Pdf => (String::new(), bytes),
+            _ => (
+                String::from_utf8(bytes)
+                    .map_err(|_| "stream did not contain valid UTF-8".to_string())?,
+                Vec::new(),
+            ),
+        };
         Ok(Self {
             path: path.to_owned(),
-            text: read_text(path, format.max_bytes(), format.too_large())?,
+            text,
+            bytes,
         })
     }
 }
@@ -279,6 +305,13 @@ impl ImportUi {
                 self.measurements.as_ref().map(|(_, m)| m),
                 valentina_import::Options {
                     chord_error_m: metres(&self.tolerance_mm)?,
+                },
+            ),
+            Format::Pdf => pdf_import::read_pdf(
+                &self.source.as_ref().ok_or("Choose a PDF first")?.bytes,
+                pdf_import::Options {
+                    chord_error_m: metres(&self.tolerance_mm)?,
+                    ..Default::default()
                 },
             ),
         })();
@@ -686,6 +719,30 @@ mod tests {
         assert!(ui.measurements.is_none());
         assert!(ui.measurements_note.as_ref().unwrap().contains("<vit>"));
         assert!(ui.error.as_ref().unwrap().contains("waist_circ"));
+        assert!(!ui.current());
+    }
+    /// A PDF in the same dialog: its closed paths are offered and selected ones added.
+    #[test]
+    fn a_pdf_is_reviewed_and_its_outlines_added() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pdf");
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = fixture(dir.path());
+        let ui = &mut c.document.svg_import;
+        ui.begin_as(&c.project.template, Format::Pdf);
+        ui.choose(&fixtures.join("compressed.pdf"));
+        assert_eq!(ui.error, None);
+        assert!(ui.current());
+        assert_eq!(ui.drawing.as_ref().unwrap().outlines.len(), 4);
+        ui.selected = [0, 3].into();
+        ui.acknowledged = true;
+        let edit = prepare_svg_edit(ui, &c.project, &c.scene).unwrap();
+        let panels = &edit.template.panels;
+        assert_eq!(panels.len(), c.project.template.panels.len() + 2);
+        assert_eq!(panels[panels.len() - 2].id, "pdf_1");
+        // An encrypted file is refused in the dialog, and nothing is offered.
+        let ui = &mut c.document.svg_import;
+        ui.choose(&fixtures.join("encrypted.pdf"));
+        assert!(ui.error.as_ref().unwrap().contains("Encrypted"));
         assert!(!ui.current());
     }
 }

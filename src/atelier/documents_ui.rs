@@ -228,6 +228,15 @@ impl Atelier {
         self.playing = false;
         self.document.svg_import.begin(&self.project.template);
     }
+    /// The same review dialog, reading the closed vector paths of a PDF.
+    pub(super) fn open_pdf_import(&mut self) {
+        self.open_svg_import();
+        if self.document.svg_import.open {
+            self.document
+                .svg_import
+                .begin_as(&self.project.template, svg_import_ui::Format::Pdf);
+        }
+    }
     /// The same review dialog, reading a Valentina / Seamly2D draft.
     pub(super) fn open_valentina_import(&mut self) {
         self.open_svg_import();
@@ -361,6 +370,11 @@ impl Atelier {
                 self.open_svg_import();
                 self.document.svg_import.choose(path);
                 Ok("the SVG pattern importer")
+            }
+            fashioncraft::attachments::Kind::Document if ext == "pdf" => {
+                self.open_pdf_import();
+                self.document.svg_import.choose(path);
+                Ok("the PDF pattern importer")
             }
             fashioncraft::attachments::Kind::Pattern if ext == "val" => {
                 self.open_valentina_import();

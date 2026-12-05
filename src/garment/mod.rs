@@ -18,6 +18,7 @@ pub mod graphics;
 pub mod lines2d;
 pub mod markings;
 pub mod meshing;
+pub mod pdf_import;
 pub mod pins;
 pub mod pleats;
 pub mod polygon;

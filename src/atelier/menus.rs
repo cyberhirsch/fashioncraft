@@ -67,6 +67,7 @@ const FILE: &[Item] = &[
         &[
             Run("SVG patterns…", C::ImportSvg),
             Run("Valentina / Seamly2D patterns…", C::ImportValentina),
+            Run("PDF patterns…", C::ImportPdfPattern),
             Run("DXF patterns…", C::ImportDxf),
             Run("DXF-AAMA / ASTM patterns…", C::ImportDxfAama),
             Run("OBJ…", C::ImportAvatar),

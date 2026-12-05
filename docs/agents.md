@@ -271,7 +271,7 @@ message), and the model is told to answer in that language. What the model recei
 | File | The model gets |
 |---|---|
 | Picture (PNG, JPEG, BMP, TGA, HDR) | The picture, as PNG, at most 1568 px a side. Claude, ChatGPT, Gemini and the four CLIs see it; a local model is told it was attached but cannot see it, and says so. Pictures up to 268 megapixels (about 16384 × 16384 px) and 32 MB are read: a non-interlaced PNG larger than 1568 px a row at a time, averaged down as it goes (a few MB of memory); the others whole (a 15337 × 13803 px progressive JPEG took 1.3 GB and 2.4 s in a debug build). A larger one is refused with its size and a size to export it at; one that cannot be read says which format its bytes are and the decoder's error. |
-| PDF | Claude (API key) reads it whole. Other connections are told a PDF was attached that they cannot read, and ask for its pages as pictures or its text. |
+| PDF | Claude (API key) reads it whole. Other connections are told a PDF was attached that they cannot read, and ask for its pages as pictures or its text. If it is a vector pattern, `open_attachment` opens it in the PDF pattern importer, where the person reviews the outlines and imports them (undoable). |
 | Text, Markdown, JSON, CSV/TSV table | Its text, at most 40,000 characters. |
 | DXF, DXF-AAMA/ASTM, SVG, Valentina/Seamly2D (`.val`) pattern | FashionCraft reads it: the number of pieces, each one's size and perimeter, and a picture of the pieces with a 10 cm bar. `open_attachment` opens it in FashionCraft's importer, where the person checks the scale and imports it (undoable). |
 | 3D model (OBJ, FBX, glTF, USD, Alembic…) | A note on how FashionCraft opens it; `open_attachment` opens the avatar importer. |

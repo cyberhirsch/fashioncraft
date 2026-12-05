@@ -56,6 +56,7 @@ fn aliases(id: CommandId) -> &'static str {
         ImportDxf => "dxf aama astm cad import",
         ImportDxfAama => "dxf aama astm d6673 cad plotter cutter workshop import pattern",
         ImportSvg => "svg vector import",
+        ImportPdfPattern => "pdf print pattern vector outline import",
         ImportValentina => "valentina seamly2d seamly val vit draft measurements import pattern",
         OpenTemplates => "template library catalog block",
         Undo => "undo back revert",
