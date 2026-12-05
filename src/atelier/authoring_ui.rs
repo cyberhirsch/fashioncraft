@@ -69,6 +69,7 @@ pub(super) struct AuthoringUi {
     pub shirt_draft: super::avatar_shape_ui::DraftUi,
     pub skirt_draft: super::avatar_shape_ui::SkirtDraftUi,
     pub trousers_draft: super::avatar_shape_ui::TrousersDraftUi,
+    pub block_garments: super::avatar_shape_ui::BlockGarmentsUi,
     pub history_ui: super::history_ui::HistoryUi,
     pub camera_props: super::camera_props_ui::CameraPropsUi,
     pub pleats: super::pleats_ui::PleatsUi,

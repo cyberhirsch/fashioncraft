@@ -240,6 +240,7 @@ pub enum CommandId {
     PreviousSize,
     ExportTechPack,
     StartTour,
+    OpenBlockGarments,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2397,6 +2398,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         Preference,
         NativeWorkspace
     ),
+    entry!(
+        OpenBlockGarments,
+        "drafting.block_garments",
+        "Block garments…",
+        Workspace,
+        None,
+        NotUndoable,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2575,7 +2585,8 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | EditTears
         | AddDiamondDart
         | KeyboardShortcuts
-        | StartTour => AgentUse::Window,
+        | StartTour
+        | OpenBlockGarments => AgentUse::Window,
         NewProject | OpenProject | SaveProject | SaveProjectAs | RecoverSnapshot | ImportAvatar
         | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ImportPdfPattern
         | ExportSession | ExportPointCache | ExportObjSequence | CaptureView3d | CaptureVideo
@@ -2801,6 +2812,7 @@ pub fn agent_reason(id: CommandId) -> Option<&'static str> {
         }
         OpenUserManual | OpenWhatsNew => "opens a web page; guide has the basics",
         StartTour => "shows the person round the window; guide has the basics for agents",
+        OpenBlockGarments => "a window for fixed-size blocks; not available to agents yet",
         _ => return None,
     })
 }

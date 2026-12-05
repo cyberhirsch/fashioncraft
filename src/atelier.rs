@@ -1199,6 +1199,9 @@ impl Atelier {
             Id::ExportDxfAama => self.open_dxf_aama_export(),
             Id::ExportTechPack => self.export_tech_pack()?,
             Id::StartTour => self.start_tour(),
+            Id::OpenBlockGarments => {
+                self.authoring.block_garments.open = !self.authoring.block_garments.open;
+            }
             Id::ExportObj => self.open_obj_export(false)?,
             Id::ExportObjSelected => self.open_obj_export(true)?,
             Id::ExportMdd => self.export_mdd(false)?,
@@ -2471,6 +2474,7 @@ impl eframe::App for Atelier {
             self.draft_window(&ctx);
             self.skirt_draft_window(&ctx);
             self.trousers_draft_window(&ctx);
+            self.block_garments_window(&ctx);
             self.assistant_window(&ctx);
             self.camera_props_window(&ctx);
             self.pleats_window(&ctx);

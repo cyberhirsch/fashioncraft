@@ -37,6 +37,20 @@ See [Valentina import](valentina-import.md) for the supported tools and the loss
   (`a_valentina_draft_is_reviewed_with_its_measurements`) drives the real modal.
 - **Chinese:** the three new menu and title strings were added to `atelier/chinese.rs` by hand
   and to `scripts/zh_cn/zh/` (`b01`, `b08`, `r2_C`); the dialog's other new strings fall back to English.
+## All fourteen block garments — 4 December 2026
+
+Added dress, skirt, shirt, pants, jumpsuit, bodysuit, cape and coat to `src/block_garments.rs`;
+all fourteen grade in US4–US20. Supersedes the six-garment note below. Draping not run.
+
+## Block garments from patternForge — 4 December 2026
+
+`src/block_garments.rs`: overcoat, peacoat, trench coat, suit jacket, trouser suit and
+waistcoat in US4–US20; File › Block garments…, `drafting.block_garments`, `cloth-template
+block-garment`. See `docs/block-garments.md`. Tests: `tests/block_garments.rs`. Also applied
+clippy 1.97's `manual_range_contains` fix in `authoring.rs` (earlier commit). **Not done:**
+style options, agent tool, roll lines, buttonholes. **Not verified:** draping, fit, and the
+starting arrangement against the avatar.
+
 ## Workspace tour — 4 December 2026
 
 Five-step overlay (`atelier/tour.rs`), welcome card, Help menu, palette, `cloth-template tour`;

@@ -22,6 +22,7 @@ pub mod avatar_measurements;
 pub mod avatar_rig;
 pub mod avatar_shape;
 pub mod bake;
+pub mod block_garments;
 pub mod body_comfort;
 pub mod bvh_import;
 pub mod contact;

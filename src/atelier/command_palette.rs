@@ -258,6 +258,9 @@ fn aliases(id: CommandId) -> &'static str {
         GradingReview => "grading review nest all sizes overlay stack revision tallas",
         NextSize => "next size larger grading talla siguiente",
         PreviousSize => "previous size smaller grading talla anterior",
+        OpenBlockGarments => {
+            "overcoat peacoat trench coat suit jacket waistcoat vest dress skirt shirt pants jumpsuit bodysuit cape coat blocks sizes"
+        }
         StartTour => "tour onboarding guide introduction help",
         ExportTechPack => {
             "tech pack bill of materials bom pdf workshop spec sheet seams trims fabric"
@@ -1142,7 +1145,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             commands::REGISTRY[c.palette.selected].id,
-            CommandId::StartTour
+            CommandId::OpenBlockGarments
         );
         h.key(
             "palette.query",

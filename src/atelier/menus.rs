@@ -112,6 +112,7 @@ const FILE: &[Item] = &[
     Run("T-shirt from measurements…", C::DraftTshirt),
     Run("Skirt from measurements…", C::DraftSkirt),
     Run("Trousers from measurements…", C::DraftTrousers),
+    Run("Block garments…", C::OpenBlockGarments),
     Sub(
         "Examples",
         &[Run("T-shirt", C::LoadTshirt), Run("Dress", C::LoadDress)],
@@ -637,6 +638,7 @@ impl Atelier {
             C::ToggleAssistant => self.assistant.open,
             C::ToggleObjectBrowser => self.authoring.object_browser.open,
             C::DraftSkirt => self.authoring.skirt_draft.open,
+            C::OpenBlockGarments => self.authoring.block_garments.open,
             C::AttachPins => self.project.template.pins_attached,
             C::DraftTrousers => self.authoring.trousers_draft.open,
             C::OpenPose => self.authoring.pose.open,
