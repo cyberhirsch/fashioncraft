@@ -2147,6 +2147,28 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Add a buttonhole" => "添加扣眼",
         "Tech pack (PDF)…" => "工艺单（PDF）…",
         "Export tech pack and bill of materials (PDF)…" => "导出工艺单和物料清单（PDF）…",
+        "Workspace tour" => "工作区导览",
+        "Take the workspace tour" => "开始工作区导览",
+        "Take the tour" => "开始导览",
+        "Skip" => "跳过",
+        "Previous" => "上一步",
+        "Next" => "下一步",
+        "2D pattern board" => "2D 纸样板",
+        "Draw and edit the flat pieces here, at their real size. Start from the welcome card, a template or the Pen and Rectangle tools." => {
+            "在这里按实际尺寸绘制和编辑平面裁片。可从欢迎卡片、模板或钢笔、矩形工具开始。"
+        }
+        "The same pieces on the avatar. Drag to orbit, scroll to zoom, and drag a piece to arrange it round the body." => {
+            "同样的裁片穿在虚拟模特上。拖动旋转，滚轮缩放，拖动裁片将其安排在身体周围。"
+        }
+        "Choose Sew, then click two boundaries, in either view, to join them." => {
+            "选择缝纫，然后在任一视图中点击两条边线将其缝合。"
+        }
+        "Space or this button drapes the garment on the avatar. Press it again to pause." => {
+            "按空格键或此按钮让服装垂覆在模特上。再按一次暂停。"
+        }
+        "Save the session files here. File › Export has patterns, meshes and the tech pack." => {
+            "在这里保存会话文件。文件 › 导出中有纸样、网格和工艺单。"
+        }
         "Add a graphic…" => "添加图案…",
         "Cut and sew along the selected line" => "沿所选线剪开并缝合",
         "Replace the outline with the selected shape" => "用所选形状替换轮廓",

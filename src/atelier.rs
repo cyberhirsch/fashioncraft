@@ -198,6 +198,10 @@ mod steam_ui;
 mod style_lines;
 #[path = "atelier/texture_ui.rs"]
 mod texture_ui;
+#[path = "atelier/tour.rs"]
+mod tour;
+#[path = "atelier/tour_steps.rs"]
+mod tour_steps;
 #[path = "atelier/trace_pen.rs"]
 mod trace_pen;
 #[path = "atelier/trims_ui.rs"]
@@ -430,6 +434,7 @@ pub fn run(
             );
             Ok(Box::new(Atelier {
                 home,
+                tour: None,
                 document: documents_ui::DocumentUi::new(&output, files.source, files.modified),
                 issue: Default::default(),
                 quick: Default::default(),
@@ -557,6 +562,8 @@ pub fn run(
 struct Atelier {
     profiles: workspace_profiles::ProfileUi,
     tools_visible: bool,
+    /// The workspace tour, while it runs.
+    tour: Option<tour::Running>,
     /// The menus in macOS's menu bar; None keeps them in the window (other systems, demos
     /// and smoke tests).
     native_menu: Option<native_menu::NativeMenu>,
@@ -1191,6 +1198,7 @@ impl Atelier {
             Id::ExportGltf => self.export_gltf()?,
             Id::ExportDxfAama => self.open_dxf_aama_export(),
             Id::ExportTechPack => self.export_tech_pack()?,
+            Id::StartTour => self.start_tour(),
             Id::ExportObj => self.open_obj_export(false)?,
             Id::ExportObjSelected => self.open_obj_export(true)?,
             Id::ExportMdd => self.export_mdd(false)?,
@@ -2347,6 +2355,7 @@ impl eframe::App for Atelier {
             );
         }
         let palette_idle = !profiles_blocked
+            && self.tour.is_none()
             && !self.settings_open
             && !self.authoring.radial.blocked
             && !self.quick.blocked
@@ -2375,7 +2384,7 @@ impl eframe::App for Atelier {
             ui.disable();
             self.authoring.radial.blocked = true;
             self.quick.blocked = true;
-        } else {
+        } else if self.tour.is_none() {
             if let Some((tool, rotate)) = self.authoring.radial.show(
                 &ctx,
                 self.authoring.tool,
@@ -2658,6 +2667,7 @@ impl eframe::App for Atelier {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
         self.sync_native_menu(&ctx, palette_blocked, can_open_palette);
+        self.tour_overlay(&ctx, toolbar_rects.play, toolbar_rects.export);
         // Last, once every window and dialog of the frame has reported where it is.
         self.drive_demo(&ctx);
     }

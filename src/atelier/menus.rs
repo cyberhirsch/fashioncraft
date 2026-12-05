@@ -484,6 +484,7 @@ const WINDOW: &[Item] = &[
 const HELP: &[Item] = &[
     X(Custom::Coverage),
     S,
+    Run("Workspace tour", C::StartTour),
     Run("Keyboard shortcuts", C::KeyboardShortcuts),
     Run("User manual", C::OpenUserManual),
     Run("What's new", C::OpenWhatsNew),

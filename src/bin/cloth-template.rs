@@ -1,5 +1,8 @@
 //! A CPU-only frontend; never imports eframe/wgpu or opens a window.
 use clap::{Parser, Subcommand};
+#[path = "../atelier/tour_steps.rs"]
+#[allow(dead_code)]
+mod tour_steps;
 use fashioncraft::{
     garment::{
         GarmentTemplate, dxf_aama, export, grading, meshing::MeshingSettings, pdf_import,
@@ -35,6 +38,8 @@ enum Command {
     Metrics {
         template: PathBuf,
     },
+    /// Print the steps of the studio's workspace tour.
+    Tour,
     /// Write a tech pack and bill of materials as an A4 PDF. Refuses to overwrite.
     TechPack {
         template: PathBuf,
@@ -163,6 +168,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let template = GarmentTemplate::load(&template)?;
             let report = production_metrics::report(&template)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::Tour => {
+            for (i, step) in tour_steps::STEPS.iter().enumerate() {
+                println!("{}. {}\n   {}", i + 1, step.title, step.body);
+            }
         }
         Command::TechPack {
             template,

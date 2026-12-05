@@ -37,6 +37,13 @@ See [Valentina import](valentina-import.md) for the supported tools and the loss
   (`a_valentina_draft_is_reviewed_with_its_measurements`) drives the real modal.
 - **Chinese:** the three new menu and title strings were added to `atelier/chinese.rs` by hand
   and to `scripts/zh_cn/zh/` (`b01`, `b08`, `r2_C`); the dialog's other new strings fall back to English.
+## Workspace tour — 4 December 2026
+
+Five-step overlay (`atelier/tour.rs`), welcome card, Help menu, palette, `cloth-template tour`;
+`tour_seen` preference. See `docs/workspace-tour.md`. Tests: `tests/tour.rs`, unit tests in
+`tour.rs`. **Not done:** no auto-start on first launch. **Not verified:** native menu on macOS,
+narrow windows.
+
 ## Tech pack and bill of materials — 4 December 2026
 
 `garment/tech_pack.rs` writes an A4 PDF (overview, pieces, fabrics, seams, trims); File ›

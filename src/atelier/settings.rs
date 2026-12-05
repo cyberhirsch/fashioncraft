@@ -121,6 +121,8 @@ pub(super) struct Preferences {
     pub(super) sleep_at_rest: bool,
     /// Each tool's name under its icon in the tool rows (Display › Tool names under the icons).
     pub(super) tool_names: bool,
+    /// Whether the workspace tour was finished or skipped.
+    pub(super) tour_seen: bool,
 }
 
 /// AI agents and the Assistant panel. API keys are not kept here: they go to the system's
@@ -244,6 +246,7 @@ impl Default for Preferences {
             print_cover: true,
             sleep_at_rest: true,
             tool_names: false,
+            tour_seen: false,
         }
     }
 }

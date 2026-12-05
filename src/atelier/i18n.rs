@@ -2695,6 +2695,28 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Export DXF-AAMA / ASTM patterns…" => "Exportar patrones DXF-AAMA / ASTM…",
         "DXF-AAMA / ASTM patterns…" => "Patrones DXF-AAMA / ASTM…",
         "Tech pack (PDF)…" => "Ficha técnica (PDF)…",
+        "Workspace tour" => "Recorrido por el espacio de trabajo",
+        "Take the workspace tour" => "Hacer el recorrido por el espacio de trabajo",
+        "Take the tour" => "Hacer el recorrido",
+        "Skip" => "Omitir",
+        "Previous" => "Anterior",
+        "Next" => "Siguiente",
+        "2D pattern board" => "Tablero de patrones 2D",
+        "Draw and edit the flat pieces here, at their real size. Start from the welcome card, a template or the Pen and Rectangle tools." => {
+            "Aquí se dibujan y editan las piezas planas, a su tamaño real. Empieza con la tarjeta de bienvenida, una plantilla o las herramientas Pluma y Rectángulo."
+        }
+        "The same pieces on the avatar. Drag to orbit, scroll to zoom, and drag a piece to arrange it round the body." => {
+            "Las mismas piezas sobre el avatar. Arrastra para girar, usa la rueda para acercar y arrastra una pieza para colocarla alrededor del cuerpo."
+        }
+        "Choose Sew, then click two boundaries, in either view, to join them." => {
+            "Elige Coser y haz clic en dos bordes, en cualquiera de las vistas, para unirlos."
+        }
+        "Space or this button drapes the garment on the avatar. Press it again to pause." => {
+            "La barra espaciadora o este botón hacen caer la prenda sobre el avatar. Púlsalo de nuevo para pausar."
+        }
+        "Save the session files here. File › Export has patterns, meshes and the tech pack." => {
+            "Guarda aquí los archivos de la sesión. Archivo › Exportar tiene patrones, mallas y la ficha técnica."
+        }
         "Export tech pack and bill of materials (PDF)…" => {
             "Exportar ficha técnica y lista de materiales (PDF)…"
         }

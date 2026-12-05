@@ -239,6 +239,7 @@ pub enum CommandId {
     NextSize,
     PreviousSize,
     ExportTechPack,
+    StartTour,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2387,6 +2388,15 @@ pub const REGISTRY: &[CommandDescriptor] = &[
         NotUndoable,
         NativeWorkspace
     ),
+    entry!(
+        StartTour,
+        "help.tour",
+        "Take the workspace tour",
+        Workspace,
+        None,
+        Preference,
+        NativeWorkspace
+    ),
 ];
 
 impl CommandId {
@@ -2564,7 +2574,8 @@ pub fn agent_use(id: CommandId) -> AgentUse {
         | TearSeam
         | EditTears
         | AddDiamondDart
-        | KeyboardShortcuts => AgentUse::Window,
+        | KeyboardShortcuts
+        | StartTour => AgentUse::Window,
         NewProject | OpenProject | SaveProject | SaveProjectAs | RecoverSnapshot | ImportAvatar
         | ImportDxf | ImportDxfAama | ImportSvg | ImportValentina | ImportPdfPattern
         | ExportSession | ExportPointCache | ExportObjSequence | CaptureView3d | CaptureVideo
@@ -2789,6 +2800,7 @@ pub fn agent_reason(id: CommandId) -> Option<&'static str> {
              GLB and save_project the project into Documents/FashionCraft"
         }
         OpenUserManual | OpenWhatsNew => "opens a web page; guide has the basics",
+        StartTour => "shows the person round the window; guide has the basics for agents",
         _ => return None,
     })
 }
