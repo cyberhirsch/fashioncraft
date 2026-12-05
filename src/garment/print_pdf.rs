@@ -540,14 +540,14 @@ fn tile_name(row: usize, column: usize) -> String {
 
 /// Colour, width (mm) and dash of a line.
 #[derive(Clone, Copy)]
-struct Ink {
+pub(super) struct Ink {
     rgb: [f64; 3],
     width: f64,
     dash: &'static str,
 }
 
 impl Ink {
-    const fn solid(rgb: [f64; 3], width: f64) -> Self {
+    pub(super) const fn solid(rgb: [f64; 3], width: f64) -> Self {
         Self {
             rgb,
             width,
@@ -591,13 +591,13 @@ const PROJECTED_SQUARE_INK: Ink = Ink::solid([0.45, 0.75, 1.0], 0.6);
 const FRAME_GREY: f64 = 0.55;
 
 /// A page's content stream, drawn in page millimetres with y downward.
-struct Canvas {
+pub(super) struct Canvas {
     out: Vec<u8>,
 }
 
 impl Canvas {
     /// A page `size_mm` tall: millimetres, y downward, from the top left.
-    fn new(size_mm: DVec2) -> Self {
+    pub(super) fn new(size_mm: DVec2) -> Self {
         let mut c = Self { out: vec![] };
         c.op(&format!(
             "q {PT:.6} 0 0 {:.6} 0 {:.4} cm",
@@ -606,7 +606,7 @@ impl Canvas {
         ));
         c
     }
-    fn finish(mut self) -> Vec<u8> {
+    pub(super) fn finish(mut self) -> Vec<u8> {
         self.op("Q");
         self.out
     }
@@ -626,7 +626,7 @@ impl Canvas {
             .unwrap();
         }
     }
-    fn path(&mut self, points: &[DVec2], closed: bool, ink: Ink) {
+    pub(super) fn path(&mut self, points: &[DVec2], closed: bool, ink: Ink) {
         if points.len() < 2 {
             return;
         }
@@ -644,7 +644,7 @@ impl Canvas {
         self.op(&s);
     }
     /// `text` with its baseline's start at `at`, `size` millimetres tall.
-    fn text(&mut self, at: DVec2, size: f64, bold: bool, rgb: [f64; 3], text: &str) {
+    pub(super) fn text(&mut self, at: DVec2, size: f64, bold: bool, rgb: [f64; 3], text: &str) {
         let [r, g, b] = rgb;
         self.out.extend_from_slice(
             format!(
@@ -1294,7 +1294,7 @@ pub fn printer_check_pdf(paper: Paper, language: PrintLanguage) -> Vec<u8> {
 
 /// The file: catalog (with `/PrintScaling /None`), page tree, two fonts, information, then
 /// each page (its size in millimetres) and its content.
-fn write_pdf(pages: &[(DVec2, Vec<u8>)], title: &str) -> Vec<u8> {
+pub(super) fn write_pdf(pages: &[(DVec2, Vec<u8>)], title: &str) -> Vec<u8> {
     const FIRST_PAGE: usize = 6;
     let n = pages.len();
     let mut objects: Vec<Vec<u8>> = vec![

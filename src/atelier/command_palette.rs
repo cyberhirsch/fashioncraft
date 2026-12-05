@@ -258,6 +258,9 @@ fn aliases(id: CommandId) -> &'static str {
         GradingReview => "grading review nest all sizes overlay stack revision tallas",
         NextSize => "next size larger grading talla siguiente",
         PreviousSize => "previous size smaller grading talla anterior",
+        ExportTechPack => {
+            "tech pack bill of materials bom pdf workshop spec sheet seams trims fabric"
+        }
         LockSelectedPieces => "lock freeze protect selected piece pattern 2d",
         LockAllPieces => "lock all pieces patterns 2d",
         UnlockAllPieces => "unlock all pieces patterns 2d",

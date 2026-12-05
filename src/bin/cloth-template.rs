@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand};
 use fashioncraft::{
     garment::{
         GarmentTemplate, dxf_aama, export, grading, meshing::MeshingSettings, pdf_import,
-        production_metrics, svg_import, valentina_import,
+        print_pdf, production_metrics, svg_import, tech_pack, valentina_import,
     },
     solver::{ReferenceSolver, SolverSettings},
 };
@@ -34,6 +34,14 @@ enum Command {
     /// Report net rest-mesh area and mass per panel and fabric (not nesting consumption).
     Metrics {
         template: PathBuf,
+    },
+    /// Write a tech pack and bill of materials as an A4 PDF. Refuses to overwrite.
+    TechPack {
+        template: PathBuf,
+        output: PathBuf,
+        /// Write the headings in Spanish.
+        #[arg(long)]
+        spanish: bool,
     },
     /// Diagnose authored sewing without running simulation. Invalid sewing exits nonzero after JSON output.
     AuditSewing {
@@ -155,6 +163,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let template = GarmentTemplate::load(&template)?;
             let report = production_metrics::report(&template)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::TechPack {
+            template,
+            output,
+            spanish,
+        } => {
+            let template = GarmentTemplate::load(&template)?;
+            let language = if spanish {
+                print_pdf::PrintLanguage::Spanish
+            } else {
+                print_pdf::PrintLanguage::English
+            };
+            let (bytes, summary) = tech_pack::tech_pack_pdf(&template, language)?;
+            File::create_new(&output)?.write_all(&bytes)?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "pages": summary.pages, "pieces": summary.pieces,
+                    "fabrics": summary.fabrics, "seams": summary.seams, "trims": summary.trims
+                })
+            );
         }
         Command::AuditSewing { template, project } => {
             // The regular loader compiles first and would hide all but the first

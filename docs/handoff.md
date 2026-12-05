@@ -37,6 +37,13 @@ See [Valentina import](valentina-import.md) for the supported tools and the loss
   (`a_valentina_draft_is_reviewed_with_its_measurements`) drives the real modal.
 - **Chinese:** the three new menu and title strings were added to `atelier/chinese.rs` by hand
   and to `scripts/zh_cn/zh/` (`b01`, `b08`, `r2_C`); the dialog's other new strings fall back to English.
+## Tech pack and bill of materials — 4 December 2026
+
+`garment/tech_pack.rs` writes an A4 PDF (overview, pieces, fabrics, seams, trims); File ›
+Export › Tech pack (PDF)…, `export.tech_pack`, `cloth-template tech-pack`. See
+`docs/tech-pack.md`. Tests: `tests/tech_pack.rs`. **Not done:** cut counts are not multiplied
+into totals, no agent tool, WinAnsi text only. **Not verified:** printed pages were not
+checked by a workshop.
 
 ## Simplified Chinese interface — 3 December 2026
 

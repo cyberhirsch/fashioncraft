@@ -2694,6 +2694,10 @@ fn spanish(text: &str) -> Option<&'static str> {
         "Import DXF-AAMA / ASTM patterns…" => "Importar patrones DXF-AAMA / ASTM…",
         "Export DXF-AAMA / ASTM patterns…" => "Exportar patrones DXF-AAMA / ASTM…",
         "DXF-AAMA / ASTM patterns…" => "Patrones DXF-AAMA / ASTM…",
+        "Tech pack (PDF)…" => "Ficha técnica (PDF)…",
+        "Export tech pack and bill of materials (PDF)…" => {
+            "Exportar ficha técnica y lista de materiales (PDF)…"
+        }
         "DXF-AAMA / ASTM patterns" => "Patrones DXF-AAMA / ASTM",
         "Import DXF-AAMA / ASTM patterns" => "Importar patrones DXF-AAMA / ASTM",
         "Dialect" => "Dialecto",
