@@ -41,6 +41,7 @@ pub mod gltf_export;
 #[cfg(feature = "desktop")]
 pub mod gpu_vbd;
 pub mod issue_report;
+pub mod live_link;
 pub mod math;
 pub mod measure3d;
 pub mod mesh_import;

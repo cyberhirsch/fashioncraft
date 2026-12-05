@@ -16,3 +16,10 @@ key	Include the avatar	包含虚拟人
 key	There is no avatar to take a rig from	没有可提供骨架的虚拟人
 key	The garment is written in the avatar's rest pose, bound to its bones.	服装以虚拟人的静止姿势写出，并绑定到其骨骼。
 key	The garment is written as it is draped, without bones.	服装按当前悬垂状态写出，不含骨骼。
+# Live Link (File › Export › Unreal Live Link).
+key	Unreal Live Link	Unreal 实时链接
+key	Send to a local port	发送到本地端口
+key	Port	端口
+key	Turn on	开启
+key	Turn off	关闭
+key	Live Link is off.	实时链接已关闭。

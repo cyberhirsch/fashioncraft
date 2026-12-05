@@ -173,6 +173,28 @@ enum Command {
         #[arg(long, requires = "project")]
         skin: bool,
     },
+    /// Publish one Live Link frame of a template (as laid out) or a fitting project (as
+    /// draped): the USD layer and its manifest in a folder and, with --port, to the receivers
+    /// connected to that local port. See docs/live-link.md.
+    LiveLink {
+        input: PathBuf,
+        folder: PathBuf,
+        /// Read a fitting-project v1 JSON: its draped state and fabric images.
+        #[arg(long)]
+        project: bool,
+        /// The layer's name without extension.
+        #[arg(long, default_value = "garment")]
+        name: String,
+        /// Listen on this local port (0 takes a free one) and send the frame to receivers.
+        #[arg(long)]
+        port: Option<u16>,
+        /// Publish once this many receivers have connected.
+        #[arg(long, default_value_t = 0, requires = "port")]
+        wait_receivers: usize,
+        /// Stop waiting for receivers after this many seconds and publish anyway.
+        #[arg(long, default_value_t = 30.)]
+        timeout_s: f64,
+    },
     Simulate {
         template: PathBuf,
         #[arg(long, default_value = "output/template-simulation")]
@@ -595,6 +617,74 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "welded": options.welded(),
                     "level_triangles": levels,
                     "skinned_bones": skeleton.as_ref().map(|s| s.rig.bones.len()),
+                }))?
+            );
+        }
+        Command::LiveLink {
+            input,
+            folder,
+            project,
+            name,
+            port,
+            wait_receivers,
+            timeout_s,
+        } => {
+            use fashioncraft::live_link::{self, LinkConfig, LiveLink, Reason};
+            use std::io::Write;
+            let (template, garment, state, images) = if project {
+                let project = fashioncraft::fitting::FittingProject::load(&input)?;
+                let scene = project.compile()?;
+                let images: Vec<(String, PathBuf)> = project
+                    .image_assets
+                    .iter()
+                    .map(|a| (a.id.clone(), a.path.clone()))
+                    .collect();
+                (
+                    project.template.clone(),
+                    scene.garment.as_ref().clone(),
+                    scene.state,
+                    images,
+                )
+            } else {
+                let template = GarmentTemplate::load(&input)?;
+                let garment = template.compile()?;
+                let state = garment.initial_state.clone();
+                (template, garment, state, vec![])
+            };
+            let mut link = LiveLink::start(LinkConfig {
+                folder: std::path::absolute(&folder)?,
+                name,
+                port,
+            })?;
+            // One line at once, so a script learns the port before any receiver connects.
+            println!("{}", serde_json::to_string(&link.status())?);
+            std::io::stdout().flush()?;
+            let deadline = std::time::Instant::now()
+                + std::time::Duration::try_from_secs_f64(timeout_s).unwrap_or_default();
+            while link.status().receivers < wait_receivers && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let frame = live_link::frame(
+                &fashioncraft::usd_export::UsdScene {
+                    template: &template,
+                    garment: &garment,
+                    state: &state,
+                    images: &images,
+                    avatar: None,
+                    take: None,
+                },
+                Reason::Start,
+            )?;
+            let manifest = link.publish(&frame)?;
+            let status = link.status();
+            // Turning the link off sends the frame to the receivers, then closes the port.
+            drop(link);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "manifest": manifest,
+                    "layer": status.layer,
+                    "receivers": status.receivers,
                 }))?
             );
         }

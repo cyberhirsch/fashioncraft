@@ -132,6 +132,8 @@ mod layout;
 mod library_ui;
 #[path = "atelier/line_springs_ui.rs"]
 mod line_springs_ui;
+#[path = "atelier/live_link_ui.rs"]
+mod live_link_ui;
 #[path = "atelier/measure.rs"]
 mod measure;
 #[path = "atelier/measure3d_ui.rs"]
@@ -1215,6 +1217,7 @@ impl Atelier {
             Id::ExportAlembic => self.export_alembic()?,
             Id::ExportQuadMesh => self.open_quad_export(),
             Id::ExportGameAsset => self.open_game_export(),
+            Id::ToggleLiveLink => self.toggle_live_link()?,
             Id::DraftTshirt => self.authoring.shirt_draft.open = !self.authoring.shirt_draft.open,
             Id::ToggleHistory => self.authoring.history_ui.open = !self.authoring.history_ui.open,
             Id::ToggleAssistant => self.assistant.open = !self.assistant.open,
@@ -2468,6 +2471,7 @@ impl eframe::App for Atelier {
         // Where the toolbar ends: windows such as the Assistant open below it.
         ctx.data_mut(|d| d.insert_temp(egui::Id::new(TOOLBAR_BOTTOM), toolbar_rects.bottom));
         self.animation_tick(&ctx);
+        self.live_link_tick(Some(&ctx));
         let mut changed = false;
         if !palette_blocked {
             settings::window(&ctx, &mut self.settings_open, &mut self.prefs, &mut changed);
@@ -2475,6 +2479,7 @@ impl eframe::App for Atelier {
             self.obj_export_window(&ctx);
             self.quad_export_window(&ctx);
             self.game_export_window(&ctx);
+            self.live_link_window(&ctx);
             self.print_window(&ctx);
             self.shortcuts_window(&ctx);
             self.avatar_maker_window(&ctx);

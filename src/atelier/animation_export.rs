@@ -39,6 +39,7 @@ pub(super) struct Media3d {
     print: PrintDialog,
     pub(super) quad: super::mesh_export_ui::QuadDialog,
     pub(super) game: super::mesh_export_ui::GameDialog,
+    pub(super) link: super::live_link_ui::LinkPanel,
 }
 
 /// The 1:1 pattern print options, kept between saves.

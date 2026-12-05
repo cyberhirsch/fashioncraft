@@ -94,6 +94,7 @@ const FILE: &[Item] = &[
             Run("USD…", C::ExportUsd),
             Run("Quad mesh…", C::ExportQuadMesh),
             Run("Game asset (skin, LODs)…", C::ExportGameAsset),
+            Run("Unreal Live Link", C::ToggleLiveLink),
             Run("Point cache…", C::ExportPointCache),
             Run("MDD cache…", C::ExportMdd),
             Run("MDD cache (Maya/3ds Max)…", C::ExportMddZUp),
@@ -611,6 +612,7 @@ impl Atelier {
             C::PressureMap => self.heat && display.pressure,
             C::BodyComfortMap => display.body_comfort,
             C::ToggleSmartGuides => self.authoring.board.smart_guides,
+            C::ToggleLiveLink => self.authoring.media3d.link.is_on(),
             C::ToggleSnapToGrid => self.authoring.board.snap,
             C::ToggleSnapToPattern => self.authoring.board.snap_pattern,
             C::PinBox | C::PinLasso => {
