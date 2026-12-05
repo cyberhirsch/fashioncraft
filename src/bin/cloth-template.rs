@@ -161,6 +161,17 @@ enum Command {
         /// Write the project's avatar beside the garment.
         #[arg(long, requires = "project")]
         avatar: bool,
+        /// Join each seam's two edges vertex to vertex (one connected mesh).
+        #[arg(long, conflicts_with = "quad_mm")]
+        weld: bool,
+        /// Levels of detail after the full mesh (1 to 4), each with half the triangles of
+        /// the one before; welded. For .glb, .gltf and .fbx.
+        #[arg(long, conflicts_with = "quad_mm")]
+        lods: Option<usize>,
+        /// Skin the garment to the project's avatar rig, stored in its rest pose. For .glb,
+        /// .gltf and .fbx.
+        #[arg(long, requires = "project")]
+        skin: bool,
     },
     Simulate {
         template: PathBuf,
@@ -522,13 +533,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             project,
             quad_mm,
             avatar,
+            weld,
+            lods,
+            skin,
         } => {
-            use fashioncraft::export_mesh::{self, MeshOptions};
-            let options = MeshOptions {
-                retopology: quad_mm.map(|mm| mm / 1000.),
-            };
+            use fashioncraft::export_mesh::{self, MeshOptions, skin::Skeleton};
+            let mut skeleton = None;
             let (template, garment, state, images, body) = if project {
                 let project = fashioncraft::fitting::FittingProject::load(&input)?;
+                if skin {
+                    skeleton = Some(Skeleton::of_project(&project)?);
+                }
                 let scene = project.compile()?;
                 let images: Vec<(String, PathBuf)> = project
                     .image_assets
@@ -553,6 +568,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let state = garment.initial_state.clone();
                 (template, garment, state, vec![], None)
             };
+            let options = MeshOptions {
+                retopology: quad_mm.map(|mm| mm / 1000.),
+                weld,
+                lods: (1..=lods.unwrap_or(0))
+                    .map(|k| 0.5f64.powi(k as i32))
+                    .collect(),
+                skin: skeleton.as_ref(),
+            };
             let scene = export_mesh::Scene {
                 template: &template,
                 garment: &garment,
@@ -562,12 +585,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 take: None,
             };
             let quality = export_mesh::write(&scene, &options, &output)?;
+            let levels = export_mesh::level_triangles(&scene, &options)?;
             println!(
                 "{}",
                 serde_json::to_string_pretty(&serde_json::json!({
                     "output": output,
                     "quad_mm": quad_mm,
                     "mesh": quality,
+                    "welded": options.welded(),
+                    "level_triangles": levels,
+                    "skinned_bones": skeleton.as_ref().map(|s| s.rig.bones.len()),
                 }))?
             );
         }

@@ -93,6 +93,7 @@ const FILE: &[Item] = &[
             Run("Alembic…", C::ExportAlembic),
             Run("USD…", C::ExportUsd),
             Run("Quad mesh…", C::ExportQuadMesh),
+            Run("Game asset (skin, LODs)…", C::ExportGameAsset),
             Run("Point cache…", C::ExportPointCache),
             Run("MDD cache…", C::ExportMdd),
             Run("MDD cache (Maya/3ds Max)…", C::ExportMddZUp),

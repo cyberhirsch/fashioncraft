@@ -65,6 +65,39 @@ Export › Tech pack (PDF)…, `export.tech_pack`, `cloth-template tech-pack`. S
 `docs/tech-pack.md`. Tests: `tests/tech_pack.rs`. **Not done:** cut counts are not multiplied
 into totals, no agent tool, WinAnsi text only. **Not verified:** printed pages were not
 checked by a workshop.
+## Game asset export: skin weights and levels of detail — 4 December 2026
+
+Read [game asset export](game-export.md). None of this existed: the exports wrote separate
+pieces without bones, and only OBJ could weld seams.
+
+- `export_mesh::skin` takes the avatar's bone weights (`src/avatar_rig.rs`, linear blend
+  skinning) for each garment vertex from the nearest point of the posed body, smooths them over
+  the cloth, keeps four bones a vertex summing to one, and finds the garment's rest pose by
+  inverting the blended bone transform, so posing the stored mesh gives the drape back.
+- `export_mesh::lod` thins the welded mesh by quadric edge collapses onto existing vertices.
+  Outline and seam vertices only move along their outline, both sides of a seam together;
+  corners and seam ends do not move; no triangle may turn over in pattern coordinates.
+- glTF writes `skins`, `JOINTS_0`, `WEIGHTS_0`, the pose as an animation named `pose` and the
+  levels through `MSFT_lod`; FBX writes `LimbNode` bones, `Skin`/`Cluster` deformers, a
+  `BindPose` and the levels under a `LodGroup` (`src/fbx_export/game.rs`).
+- `MeshOptions` gained `weld`, `lods` and `skin`. `Default` writes what was written before; a
+  caller that builds the struct literally must now add `..Default::default()`.
+- Reachable from File › Export › Game asset (skin, LODs)… (`export.game_asset`, command 231),
+  the command palette, the agent tool `export_garment` (`skin`, `lods`) and
+  `cloth-template export-mesh --weld --lods N --skin`.
+- `tests/game_export.rs` parses the GLB and the binary FBX it wrote, poses the skeleton by the
+  stored matrices and compares with the drape. On the T-shirt preset,
+  three levels come out at 3,212 / 1,606 / 802 / 402 triangles.
+- Blender 5.2 opened the skinned GLB and FBX once (headless): 104 bones, weights summing to one,
+  the GLB posed by its own `pose` animation within 0.3 µm of the drape, the FBX rest shape
+  within 0.4 µm of the GLB's. This is recorded in the doc page, not automated.
+- **Not done:** weights come from the nearest body point only (no layers, no painting, loose
+  cloth follows the nearest limb); the stored rest shape is not checked for self-intersection;
+  no switching distances for the levels; the quad remesh cannot be welded, thinned or skinned;
+  a take cannot be skinned (refused).
+- **Not verified:** not opened in Unreal, Unity or Godot. No screenshot of the window had been
+  taken when this was committed.
+
 ## Quad mesh export to FBX, USD and glTF — 4 December 2026
 
 Read [quad mesh export](quad-mesh-export.md). Quad retopology (`src/retopology.rs`) already

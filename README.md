@@ -163,7 +163,8 @@ Materials, Avatar, Animation, Render, Display, Settings and Window.
 - **Animation, render and export:** record takes on the GPU or the CPU, with the cloth following a
   walking body; a photoreal GPU path tracer with HDR light and depth of field; export OBJ (with
   welded seams), glTF/GLB, FBX, Alembic, USD/USDZ, PC2 and MDD point caches and OBJ sequences;
-  a quad mesh of the drape for OBJ, FBX, USD and glTF; capture video of the 3D view.
+  a quad mesh of the drape for OBJ, FBX, USD and glTF; a game asset (welded, skinned to the
+  avatar's rig, with levels of detail) as FBX or glTF; capture video of the 3D view.
 - **Workspace:** a dark/light desktop-studio interface: a right-hand dockable drawer with a 36 px
   icon rail and pinnable, flyout or floating panels (`Object browser`, `Property editor`,
   `Body comfort`, `Assistant`, `Avatar`, `Library`, `History`), bidirectional 2D↔3D edge hover

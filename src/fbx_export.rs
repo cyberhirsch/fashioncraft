@@ -21,6 +21,8 @@
 //!
 //! With [`MeshOptions::retopology`] each piece is remeshed as quads along its grain first (see
 //! [`crate::retopology`]); its polygons are then written as they are, quads and triangles.
+//! Welded, with levels of detail or skinned to the avatar's rig, the garment is written for game
+//! engines instead: see the `game` module's text in `fbx_export/game.rs`.
 use crate::{
     avatar::SurfaceMesh,
     avatar_animation::Take,
@@ -34,6 +36,8 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
 };
+
+mod game;
 
 const VERSION: u32 = 7400;
 
@@ -569,6 +573,9 @@ pub fn fbx_with(
     options: &MeshOptions,
     stem: &str,
 ) -> Result<(Vec<u8>, Textures), String> {
+    if options.welded() || options.for_engines() {
+        return game::fbx_game(scene, options, stem);
+    }
     let garment = scene.garment;
     if scene.state.x.len() != garment.mesh.uv.len() {
         return Err("The cloth does not match the garment".into());
@@ -627,80 +634,19 @@ pub fn fbx_with(
                 || format!("fabric_{}", panel.material),
                 |q| q.fabric.clone(),
             );
-        let material_id = match materials.get(&fabric) {
-            Some(m) => *m,
-            None => {
-                let m = id();
-                let appearance = appearances[panel.material].as_ref();
-                let color =
-                    appearance.map_or([0.91, 0.92, 0.94], |a| a.linear_color().map(f64::from));
-                objects.push(material(m, &fabric, color));
-                if let Some(t) = appearance.and_then(|a| a.texture.as_ref()) {
-                    use crate::{garment::appearance::MapSlot, texture_maps as maps};
-                    // Each image is a video clip and a texture linked to one of the material's
-                    // properties, as Blender and Maya read them: the roughness map goes to
-                    // ShininessExponent as roughness, the way Blender writes and reads it.
-                    let mut link = |asset: &str, file: maps::TextureFile, property: &str| {
-                        let name = file.name(stem, asset);
-                        let label = name.trim_start_matches(&format!("{stem}_")).to_string();
-                        let label = label
-                            .rsplit_once('.')
-                            .map_or(label.clone(), |(l, _)| l.into());
-                        let (video, texture) = (id(), id());
-                        objects.push(with(
-                            "Video",
-                            vec![Prop::I64(video), object_name(&label, "Video"), s("Clip")],
-                            vec![
-                                node("Type", vec![s("Clip")]),
-                                node("FileName", vec![s(&name)]),
-                                node("RelativeFilename", vec![s(&name)]),
-                            ],
-                        ));
-                        objects.push(with(
-                            "Texture",
-                            vec![Prop::I64(texture), object_name(&label, "Texture"), s("")],
-                            vec![
-                                node("Type", vec![s("TextureVideoClip")]),
-                                node("Version", vec![Prop::I32(202)]),
-                                node("TextureName", vec![object_name(&label, "Texture")]),
-                                node("Media", vec![object_name(&label, "Video")]),
-                                node("FileName", vec![s(&name)]),
-                                node("RelativeFilename", vec![s(&name)]),
-                            ],
-                        ));
-                        connections.push(connection(video, texture));
-                        connections.push(node(
-                            "C",
-                            vec![s("OP"), Prop::I64(texture), Prop::I64(m), s(property)],
-                        ));
-                        if !textures.iter().any(|(n, _)| *n == name) {
-                            textures.push((name, file));
-                        }
-                        videos += 1;
-                    };
-                    let color = maps::plain(maps::source(scene.images, &t.asset_id)?, false)?;
-                    link(&t.asset_id, color, "DiffuseColor");
-                    let asset = |slot| t.map(slot).unwrap_or_default();
-                    if let Some(file) = maps::opengl_normal(t, scene.images, false)? {
-                        link(asset(MapSlot::Normal), file, "NormalMap");
-                    }
-                    if let Some(file) = maps::grey_roughness(t, scene.images, false, false)? {
-                        link(asset(MapSlot::Roughness), file, "ShininessExponent");
-                    }
-                    for (slot, property) in [
-                        (MapSlot::Metalness, "ReflectionFactor"),
-                        (MapSlot::Opacity, "TransparencyFactor"),
-                        (MapSlot::Displacement, "DisplacementColor"),
-                    ] {
-                        if let Some(file) = maps::grey(t, slot, scene.images, false)? {
-                            link(asset(slot), file, property);
-                        }
-                    }
-                }
-                materials.insert(fabric.clone(), m);
-                m
-            }
-        };
+        let material_id = fabric_material(
+            scene,
+            stem,
+            &appearances,
+            panel.material,
+            &fabric,
+            &mut id,
+            &mut objects,
+            &mut connections,
+            &mut materials,
+            &mut textures,
+            &mut videos,
+        )?;
         let local = &part.vertices;
         let index: HashMap<usize, usize> = local.iter().enumerate().map(|(k, i)| (*i, k)).collect();
         let piece: Vec<Vec<usize>> = part
@@ -776,11 +722,10 @@ pub fn fbx_with(
         geometries += 1;
         avatar_material = 1;
     }
-    let mut animation_objects = 0;
     if let Some((take, _)) = take
         && !channels.is_empty()
     {
-        let curves = take_animation(
+        take_animation(
             &mut objects,
             &mut connections,
             &mut id,
@@ -788,7 +733,6 @@ pub fn fbx_with(
             take.frames.len(),
             take.fps,
         );
-        animation_objects = 2 + curves;
     }
     // The take's frame rate and span, so importers place its keys on its own frames.
     let mut timing = vec![];
@@ -808,42 +752,146 @@ pub fn fbx_with(
             p("TimeSpanStop", "KTime", "Time", "", vec![Prop::I64(end)]),
         ];
     }
-    let count = |kind: &str, n: usize| {
-        with(
-            "ObjectType",
-            vec![s(kind)],
-            vec![node("Count", vec![Prop::I32(n as i32)])],
-        )
-    };
+    let counts = [
+        ("Model", models),
+        ("Geometry", geometries),
+        ("Material", materials.len() + avatar_material),
+        ("Texture", videos),
+        ("Video", videos),
+        ("Deformer", deformers),
+        ("AnimationStack", usize::from(deformers > 0)),
+        ("AnimationLayer", usize::from(deformers > 0)),
+        (
+            "AnimationCurveNode",
+            if deformers > 0 { channels.len() } else { 0 },
+        ),
+        (
+            "AnimationCurve",
+            if deformers > 0 { channels.len() } else { 0 },
+        ),
+    ];
+    Ok((document(objects, connections, &counts, timing), textures))
+}
+
+/// The material of `fabric` (of material slot `slot`), made the first time it is asked for:
+/// its colour, and each of its texture images as a video clip and a texture linked to one of
+/// the material's properties, as Blender and Maya read them (the roughness map goes to
+/// ShininessExponent as roughness, the way Blender writes and reads it).
+#[allow(clippy::too_many_arguments)]
+fn fabric_material(
+    scene: &FbxScene,
+    stem: &str,
+    appearances: &[Option<crate::garment::appearance::FabricAppearance>],
+    slot: usize,
+    fabric: &str,
+    id: &mut impl FnMut() -> i64,
+    objects: &mut Vec<Node>,
+    connections: &mut Vec<Node>,
+    materials: &mut BTreeMap<String, i64>,
+    textures: &mut Textures,
+    videos: &mut usize,
+) -> Result<i64, String> {
+    if let Some(m) = materials.get(fabric) {
+        return Ok(*m);
+    }
+    let m = id();
+    let appearance = appearances[slot].as_ref();
+    let color = appearance.map_or([0.91, 0.92, 0.94], |a| a.linear_color().map(f64::from));
+    objects.push(material(m, fabric, color));
+    if let Some(t) = appearance.and_then(|a| a.texture.as_ref()) {
+        use crate::{garment::appearance::MapSlot, texture_maps as maps};
+        let mut link = |asset: &str, file: maps::TextureFile, property: &str| {
+            let name = file.name(stem, asset);
+            let label = name.trim_start_matches(&format!("{stem}_")).to_string();
+            let label = label
+                .rsplit_once('.')
+                .map_or(label.clone(), |(l, _)| l.into());
+            let (video, texture) = (id(), id());
+            objects.push(with(
+                "Video",
+                vec![Prop::I64(video), object_name(&label, "Video"), s("Clip")],
+                vec![
+                    node("Type", vec![s("Clip")]),
+                    node("FileName", vec![s(&name)]),
+                    node("RelativeFilename", vec![s(&name)]),
+                ],
+            ));
+            objects.push(with(
+                "Texture",
+                vec![Prop::I64(texture), object_name(&label, "Texture"), s("")],
+                vec![
+                    node("Type", vec![s("TextureVideoClip")]),
+                    node("Version", vec![Prop::I32(202)]),
+                    node("TextureName", vec![object_name(&label, "Texture")]),
+                    node("Media", vec![object_name(&label, "Video")]),
+                    node("FileName", vec![s(&name)]),
+                    node("RelativeFilename", vec![s(&name)]),
+                ],
+            ));
+            connections.push(connection(video, texture));
+            connections.push(node(
+                "C",
+                vec![s("OP"), Prop::I64(texture), Prop::I64(m), s(property)],
+            ));
+            if !textures.iter().any(|(n, _)| *n == name) {
+                textures.push((name, file));
+            }
+            *videos += 1;
+        };
+        let color = maps::plain(maps::source(scene.images, &t.asset_id)?, false)?;
+        link(&t.asset_id, color, "DiffuseColor");
+        let asset = |slot| t.map(slot).unwrap_or_default();
+        if let Some(file) = maps::opengl_normal(t, scene.images, false)? {
+            link(asset(MapSlot::Normal), file, "NormalMap");
+        }
+        if let Some(file) = maps::grey_roughness(t, scene.images, false, false)? {
+            link(asset(MapSlot::Roughness), file, "ShininessExponent");
+        }
+        for (slot, property) in [
+            (MapSlot::Metalness, "ReflectionFactor"),
+            (MapSlot::Opacity, "TransparencyFactor"),
+            (MapSlot::Displacement, "DisplacementColor"),
+        ] {
+            if let Some(file) = maps::grey(t, slot, scene.images, false)? {
+                link(asset(slot), file, property);
+            }
+        }
+    }
+    materials.insert(fabric.to_string(), m);
+    Ok(m)
+}
+
+/// The whole file from its objects and connections: the header, the settings (with a take's
+/// `timing`), the definitions counting the objects of each kind in `counts` (kinds without
+/// objects are left out), and the footer.
+fn document(
+    objects: Vec<Node>,
+    connections: Vec<Node>,
+    counts: &[(&str, usize)],
+    timing: Vec<Node>,
+) -> Vec<u8> {
     let mut definitions = vec![
         node("Version", vec![Prop::I32(100)]),
         node(
             "Count",
             vec![Prop::I32(
-                (1 + models
-                    + geometries
-                    + materials.len()
-                    + avatar_material
-                    + 2 * videos
-                    + deformers
-                    + animation_objects) as i32,
+                (1 + counts.iter().map(|(_, n)| *n).sum::<usize>()) as i32,
             )],
         ),
-        count("GlobalSettings", 1),
-        count("Model", models),
-        count("Geometry", geometries),
-        count("Material", materials.len() + avatar_material),
+        with(
+            "ObjectType",
+            vec![s("GlobalSettings")],
+            vec![node("Count", vec![Prop::I32(1)])],
+        ),
     ];
-    if videos > 0 {
-        definitions.push(count("Texture", videos));
-        definitions.push(count("Video", videos));
-    }
-    if deformers > 0 {
-        definitions.push(count("Deformer", deformers));
-        definitions.push(count("AnimationStack", 1));
-        definitions.push(count("AnimationLayer", 1));
-        definitions.push(count("AnimationCurveNode", channels.len()));
-        definitions.push(count("AnimationCurve", channels.len()));
+    for (kind, n) in counts {
+        if *n > 0 {
+            definitions.push(with(
+                "ObjectType",
+                vec![s(kind)],
+                vec![node("Count", vec![Prop::I32(*n as i32)])],
+            ));
+        }
     }
     let top = vec![
         with(
@@ -919,7 +967,7 @@ pub fn fbx_with(
         0xf8, 0x5a, 0x8c, 0x6a, 0xde, 0xf5, 0xd9, 0x7e, 0xec, 0xe9, 0x0c, 0xe3, 0x75, 0x8f, 0x29,
         0x0b,
     ]);
-    Ok((out, textures))
+    out
 }
 
 /// Write `path` and copy the fabric texture images next to it.

@@ -23,9 +23,10 @@ fn shirt() -> (FittingProject, FittingScene) {
     (project, scene)
 }
 
-fn quad_options(size: f64) -> MeshOptions {
+fn quad_options(size: f64) -> MeshOptions<'static> {
     MeshOptions {
         retopology: Some(size),
+        ..Default::default()
     }
 }
 
