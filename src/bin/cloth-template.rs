@@ -207,6 +207,39 @@ enum Command {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+    /// Weave fabric maps from threads (docs/weave-generator.md): base colour, normal,
+    /// roughness, metallic, ambient occlusion and height PNGs in a folder, and what was
+    /// written as JSON. The weave is a JSON spec (--spec) or a built-in example (--example:
+    /// plain, twill, satin, basket, rib, herringbone, diamond_twill, tablet,
+    /// supplementary_weft, variegated). Endless fabric unless --band-mm.
+    /// With --project and --fabric the maps become that fabric's texture; with --project,
+    /// --piece and --edge a band along that edge (needs --band-mm); --save writes the project.
+    Weave {
+        /// Folder for the PNG maps.
+        output: PathBuf,
+        #[arg(long, conflicts_with = "example")]
+        spec: Option<PathBuf>,
+        #[arg(long)]
+        example: Option<String>,
+        /// Weave a band this wide (mm) instead of an endless fabric.
+        #[arg(long)]
+        band_mm: Option<f64>,
+        /// File name stem of the maps.
+        #[arg(long, default_value = "weave")]
+        name: String,
+        /// A fitting-project v1 JSON to apply the weave to.
+        #[arg(long, requires = "save")]
+        project: Option<PathBuf>,
+        #[arg(long, requires = "project", conflicts_with = "piece")]
+        fabric: Option<String>,
+        #[arg(long, requires_all = ["project", "edge", "band_mm"])]
+        piece: Option<String>,
+        #[arg(long, requires = "piece")]
+        edge: Option<String>,
+        /// Where to write the changed project; refuses to overwrite an existing file.
+        #[arg(long, requires = "project")]
+        save: Option<PathBuf>,
+    },
     Simulate {
         template: PathBuf,
         #[arg(long, default_value = "output/template-simulation")]
@@ -221,6 +254,87 @@ enum Command {
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     match Args::parse().command {
+        Command::Weave {
+            output,
+            spec,
+            example,
+            band_mm,
+            name,
+            project,
+            fabric,
+            piece,
+            edge,
+            save,
+        } => {
+            use fashioncraft::garment::woven;
+            let spec: woven::WeaveSpec = match (spec, example) {
+                (Some(path), _) => serde_json::from_str(&fs::read_to_string(path)?)?,
+                (None, Some(kind)) => woven::example(&kind).ok_or_else(|| {
+                    format!("Unknown example {kind}: use {}", woven::EXAMPLES.join(", "))
+                })?,
+                (None, None) => return Err("Give --spec or --example".into()),
+            };
+            let mode = match band_mm {
+                Some(width_mm) => woven::WeaveMode::Band { width_mm },
+                None => woven::WeaveMode::Endless,
+            };
+            let maps = woven::generate(&spec, mode)?;
+            let output = std::path::absolute(&output)?;
+            let written = woven::write_maps(&maps, &output, &woven::file_stem(&name))?;
+            if let (Some(project_path), Some(save)) = (project, save) {
+                if save.exists() {
+                    return Err(format!("{} exists; not overwritten", save.display()).into());
+                }
+                let mut project = fashioncraft::fitting::FittingProject::load(&project_path)?;
+                let assets = woven::MapAssets::register(&written, |path| {
+                    let id = (1..)
+                        .map(|k| format!("woven_{k}"))
+                        .find(|id| !project.image_assets.iter().any(|a| &a.id == id))
+                        .unwrap();
+                    project
+                        .image_assets
+                        .push(fashioncraft::fitting::ImageAsset {
+                            id: id.clone(),
+                            path,
+                        });
+                    id
+                });
+                let command = if let Some(fabric) = fabric {
+                    let appearance = woven::fabric_appearance(
+                        project.template.fabric_appearance.get(&fabric),
+                        &spec,
+                        &maps,
+                        &assets,
+                    );
+                    fashioncraft::authoring::Command::WovenFabric {
+                        fabric,
+                        appearance,
+                        spec: spec.clone(),
+                    }
+                } else if let (Some(piece), Some(edge)) = (piece, edge) {
+                    let id = format!("band_{}", woven::file_stem(&format!("{piece}_{edge}")));
+                    fashioncraft::authoring::Command::WovenBand {
+                        band: woven::WovenBand::new(id, piece, edge, spec.clone(), &maps, assets),
+                    }
+                } else {
+                    return Err("With --project, give --fabric, or --piece and --edge".into());
+                };
+                let edit = fashioncraft::authoring::apply(&project.template, command)?;
+                project.template = edit.template;
+                project.save(&save)?;
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "size_px": maps.size(),
+                    "threads": maps.threads,
+                    "px_per_thread": maps.px_per_thread,
+                    "mm_per_px": maps.mm_per_px,
+                    "repeat_mm": maps.repeat_mm,
+                    "files": written,
+                }))?
+            );
+        }
         Command::Example { output } => {
             let t = GarmentTemplate::two_panel_demo();
             t.compile()?;

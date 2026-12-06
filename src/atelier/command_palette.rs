@@ -275,6 +275,9 @@ fn aliases(id: CommandId) -> &'static str {
         PatternFormulas => {
             "formulas measurements variables parametric constraint expression drafting made to measure"
         }
+        GenerateWeave => {
+            "weave woven generator loom thread warp weft twill satin tablet card band border braid trim brocade gold texture maps"
+        }
         LockSelectedPieces => "lock freeze protect selected piece pattern 2d",
         LockAllPieces => "lock all pieces patterns 2d",
         UnlockAllPieces => "unlock all pieces patterns 2d",

@@ -114,6 +114,17 @@ pub struct DisplayOptions<'a> {
     pub avatar_vertex_colors: Option<&'a [[f32; 3]]>,
     /// Draw the garment as an X-ray wireframe over the avatar (Body comfort view).
     pub xray: Option<XrayOptions<'a>>,
+    /// Woven bands along garment edges, over the fabric's look; `None` draws none.
+    pub woven_bands: Option<WovenBandsDraw<'a>>,
+}
+
+/// Woven bands to draw: the band each triangle shows with its corners' coordinates in it
+/// ([`crate::garment::woven::band_field`]), and each band's images (colour, then its maps in
+/// [`MapSlot::ALL`] order, as [`FabricImages`]).
+#[derive(Clone, Copy, Debug)]
+pub struct WovenBandsDraw<'a> {
+    pub faces: &'a [Option<crate::garment::woven::FaceBand>],
+    pub images: &'a [FabricImages<'a>],
 }
 
 /// The X-ray garment of the body comfort view: a cool ghost of the cloth with its triangle
@@ -264,6 +275,7 @@ impl Default for DisplayOptions<'_> {
             texture_offsets: None,
             avatar_vertex_colors: None,
             xray: None,
+            woven_bands: None,
         }
     }
 }
@@ -435,8 +447,10 @@ pub fn strain_band(strain: f64, max: f64) -> usize {
 /// spacing and contrast (3), fabric texture coordinates, layer (-1 for none) and relief in
 /// metres (4), normal-map and roughness-map layers (-1 for none) (2), metalness-, opacity-,
 /// displacement- and occlusion-map layers (4), metalness and displacement height in metres
-/// and two spare floats (4).
-pub(crate) const VERTEX_FLOATS: usize = 37;
+/// and two spare floats (4), woven band coordinates (along in repeats, across in widths) (2),
+/// and the band's colour, normal, roughness, metalness, occlusion and opacity layers plus
+/// one (0 for none, so zeroed vertices show no band) (6).
+pub(crate) const VERTEX_FLOATS: usize = 45;
 
 /// What a cloth triangle shows besides its colour: the back colour, the material coordinates
 /// of its corners (warp, weft) and the weave parameters.
@@ -454,6 +468,11 @@ struct Surface {
     extra: [f32; 4],
     /// Metalness (where no map gives it), displacement height in metres, spare.
     params: [f32; 4],
+    /// Woven band coordinates of the corners: along the band in repeats, across it in widths.
+    band_uv: [[f32; 2]; 3],
+    /// The band's colour, normal, roughness, metalness, occlusion and opacity layers plus one
+    /// (0 for no band or no such map).
+    band: [f32; 6],
 }
 
 impl Surface {
@@ -467,6 +486,8 @@ impl Surface {
             map: [-1., 0., -1., -1.],
             extra: [-1.; 4],
             params: [0.; 4],
+            band_uv: [[0.; 2]; 3],
+            band: [0.; 6],
         }
     }
 }
@@ -522,6 +543,7 @@ fn avatar_vertices(
         out.extend_from_slice(&map);
         out.extend_from_slice(&[-1.; 6]);
         out.extend_from_slice(&[0.; 4]);
+        out.extend_from_slice(&[0.; 8]);
     };
     let vertices: Vec<Vec3> = avatar.vertices.iter().map(|v| v.as_vec3()).collect();
     let normals = smooth_normals(&vertices, avatar.triangles.iter().copied());
@@ -663,6 +685,8 @@ fn face_surface(
                 0.,
                 0.,
             ],
+            band_uv: [[0.; 2]; 3],
+            band: [0.; 6],
         },
     )
 }
@@ -1224,7 +1248,7 @@ impl Viewport {
             label: Some("xray-garment"),
             source: wgpu::ShaderSource::Wgsl(XRAY_WGSL.into()),
         });
-        let attrs = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x3,2=>Float32x4,3=>Float32x3,4=>Float32,5=>Float32x3,6=>Float32x2,7=>Float32x3,8=>Float32x4,9=>Float32x2,10=>Float32x4,11=>Float32x4];
+        let attrs = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x3,2=>Float32x4,3=>Float32x3,4=>Float32,5=>Float32x3,6=>Float32x2,7=>Float32x3,8=>Float32x4,9=>Float32x2,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4];
         let pipeline = |hidden: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(if hidden {
@@ -1355,7 +1379,7 @@ impl Viewport {
             label: Some("cloth-lit-wireframe"),
             source: wgpu::ShaderSource::Wgsl(include_str!("cloth.wgsl").into()),
         });
-        let attrs = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x3,2=>Float32x4,3=>Float32x3,4=>Float32,5=>Float32x3,6=>Float32x2,7=>Float32x3,8=>Float32x4,9=>Float32x2,10=>Float32x4,11=>Float32x4];
+        let attrs = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x3,2=>Float32x4,3=>Float32x3,4=>Float32,5=>Float32x3,6=>Float32x2,7=>Float32x3,8=>Float32x4,9=>Float32x2,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4];
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(if translucent {
                 "cloth-viewport-translucent"
@@ -1700,16 +1724,37 @@ impl Viewport {
                 all
             })
             .collect();
+        // Woven bands' images follow the fabrics'.
+        let band_images: Vec<[Option<(&GraphicImage, LayerKind)>; 7]> = display
+            .woven_bands
+            .map(|b| b.images)
+            .unwrap_or(&[])
+            .iter()
+            .map(|images| {
+                std::array::from_fn(|k| {
+                    let kind = if k == 0 {
+                        LayerKind::Color
+                    } else {
+                        LayerKind::Data
+                    };
+                    images[k].map(|image| (image, kind))
+                })
+            })
+            .collect();
         let mut layers = self.fabric_maps.update(
             device,
             &self.render_state.queue,
             &self.pipeline.get_bind_group_layout(1),
-            &[stored.as_slice(), &look_images].concat(),
+            &[stored.as_slice(), &band_images, &look_images].concat(),
         );
         let look_layers: Vec<Option<u32>> = layers
-            .split_off(fabric_images.len().min(layers.len()))
+            .split_off((fabric_images.len() + band_images.len()).min(layers.len()))
             .into_iter()
             .map(|l| l[0])
+            .collect();
+        let band_layers: Vec<[Option<u32>; 7]> = layers
+            .split_off(fabric_images.len().min(layers.len()))
+            .into_iter()
             .collect();
         let mut data = Vec::<f32>::new();
         let mut smooth = vec![Vec3::ZERO; state.x.len()];
@@ -1756,10 +1801,13 @@ impl Viewport {
                 data.extend_from_slice(&surface.map);
                 data.extend_from_slice(&surface.extra);
                 data.extend_from_slice(&surface.params);
+                data.extend_from_slice(&surface.band_uv[i]);
+                data.extend_from_slice(&surface.band);
             }
             emitted.set(emitted.get() + 3);
         };
         let mut rims: Vec<ThickFace> = vec![];
+        let plain_look = crate::garment::appearance::FabricAppearance::default();
         for (face, t) in mesh.triangles.iter().enumerate() {
             if display
                 .visible_faces
@@ -1825,6 +1873,11 @@ impl Viewport {
             let appearance = optics
                 .and_then(|values| values.get(t.material))
                 .and_then(Option::as_ref);
+            // A woven band shows on a fabric without a look of its own too.
+            let banded = display
+                .woven_bands
+                .is_some_and(|b| b.faces.get(face).copied().flatten().is_some());
+            let appearance = appearance.or(banded.then_some(&plain_look));
             let (color, roughness) = cloth_surface(
                 appearance,
                 marked_faces.is_some_and(|faces| faces.contains(&face)),
@@ -1852,6 +1905,27 @@ impl Viewport {
                         .and_then(|o| o.get(face).copied())
                         .unwrap_or_default(),
                 )
+            });
+            // A woven band along an edge of the piece, over the fabric's look.
+            let surface = surface.map(|(front, mut s)| {
+                if let Some(band) = display
+                    .woven_bands
+                    .and_then(|b| b.faces.get(face).copied().flatten())
+                    && let Some(l) = band_layers.get(band.band)
+                    && l[0].is_some()
+                {
+                    let code = |k: usize| l[k].map_or(0., |layer| layer as f32 + 1.);
+                    s.band_uv = band.corners;
+                    s.band = [
+                        code(0),
+                        code(image_index(MapSlot::Normal)),
+                        code(image_index(MapSlot::Roughness)),
+                        code(image_index(MapSlot::Metalness)),
+                        code(image_index(MapSlot::Occlusion)),
+                        code(image_index(MapSlot::Opacity)),
+                    ];
+                }
+                (front, s)
             });
             let points = t.vertices.map(|i| state.x[i].as_vec3());
             let normals = t.vertices.map(|i| smooth[i]);
@@ -1930,6 +2004,7 @@ impl Viewport {
                     back: rim_color,
                     uv: corners.map(|c| s.uv[c]),
                     map_uv: corners.map(|c| s.map_uv[c]),
+                    band_uv: corners.map(|c| s.band_uv[c]),
                     ..s
                 })
             };

@@ -80,6 +80,7 @@ impl Atelier {
             "add_trim" => agent_build::add_trim(&self.project.template, args)
                 .and_then(|b| self.apply_build(b)),
             "place_graphic" => self.agent_place_graphic(args),
+            "generate_weave" => self.agent_generate_weave(args),
             "attach_prop_3d" => self.agent_attach_prop(args),
             "add_detail" => self.ready().and_then(|()| {
                 agent_build::add_detail(&self.project.template, args)
@@ -884,6 +885,7 @@ impl Atelier {
             "add_buttons",
             "add_trim",
             "place_graphic",
+            "generate_weave",
             "attach_prop_3d",
             "add_internal_line",
             "bend_segment",

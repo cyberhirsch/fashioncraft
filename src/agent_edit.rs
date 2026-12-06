@@ -39,6 +39,14 @@ const SOURCES: &[&str] = &[
 /// Commands `edit` does not take, and why.
 pub const NOT_OFFERED: &[(&str, &str)] = &[
     (
+        "WovenFabric",
+        "names image assets the weave generator writes; use generate_weave",
+    ),
+    (
+        "WovenBand",
+        "names image assets the weave generator writes; use generate_weave with band_cm",
+    ),
+    (
         "SetUvLayout",
         "made by the UV editor's packing; its name is fixed by the window",
     ),

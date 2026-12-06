@@ -225,6 +225,8 @@ pub fn from_slice_with_options(
         seam_folds: BTreeMap::new(),
         seam_zippers: BTreeMap::new(),
         texture_offsets: BTreeMap::new(),
+        woven_bands: vec![],
+        woven_fabrics: BTreeMap::new(),
         uv_layout: BTreeMap::new(),
         steam: vec![],
         seam_tears: BTreeMap::new(),

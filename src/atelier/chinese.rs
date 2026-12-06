@@ -2120,9 +2120,7 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Add pieces" => "添加裁片",
         "Import SVG patterns…" => "导入 SVG 纸样…",
         "Import Valentina / Seamly2D patterns…" => "导入 Valentina / Seamly2D 纸样…",
-        "Import Valentina / Seamly2D patterns" => "导入 Valentina / Seamly2D 纸样",
         "Import PDF patterns…" => "导入 PDF 纸样…",
-        "Import PDF patterns" => "导入 PDF 纸样",
         "Front view" => "正面视图",
         "Back view" => "背面视图",
         "View of the avatar's right side" => "人台右侧视图",
@@ -3789,6 +3787,8 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "{} faces marked" => "已标记 {} 个面",
         "{} panels · {} seams · units: metres" => "{} 个裁片 · {} 条缝线 · 单位：米",
         "Import SVG patterns" => "导入 SVG 纸样",
+        "Import Valentina / Seamly2D patterns" => "导入 Valentina / Seamly2D 纸样",
+        "Import PDF patterns" => "导入 PDF 纸样",
         "Choose SVG…" => "选择 SVG…",
         "Physical units required · +Y down · no automatic holes or sewing" => {
             "需要物理单位 · +Y 向下 · 不自动生成孔洞或推断缝合"
@@ -4403,6 +4403,103 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
         "Dart height" => "省道高度",
         "Point: across (X)" => "点：横向 (X)",
         "Point: down (Y)" => "点：纵向 (Y)",
+        "Generate weave…" => "生成织物…",
+        "Weave applied to the fabric" => "织纹已应用到面料",
+        "Woven band laid along the edge" => "织带已沿边缘铺设",
+        "threads" => "根纱线",
+        "Weave generator" => "织物生成器",
+        "Woven from threads: each float drawn in its thread's colour, with its relief, roughness and metal. Looks only; the drape is unchanged." => {
+            "由纱线织成：每段浮线按其纱线颜色绘制，并带有起伏、粗糙度和金属度。仅影响外观，不改变悬垂。"
+        }
+        "Start from" => "从此开始",
+        "Endless fabric" => "连续面料",
+        "Band" => "织带",
+        "Width of the band, selvedge to selvedge" => "织带宽度（从布边到布边）",
+        "Density" => "密度",
+        "Threads per centimetre, warp and weft" => "每厘米纱线数（经纱和纬纱）",
+        "Weave draft" => "组织图",
+        "Tablet weaving" => "卡片织",
+        "Supplementary weft" => "附加纬",
+        "S twill" => "S 向斜纹",
+        "Shafts" => "综框数",
+        "Satin move" => "飞数",
+        "Cards, one per line: the warp threads in its four holes (1 is the warp's first colour), and z for Z threading" => {
+            "卡片，每行一张：四个孔中的经纱（1 为经纱的第一种颜色），z 表示 Z 向穿纱"
+        }
+        "Turning" => "转动",
+        "One letter per pick: F forward, B backward" => "每一纬一个字母：F 向前，B 向后",
+        "Pattern: # puts the pattern thread on top, . leaves the ground; rows run across the warp" => {
+            "花纹：# 让花纹纱线浮在上面，. 保留地组织；各行横跨经纱"
+        }
+        "Pattern image…" => "花纹图像…",
+        "A small black-and-white image: one pixel per crossing, black puts the pattern thread on top" => {
+            "一张小的黑白图像：每个交织点一个像素，黑色让花纹纱线浮在上面"
+        }
+        "Pattern thread" => "花纹纱线",
+        "Warp colours" => "经纱颜色",
+        "Weft colours" => "纬纱颜色",
+        "Add a thread to the sequence" => "向序列添加一根纱线",
+        "Add band to selected edge" => "在所选边缘添加织带",
+        "Edge" => "边缘",
+        "Apply to fabric" => "应用到面料",
+        "Select a piece: its fabric gets the weave" => "选择一个裁片：其面料将获得织纹",
+        "Woven bands on this piece" => "此裁片上的织带",
+        "Wool" => "羊毛",
+        "Silk" => "丝",
+        "Gold" => "金线",
+        "Weave the fabric's maps from threads: a draft, warp and weft colours and a density; or a band along an edge" => {
+            "用纱线织出面料贴图：组织图、经纬纱颜色和密度；或沿边缘的织带"
+        }
+        "Woven fabric" => "织造面料",
+        "Woven band" => "织带",
+        "Remove woven band" => "移除织带",
+        "Weaving a fabric" => "正在织造面料",
+        "Thread cover" => "纱线覆盖率",
+        "How much of its spacing a thread fills: low for gauze with holes between the threads, 1 for packed cloth" => {
+            "纱线占其间距的比例：低值为纱线间有孔的薄纱，1 为紧密织物"
+        }
+        "Irregularity" => "不匀度",
+        "Thick and thin places, a wandering thread line and colour that varies along each thread; 0 is machine-even" => {
+            "粗细节、纱线走向的偏移以及沿每根纱线变化的颜色；0 为机器般均匀"
+        }
+        "Variegated yarn" => "段染纱",
+        "Ply colours" => "股线颜色",
+        "Other plies twisted into the thread: the twist shows the colours in turn" => {
+            "捻入纱线的其他股线：捻度依次显示各颜色"
+        }
+        "Dyed colours" => "染色颜色",
+        "Space-dyed thread: these colours follow the thread's own along its length" => {
+            "段染纱线：这些颜色沿纱线长度接在其本色之后"
+        }
+        "Colour length" => "颜色长度",
+        "Plies, dyed colours, thickness, twist, sheen and hairiness of this thread" => {
+            "这根纱线的股线、染色颜色、粗细、捻度、光泽和毛羽"
+        }
+        "Thickness relative to the other threads; a thread is never wider than its spacing" => {
+            "相对于其他纱线的粗细；纱线不会比其间距更宽"
+        }
+        "Thread twist" => "纱线捻度",
+        "How tightly the thread is twisted, relative to its fibre's own twist" => {
+            "纱线加捻的松紧，相对于其纤维本身的捻度"
+        }
+        "S twist" => "S 捻",
+        "Spun the other way round: the ridges lean like the middle of an S, not of a Z" => {
+            "反向纺纱：纹路的倾斜方向如 S 的中段，而不是 Z 的中段"
+        }
+        "In place of the fibre's own" => "代替纤维本身的数值",
+        "Groove depth" => "沟槽深度",
+        "Hairiness" => "毛羽",
+        "Hemp" => "大麻",
+        "Silver" => "银",
+        "Synthetic" => "合成纤维",
+        "Draft grid" => "组织格",
+        "Basket weave" => "方平组织",
+        "Rib weave" => "重平组织",
+        "Herringbone twill" => "人字斜纹",
+        "Diamond twill" => "菱形斜纹",
+        "Draft grid, one repeat: rows are warp threads, columns picks; # lifts the warp over the weft, . leaves the weft on top" => {
+            "组织格，一个循环：行为经纱，列为纬纱；# 使经纱浮在纬纱上，. 使纬纱在上"
+        }
         _ => return None,
     })
 }

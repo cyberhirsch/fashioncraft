@@ -532,6 +532,14 @@ pub struct GarmentTemplate {
     /// piece, in its material coordinates (metres). Looks only.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub texture_offsets: BTreeMap<String, glam::DVec2>,
+    /// Woven bands laid along named boundary edges, recomputed from the rest geometry every
+    /// time they are drawn. Looks only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub woven_bands: Vec<super::woven::WovenBand>,
+    /// What each fabric's generated weave was woven from, by fabric id, to weave it again.
+    /// The maps themselves are in the fabric's texture. Looks only.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub woven_fabrics: BTreeMap<String, super::woven::WeaveSpec>,
     /// Where each piece's island sits in the UV layout used by exports and the baked atlas, by
     /// piece id; pieces without one are placed automatically. Never the look in the editor.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1019,6 +1027,24 @@ impl GarmentTemplate {
             if !self.panels.iter().any(|p| &p.id == id) || !offset.is_finite() {
                 return Err(format!("Texture position on unknown piece {id}"));
             }
+        }
+        for (k, band) in self.woven_bands.iter().enumerate() {
+            band.validate()?;
+            if self.woven_bands[..k].iter().any(|b| b.id == band.id) {
+                return Err(format!("Duplicate woven band id {}", band.id));
+            }
+            if !self.panels.iter().any(|p| p.id == band.panel) {
+                return Err(format!(
+                    "Woven band {} on unknown piece {}",
+                    band.id, band.panel
+                ));
+            }
+        }
+        for (id, spec) in &self.woven_fabrics {
+            if !self.fabrics.iter().any(|f| &f.id == id) {
+                return Err(format!("Woven fabric {id} is not in the template"));
+            }
+            spec.validate()?;
         }
         for (id, placement) in &self.uv_layout {
             if !self.panels.iter().any(|p| &p.id == id) {
@@ -1761,6 +1787,8 @@ impl GarmentTemplate {
             seam_tears: Default::default(),
             seam_strengths: Default::default(),
             texture_offsets: Default::default(),
+            woven_bands: vec![],
+            woven_fabrics: Default::default(),
             uv_layout: Default::default(),
             steam: vec![],
             tacks: vec![],

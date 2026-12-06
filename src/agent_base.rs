@@ -220,6 +220,42 @@ pub fn tools() -> Vec<Tool> {
             true,
         ),
         tool(
+            "generate_weave",
+            "Weave a cloth's look from threads, in one undo step: base colour, normal, \
+             roughness, metalness, occlusion and opacity maps drawn float by float, each thread \
+             with its twist. Without band_cm the weave becomes the endless fabric of the piece's \
+             fabric (every piece cut from it shows it along its grain). With band_cm and segment \
+             it becomes a woven band that wide along that outline segment, following its curve; \
+             bands on segments that meet at a seam continue each other's motif. Give example \
+             (plain, twill, satin, basket, rib, herringbone, diamond_twill, tablet, \
+             supplementary_weft, variegated) or spec: \
+             {threads_per_cm, warp: [thread, …], weft: [thread, …], draft, irregularity 0 to 1 \
+             (slubs and uneven colour, default 0.5), cover 0.5 to 1 (how much of its spacing a \
+             thread fills; under 0.9 the cloth is see-through between threads)}. A thread is \
+             {color_srgb: [r, g, b], fibre: wool|cotton|linen|hemp|silk|synthetic|gold|silver, thickness 0.3 to 2 (relative \
+             to the others), twist 0.25 to 4 (tightness, relative to the fibre's), s_twist, \
+             groove, roughness, metalness and hairiness 0 to 1 (each in place of the fibre's \
+             own), plies: [[r, g, b], …] (other \
+             plies twisted in: a marl), dyed: [[r, g, b], …] and dye_length_mm (space-dyed: \
+             colours following one another along it)}. A draft is {kind: plain} | {kind: twill, \
+             over, under, s} | {kind: satin, shafts, step} | {kind: grid, lift: [\"##..\", …] (rows warps, # = warp on top)} | {kind: tablet, cards: [{holes: [4 \
+             warp indices from 0], z}], turns: \"FFFFBBBB\"} | {kind: supplementary_weft, \
+             pattern: [\"..##..\", …] (# = pattern thread on top; rows across the band), thread}. \
+             Gold and silver threads are metal. Looks only: the drape is unchanged.",
+            object(
+                json!({
+                    "piece": piece,
+                    "segment": segment,
+                    "band_cm": {"type": "number", "minimum": 0.3, "maximum": 30,
+                        "description": "Width of a band along the segment; without it the piece's fabric is woven."},
+                    "example": {"type": "string", "enum": ["plain", "twill", "satin", "basket", "rib", "herringbone", "diamond_twill", "tablet", "supplementary_weft", "variegated"]},
+                    "spec": {"type": "object", "description": "The weave: threads_per_cm, warp, weft and draft."}
+                }),
+                &["piece"],
+            ),
+            true,
+        ),
+        tool(
             "attach_prop_3d",
             "Fix a rigid 3D object on a piece (a speaker, badge, screen, buckle or stud) so it \
              follows the cloth as it drapes, in one undo step. Place it at_cm [x, y] on the \
@@ -845,7 +881,7 @@ pub fn gateway_tools() -> Vec<Tool> {
              their full descriptions and input schemas. Run one with use_tool. They include: \
              move_points, set_segment_length, add_point, add_dart, add_pleats, seam_edit, \
              place_piece, transform_piece, bend_segment, style_line, add_internal_line, \
-             add_buttons, add_trim, place_graphic, attach_prop_3d, pin, grab, trace_on_body, set_fabric_parameters, measure_fabric, \
+             add_buttons, add_trim, place_graphic, generate_weave, attach_prop_3d, pin, grab, trace_on_body, set_fabric_parameters, measure_fabric, \
              set_avatar, set_pose, pose_joints, avatar_maker, grading, size_chart, \
              points_of_measure, measure, simulation_settings, render_settings, render, \
              command_list, select, edit_ops, save_project, export_garment.",
