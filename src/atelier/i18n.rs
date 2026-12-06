@@ -4324,9 +4324,27 @@ fn ux_spanish(text: &str) -> Option<&'static str> {
             "Hilo teñido por tramos: estos colores siguen al del hilo a lo largo de él"
         }
         "Colour length" => "Longitud del color",
-        "Plies of other colours and space-dyed colours" => {
-            "Cabos de otros colores y colores teñidos por tramos"
+        "Plies, dyed colours, thickness, twist, sheen and hairiness of this thread" => {
+            "Cabos, colores teñidos, grosor, torsión, brillo y vellosidad de este hilo"
         }
+        "Thickness relative to the other threads; a thread is never wider than its spacing" => {
+            "Grosor respecto a los demás hilos; un hilo nunca es más ancho que su separación"
+        }
+        "Thread twist" => "Torsión del hilo",
+        "How tightly the thread is twisted, relative to its fibre's own twist" => {
+            "Cuánto está retorcido el hilo, respecto a la torsión propia de su fibra"
+        }
+        "S twist" => "Torsión en S",
+        "Spun the other way round: the ridges lean like the middle of an S, not of a Z" => {
+            "Hilado al revés: las estrías se inclinan como el centro de una S, no de una Z"
+        }
+        "In place of the fibre's own" => "En lugar de lo propio de la fibra",
+        "Groove depth" => "Profundidad de las estrías",
+        "Hairiness" => "Vellosidad",
+        "Cotton" => "Algodón",
+        "Hemp" => "Cáñamo",
+        "Silver" => "Plata",
+        "Synthetic" => "Sintético",
         "Thread cover" => "Cobertura del hilo",
         "How much of its spacing a thread fills: low for gauze with holes between the threads, 1 for packed cloth" => {
             "Cuánto de su separación llena un hilo: bajo para gasa con huecos entre los hilos, 1 para tela tupida"

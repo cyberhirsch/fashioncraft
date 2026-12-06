@@ -4,8 +4,9 @@
 
 `garment::woven` weaves a fabric's maps from threads (density, warp and weft colour sequences,
 and a draft: plain, twill, satin, tablet weaving or a supplementary weft from a small pattern;
-gold threads are metal; threads show their twist, slubs, and may be plied in several colours
-or space-dyed): base colour, normal, roughness, metalness, occlusion, height and opacity, as
+gold and silver threads are metal; threads show their twist, slubs, fibre streaks, soft fibrous edges and stray
+hairs, set their own thickness, twist, roughness, metalness and hairiness, and may be plied
+in several colours or space-dyed): base colour, normal, roughness, metalness, occlusion, height and opacity, as
 an endless tile or as a band of a set width with two selvedges. `GarmentTemplate::woven_bands`
 lays bands along named boundary edges; `woven::band_field` works out their coordinates from the
 rest geometry (distance to the edge, arc length along it, phase carried on across seams and

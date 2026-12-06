@@ -657,7 +657,7 @@ fn thread_row(
 ) {
     ui.color_edit_button_srgb(&mut thread.color_srgb);
     egui::ComboBox::from_id_salt(ui.next_auto_id())
-        .width(60.)
+        .width(72.)
         .selected_text(i18n::tr(lang, thread.fibre.label()))
         .show_ui(ui, |ui| {
             for fibre in Fibre::ALL {
@@ -706,11 +706,53 @@ fn thread_row(
                     .suffix(" mm"),
             );
         }
+        ui.separator();
+        ui.add(
+            egui::Slider::new(&mut thread.thickness, woven::THREAD_THICKNESS)
+                .text(i18n::tr(lang, "Thickness")),
+        )
+        .on_hover_text(i18n::tr(
+            lang,
+            "Thickness relative to the other threads; a thread is never wider than its spacing",
+        ));
+        ui.add(
+            egui::Slider::new(&mut thread.twist, woven::THREAD_TWIST)
+                .logarithmic(true)
+                .text(i18n::tr(lang, "Thread twist")),
+        )
+        .on_hover_text(i18n::tr(
+            lang,
+            "How tightly the thread is twisted, relative to its fibre's own twist",
+        ));
+        ui.checkbox(&mut thread.s_twist, i18n::tr(lang, "S twist"))
+            .on_hover_text(i18n::tr(
+                lang,
+                "Spun the other way round: the ridges lean like the middle of an S, not of a Z",
+            ));
+        ui.label(i18n::tr(lang, "In place of the fibre's own"));
+        let fibre = thread.fibre;
+        for (title, value, own) in [
+            ("Groove depth", &mut thread.groove, fibre.twist().1),
+            ("Roughness", &mut thread.roughness, fibre.roughness()),
+            ("Metalness", &mut thread.metalness, fibre.metalness()),
+            ("Hairiness", &mut thread.hairiness, fibre.hairiness()),
+        ] {
+            ui.horizontal(|ui| {
+                let mut set = value.is_some();
+                ui.checkbox(&mut set, "");
+                let mut v = value.unwrap_or(own);
+                ui.add_enabled(
+                    set,
+                    egui::Slider::new(&mut v, 0.0..=1.0).text(i18n::tr(lang, title)),
+                );
+                *value = set.then_some(v);
+            });
+        }
     })
     .response
     .on_hover_text(i18n::tr(
         lang,
-        "Plies of other colours and space-dyed colours",
+        "Plies, dyed colours, thickness, twist, sheen and hairiness of this thread",
     ));
     if let Some((drop, k)) = drop
         && ui.small_button("×").clicked()

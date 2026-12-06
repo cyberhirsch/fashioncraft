@@ -4472,7 +4472,26 @@ pub(super) fn chinese(text: &str) -> Option<&'static str> {
             "段染纱线：这些颜色沿纱线长度接在其本色之后"
         }
         "Colour length" => "颜色长度",
-        "Plies of other colours and space-dyed colours" => "其他颜色的股线和段染颜色",
+        "Plies, dyed colours, thickness, twist, sheen and hairiness of this thread" => {
+            "这根纱线的股线、染色颜色、粗细、捻度、光泽和毛羽"
+        }
+        "Thickness relative to the other threads; a thread is never wider than its spacing" => {
+            "相对于其他纱线的粗细；纱线不会比其间距更宽"
+        }
+        "Thread twist" => "纱线捻度",
+        "How tightly the thread is twisted, relative to its fibre's own twist" => {
+            "纱线加捻的松紧，相对于其纤维本身的捻度"
+        }
+        "S twist" => "S 捻",
+        "Spun the other way round: the ridges lean like the middle of an S, not of a Z" => {
+            "反向纺纱：纹路的倾斜方向如 S 的中段，而不是 Z 的中段"
+        }
+        "In place of the fibre's own" => "代替纤维本身的数值",
+        "Groove depth" => "沟槽深度",
+        "Hairiness" => "毛羽",
+        "Hemp" => "大麻",
+        "Silver" => "银",
+        "Synthetic" => "合成纤维",
         "Draft grid" => "组织格",
         "Basket weave" => "方平组织",
         "Rib weave" => "重平组织",

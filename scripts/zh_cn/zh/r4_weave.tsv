@@ -49,7 +49,18 @@ key	Other plies twisted into the thread: the twist shows the colours in turn	捻
 key	Dyed colours	染色颜色
 key	Space-dyed thread: these colours follow the thread's own along its length	段染纱线：这些颜色沿纱线长度接在其本色之后
 key	Colour length	颜色长度
-key	Plies of other colours and space-dyed colours	其他颜色的股线和段染颜色
+key	Plies, dyed colours, thickness, twist, sheen and hairiness of this thread	这根纱线的股线、染色颜色、粗细、捻度、光泽和毛羽
+key	Thickness relative to the other threads; a thread is never wider than its spacing	相对于其他纱线的粗细；纱线不会比其间距更宽
+key	Thread twist	纱线捻度
+key	How tightly the thread is twisted, relative to its fibre's own twist	纱线加捻的松紧，相对于其纤维本身的捻度
+key	S twist	S 捻
+key	Spun the other way round: the ridges lean like the middle of an S, not of a Z	反向纺纱：纹路的倾斜方向如 S 的中段，而不是 Z 的中段
+key	In place of the fibre's own	代替纤维本身的数值
+key	Groove depth	沟槽深度
+key	Hairiness	毛羽
+key	Hemp	大麻
+key	Silver	银
+key	Synthetic	合成纤维
 key	Draft grid	组织格
 key	Basket weave	方平组织
 key	Rib weave	重平组织

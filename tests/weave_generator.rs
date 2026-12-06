@@ -57,8 +57,24 @@ fn woven(spec: &WeaveSpec, mode: WeaveMode, name: &str) -> (woven::WovenMaps, Wr
     (maps, written, read)
 }
 
+/// Wool without its stray hairs, for tests that read single pixels.
 fn wool(rgb: [u8; 3]) -> Thread {
-    Thread::new(rgb, Fibre::Wool)
+    bare(Thread::new(rgb, Fibre::Wool))
+}
+
+fn bare(thread: Thread) -> Thread {
+    Thread {
+        hairiness: Some(0.),
+        ..thread
+    }
+}
+
+/// A spec with every thread's stray hairs taken off.
+fn hairless(mut spec: WeaveSpec) -> WeaveSpec {
+    for thread in spec.warp.iter_mut().chain(&mut spec.weft) {
+        thread.hairiness = Some(0.);
+    }
+    spec
 }
 
 /// Mean absolute difference between an image and itself shifted `dx` pixels along x (wrapping).
@@ -89,11 +105,22 @@ fn an_endless_tile_is_one_period_of_the_draft_and_the_colour_sequences() {
             wool([160, 30, 30]),
         ],
         draft: Draft::Plain,
-        irregularity: 0.5,
+        irregularity: 0.,
         cover: 0.94,
     };
     let (maps, _, read) = woven(&spec, WeaveMode::Endless, "tile");
     assert_eq!(maps.threads, [6, 2]);
+    // An uneven weave takes the repeat until it spans 32 threads each way.
+    let uneven = WeaveSpec {
+        irregularity: 0.5,
+        ..spec.clone()
+    };
+    assert_eq!(
+        woven::generate(&uneven, WeaveMode::Endless)
+            .unwrap()
+            .threads,
+        [36, 32]
+    );
     // 15 threads/cm is a 0.667 mm pitch: 0.1 mm a pixel would be 7 pixels a thread, and the
     // twist needs 12.
     assert_eq!(maps.px_per_thread, 12);
@@ -150,7 +177,7 @@ fn twill_and_satin_repeat_over_their_shafts() {
         warp: vec![wool([30, 50, 110])],
         weft: vec![wool([230, 220, 200])],
         draft,
-        irregularity: 0.5,
+        irregularity: 0.,
         cover: 0.94,
     };
     let (twill, _, read) = woven(
@@ -195,7 +222,7 @@ fn twill_and_satin_repeat_over_their_shafts() {
 
 #[test]
 fn a_band_is_its_width_times_the_density_in_threads_with_two_selvedges() {
-    let spec = woven::example("supplementary_weft").unwrap();
+    let spec = hairless(woven::example("supplementary_weft").unwrap());
     assert_eq!(spec.threads_per_cm, 15.);
     let (maps, _, read) = woven(&spec, WeaveMode::Band { width_mm: 30. }, "band");
     // 3 cm at 15 threads/cm: 45 warp threads, each 12 pixels.
@@ -204,9 +231,10 @@ fn a_band_is_its_width_times_the_density_in_threads_with_two_selvedges() {
     assert_eq!(h, 45 * maps.px_per_thread);
     assert!((f64::from(h) * maps.mm_per_px - 30.).abs() < 1e-9);
     assert!((maps.repeat_mm[1] - 30.).abs() < 1e-9);
-    // It repeats along its length over the pattern (16 picks; even, so the ground fits).
-    assert_eq!(maps.threads[0], 16);
-    assert_eq!(w, 16 * maps.px_per_thread);
+    // It repeats along its length over the pattern (16 picks; even, so the ground fits),
+    // taken twice because the weave is uneven.
+    assert_eq!(maps.threads[0], 32);
+    assert_eq!(w, 32 * maps.px_per_thread);
     // Selvedges: the relief falls away at both long edges, where the weft turns…
     let row_mean = |y: u32| {
         (0..w)
@@ -249,7 +277,7 @@ fn a_band_is_its_width_times_the_density_in_threads_with_two_selvedges() {
 
 #[test]
 fn gold_floats_are_metal_and_glossy_and_wool_is_neither() {
-    let spec = woven::example("supplementary_weft").unwrap();
+    let spec = hairless(woven::example("supplementary_weft").unwrap());
     let Draft::SupplementaryWeft { pattern, thread } = &spec.draft else {
         panic!("the example is a supplementary weft");
     };
@@ -277,9 +305,7 @@ fn gold_floats_are_metal_and_glossy_and_wool_is_neither() {
         }
     }
     assert!(gold > 40 && wool_px > 40);
-    // Metalness is all or nothing, and ends of floats are darker in the occlusion map than
-    // their middles.
-    assert!(read.metalness.pixels().all(|p| p[0] == 0 || p[0] == 255));
+    // Ends of floats are darker in the occlusion map than their middles.
     let top = read.occlusion.pixels().map(|p| p[0]).max().unwrap();
     let low = read.occlusion.pixels().map(|p| p[0]).min().unwrap();
     assert!(top > 230 && low < 110, "{low}..{top}");
@@ -310,7 +336,7 @@ fn tablet_cards_show_their_holes_in_turn_and_come_back_round() {
         cover: 0.94,
     };
     let (maps, _, read) = woven(&spec, WeaveMode::Band { width_mm: 6. }, "tablet");
-    assert_eq!(maps.threads, [12, 6]);
+    assert_eq!(maps.threads, [36, 6]);
     let ppt = maps.px_per_thread;
     // Card 0 (second cord: the first is a selvedge, also card 0) shows holes 1, 2, 3, 0, …:
     // red, cream, cream, red.
@@ -736,7 +762,10 @@ fn irregular_threads_have_slubs_and_an_even_weave_has_none() {
     let cover_of = |name: &str, irregularity: f64| -> Vec<f64> {
         let (maps, _, read) = woven(&spec(irregularity), WeaveMode::Endless, name);
         let ppt = maps.px_per_thread;
-        assert_eq!(maps.threads, [8, 8]);
+        assert_eq!(
+            maps.threads,
+            if irregularity > 0. { [32, 32] } else { [8, 8] }
+        );
         (0..64)
             .map(|k| {
                 let (p, w) = (k % 8, k / 8);
@@ -784,8 +813,8 @@ fn an_open_weave_has_holes_in_its_opacity_map_and_a_packed_one_has_none() {
     };
     let holes = |name: &str, cover: f64| -> (f64, Read) {
         let (_, _, read) = woven(&spec(cover), WeaveMode::Endless, name);
-        assert!(read.opacity.pixels().all(|p| p[0] == 0 || p[0] == 255));
-        let open = read.opacity.pixels().filter(|p| p[0] == 0).count() as f64;
+        // A thread's edge is soft, so a pixel is open where less than half of it is covered.
+        let open = read.opacity.pixels().filter(|p| p[0] < 128).count() as f64;
         (
             open / f64::from(read.opacity.width() * read.opacity.height()),
             read,
@@ -867,13 +896,13 @@ fn a_space_dyed_plied_thread_changes_colour_along_its_length_and_ply_by_ply() {
     // A thread that is only plied (a marl) shows its plies' colours side by side on a float.
     let marl = WeaveSpec {
         threads_per_cm: 5.,
-        warp: vec![Thread::variegated(
+        warp: vec![bare(Thread::variegated(
             [20, 20, 20],
             Fibre::Wool,
             vec![[240, 240, 240]],
             vec![],
             40.,
-        )],
+        ))],
         weft: vec![wool([120, 120, 120])],
         draft: Draft::Satin { shafts: 8, step: 3 },
         irregularity: 0.,
@@ -915,7 +944,7 @@ fn a_draft_grid_weaves_any_lift_pattern_and_the_presets_are_grids() {
         warp: vec![wool([230, 220, 200])],
         weft: vec![wool([30, 40, 110])],
         draft,
-        irregularity: 0.3,
+        irregularity: 0.,
         cover: 0.9,
     };
     let grid = |rows: &[&str]| Draft::Grid {
@@ -935,6 +964,11 @@ fn a_draft_grid_weaves_any_lift_pattern_and_the_presets_are_grids() {
     let check = |name: &str, spec: &WeaveSpec| {
         let Draft::Grid { lift } = &spec.draft else {
             panic!("{name} is a draft grid");
+        };
+        // Even and hairless, the tile is one repeat of the grid.
+        let spec = &WeaveSpec {
+            irregularity: 0.,
+            ..hairless(spec.clone())
         };
         let (maps, _, read) = woven(spec, WeaveMode::Endless, name);
         assert_eq!(maps.threads, [lift[0].len(), lift.len()], "{name}");
@@ -998,4 +1032,217 @@ fn a_draft_grid_weaves_any_lift_pattern_and_the_presets_are_grids() {
             "{kind}"
         );
     }
+}
+
+#[test]
+fn a_thread_sets_its_own_thickness_twist_and_sheen() {
+    let cloth = |thread: Thread, cover: f64| WeaveSpec {
+        threads_per_cm: 5.,
+        warp: vec![thread.clone()],
+        weft: vec![thread],
+        draft: Draft::Plain,
+        irregularity: 0.,
+        cover,
+    };
+    let plain = wool([200, 190, 170]);
+    // A thick thread covers more of an open cloth than a thin one.
+    let open = |name: &str, thickness: f64| -> f64 {
+        let thread = Thread {
+            thickness,
+            ..plain.clone()
+        };
+        let (_, _, read) = woven(&cloth(thread, 0.6), WeaveMode::Endless, name);
+        read.opacity.pixels().filter(|p| p[0] < 128).count() as f64
+            / f64::from(read.opacity.width() * read.opacity.height())
+    };
+    let (thin, normal, thick) = (open("thin", 0.5), open("normal", 1.), open("thick", 1.5));
+    assert!(
+        thin > normal + 0.1 && normal > thick + 0.1,
+        "{thin} {normal} {thick}"
+    );
+    // The ridges of a Z twist lean like `/`, those of an S twist like `\`: the height
+    // changes less along the ridges than across them.
+    let lean = |name: &str, s_twist: bool| -> f64 {
+        let thread = Thread {
+            s_twist,
+            ..plain.clone()
+        };
+        let (_, _, read) = woven(&cloth(thread, 1.), WeaveMode::Endless, name);
+        let (w, h) = read.height.dimensions();
+        let at = |x: u32, y: u32| f64::from(read.height.get_pixel(x % w, y % h)[0]);
+        let (mut rising, mut falling) = (0., 0.);
+        for y in 0..h {
+            for x in 0..w {
+                rising += (at(x, y + 1) - at(x + 1, y)).abs();
+                falling += (at(x, y) - at(x + 1, y + 1)).abs();
+            }
+        }
+        rising / falling
+    };
+    let (z, s) = (lean("z", false), lean("s", true));
+    assert!(z < 0.9 && s > 1.1, "{z} {s}");
+    // A tighter twist has more grooves along the thread.
+    let grooves = |name: &str, twist: f64| -> f64 {
+        let thread = Thread {
+            twist,
+            ..plain.clone()
+        };
+        let (maps, _, read) = woven(&cloth(thread, 1.), WeaveMode::Endless, name);
+        let y = maps.px_per_thread / 2;
+        let w = read.height.width();
+        (0..w)
+            .map(|x| {
+                (f64::from(read.height.get_pixel(x, y)[0])
+                    - f64::from(read.height.get_pixel((x + 1) % w, y)[0]))
+                .abs()
+            })
+            .sum::<f64>()
+            / f64::from(w)
+    };
+    let (loose, tight) = (grooves("loose", 0.5), grooves("tight", 2.));
+    assert!(tight > 1.3 * loose, "{tight} vs {loose}");
+    // No grooves at all: the thread is smooth along its length but for its rise and fall.
+    let smooth = Thread {
+        groove: Some(0.),
+        ..plain.clone()
+    };
+    let (maps, _, read) = woven(&cloth(smooth, 1.), WeaveMode::Endless, "smooth");
+    let y = maps.px_per_thread / 2;
+    let steps = (0..read.height.width() - 1)
+        .map(|x| {
+            (i32::from(read.height.get_pixel(x, y)[0])
+                - i32::from(read.height.get_pixel(x + 1, y)[0]))
+            .abs()
+        })
+        .max()
+        .unwrap();
+    assert!(f64::from(steps) < 0.6 * 255., "{steps}");
+    assert!(grooves("smooth-again", 1.) > 0.);
+    // A thread's own roughness and metalness replace its fibre's.
+    let foil = Thread {
+        roughness: Some(0.1),
+        metalness: Some(1.),
+        ..plain.clone()
+    };
+    let (_, _, read) = woven(&cloth(foil, 1.), WeaveMode::Endless, "foil");
+    assert!(read.metalness.pixels().all(|p| p[0] == 255));
+    assert!(read.roughness.pixels().all(|p| p[0] < 40));
+    // Silver is metal like gold; cotton is not, and is rougher than silk.
+    let fibre = |name: &str, fibre: Fibre| {
+        let (_, _, read) = woven(
+            &cloth(bare(Thread::new([200, 200, 205], fibre)), 1.),
+            WeaveMode::Endless,
+            name,
+        );
+        (
+            read.metalness.get_pixel(3, 3)[0],
+            read.roughness.get_pixel(3, 3)[0],
+        )
+    };
+    let (silver, cotton, silk) = (
+        fibre("silver", Fibre::Silver),
+        fibre("cotton", Fibre::Cotton),
+        fibre("silk", Fibre::Silk),
+    );
+    assert_eq!((silver.0, cotton.0), (255, 0));
+    assert!(
+        silver.1 < 100 && cotton.1 > silk.1 + 50,
+        "{silver:?} {cotton:?} {silk:?}"
+    );
+    // The settings are saved with the thread, and only when they are set.
+    let set = Thread {
+        thickness: 1.4,
+        s_twist: true,
+        hairiness: Some(0.2),
+        ..Thread::new([1, 2, 3], Fibre::Hemp)
+    };
+    let json = serde_json::to_string(&set).unwrap();
+    assert_eq!(serde_json::from_str::<Thread>(&json).unwrap(), set);
+    assert!(
+        !serde_json::to_string(&Thread::new([1, 2, 3], Fibre::Wool))
+            .unwrap()
+            .contains("thickness")
+    );
+    // Out of range is refused.
+    let wide = Thread {
+        thickness: 3.,
+        ..plain.clone()
+    };
+    assert!(woven::generate(&cloth(wide, 0.8), WeaveMode::Endless).is_err());
+}
+
+#[test]
+fn hairy_threads_have_stray_fibres_and_bare_ones_have_none() {
+    let cloth = |thread: Thread| WeaveSpec {
+        threads_per_cm: 5.,
+        warp: vec![thread.clone()],
+        weft: vec![thread],
+        draft: Draft::Plain,
+        irregularity: 0.,
+        cover: 0.6,
+    };
+    // Hairs lie across the holes of an open cloth: something in the middle of a hole, where
+    // neither a thread nor the fringe of fibres at its edge reaches.
+    let hairs = |name: &str, thread: Thread| -> (usize, [usize; 2], Read) {
+        let (maps, _, read) = woven(&cloth(thread), WeaveMode::Endless, name);
+        let ppt = maps.px_per_thread;
+        let mid = |v: u32| (f64::from(v % ppt) + 0.5) / f64::from(ppt);
+        let in_hole = |v: u32| (mid(v) - 0.5).abs() > 0.46;
+        (
+            read.opacity
+                .enumerate_pixels()
+                .filter(|(x, y, p)| in_hole(*x) && in_hole(*y) && p[0] != 0)
+                .count(),
+            maps.threads,
+            read,
+        )
+    };
+    let (wool_hairs, threads, read) = hairs("hairy", Thread::new([200, 190, 170], Fibre::Wool));
+    // A hairy weave's tile spans 32 threads, so that its hairs do not come round every two.
+    assert_eq!(threads, [woven::UNEVEN_TILE_THREADS; 2]);
+    assert!(wool_hairs > 100, "{wool_hairs}");
+    // The fibres at a hairy thread's edge make it soft: many partly covered pixels, far more
+    // than the one soft pixel at the edge of a filament.
+    let soft = |read: &Read| {
+        read.opacity
+            .pixels()
+            .filter(|p| p[0] > 16 && p[0] < 240)
+            .count() as f64
+            / f64::from(read.opacity.width() * read.opacity.height())
+    };
+    let wool_soft = soft(&read);
+    // A hair stands a little proud of the hole it crosses.
+    assert!(
+        read.opacity
+            .enumerate_pixels()
+            .filter(|(_, _, p)| p[0] > 64 && p[0] != 255)
+            .all(|(x, y, _)| read.height.get_pixel(x, y)[0] > 0)
+    );
+    // The tile still joins itself.
+    let (w, h) = read.height.dimensions();
+    let at = |x: u32, y: u32| i32::from(read.height.get_pixel(x % w, y % h)[0]);
+    let inside = (0..h)
+        .flat_map(|y| (0..w - 1).map(move |x| (x, y)))
+        .map(|(x, y)| (at(x, y) - at(x + 1, y)).abs())
+        .max()
+        .unwrap();
+    let wrap = (0..h)
+        .map(|y| (at(w - 1, y) - at(0, y)).abs())
+        .max()
+        .unwrap();
+    assert!(wrap <= inside, "{wrap} vs {inside}");
+    // A filament has none, and neither has wool whose hairiness is set to nothing; silk has
+    // far fewer than wool, for the same length of thread.
+    let (none, threads, bare) = hairs("filament", Thread::new([200, 190, 170], Fibre::Synthetic));
+    assert_eq!((none, threads), (0, [2, 2]));
+    assert!(
+        wool_soft > 2. * soft(&bare),
+        "{wool_soft} vs {}",
+        soft(&bare)
+    );
+    let (none, _, _) = hairs("shorn", wool([200, 190, 170]));
+    assert_eq!(none, 0);
+    let (silk_hairs, threads, _) = hairs("silk-hairs", Thread::new([200, 190, 170], Fibre::Silk));
+    assert_eq!(threads, [woven::UNEVEN_TILE_THREADS; 2]);
+    assert!(silk_hairs * 5 < wool_hairs, "{silk_hairs} vs {wool_hairs}");
 }

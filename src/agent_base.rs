@@ -232,13 +232,16 @@ pub fn tools() -> Vec<Tool> {
              {threads_per_cm, warp: [thread, …], weft: [thread, …], draft, irregularity 0 to 1 \
              (slubs and uneven colour, default 0.5), cover 0.5 to 1 (how much of its spacing a \
              thread fills; under 0.9 the cloth is see-through between threads)}. A thread is \
-             {color_srgb: [r, g, b], fibre: wool|linen|silk|gold, plies: [[r, g, b], …] (other \
+             {color_srgb: [r, g, b], fibre: wool|cotton|linen|hemp|silk|synthetic|gold|silver, thickness 0.3 to 2 (relative \
+             to the others), twist 0.25 to 4 (tightness, relative to the fibre's), s_twist, \
+             groove, roughness, metalness and hairiness 0 to 1 (each in place of the fibre's \
+             own), plies: [[r, g, b], …] (other \
              plies twisted in: a marl), dyed: [[r, g, b], …] and dye_length_mm (space-dyed: \
              colours following one another along it)}. A draft is {kind: plain} | {kind: twill, \
              over, under, s} | {kind: satin, shafts, step} | {kind: grid, lift: [\"##..\", …] (rows warps, # = warp on top)} | {kind: tablet, cards: [{holes: [4 \
              warp indices from 0], z}], turns: \"FFFFBBBB\"} | {kind: supplementary_weft, \
              pattern: [\"..##..\", …] (# = pattern thread on top; rows across the band), thread}. \
-             Gold threads are metal. Looks only: the drape is unchanged.",
+             Gold and silver threads are metal. Looks only: the drape is unchanged.",
             object(
                 json!({
                     "piece": piece,

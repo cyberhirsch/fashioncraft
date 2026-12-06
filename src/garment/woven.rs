@@ -33,7 +33,8 @@ pub const THREADS_PER_CM: std::ops::RangeInclusive<f64> = 2.0..=60.0;
 /// Band widths the generator accepts, mm.
 pub const BAND_WIDTH_MM: std::ops::RangeInclusive<f64> = 3.0..=300.0;
 
-/// What a thread is spun from: it sets the roughness and the metalness of its floats.
+/// What a thread is spun from: it sets the roughness, the metalness and the twist of the
+/// thread, each of which a thread may also set for itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Fibre {
@@ -43,16 +44,35 @@ pub enum Fibre {
     Silk,
     /// Metal thread (gold): metalness 1 and low roughness.
     Gold,
+    Cotton,
+    Hemp,
+    /// Metal thread, like gold; give it a pale grey colour.
+    Silver,
+    /// Smooth man-made filament (polyester, nylon): hardly any twist to see, a soft sheen.
+    Synthetic,
 }
 
 impl Fibre {
-    pub const ALL: [Self; 4] = [Self::Wool, Self::Linen, Self::Silk, Self::Gold];
+    pub const ALL: [Self; 8] = [
+        Self::Wool,
+        Self::Cotton,
+        Self::Linen,
+        Self::Hemp,
+        Self::Silk,
+        Self::Synthetic,
+        Self::Gold,
+        Self::Silver,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Wool => "Wool",
             Self::Linen => "Linen",
             Self::Silk => "Silk",
             Self::Gold => "Gold",
+            Self::Cotton => "Cotton",
+            Self::Hemp => "Hemp",
+            Self::Silver => "Silver",
+            Self::Synthetic => "Synthetic",
         }
     }
     /// Perceptual roughness of a float of this fibre.
@@ -62,6 +82,10 @@ impl Fibre {
             Self::Linen => 0.72,
             Self::Silk => 0.42,
             Self::Gold => 0.26,
+            Self::Cotton => 0.8,
+            Self::Hemp => 0.78,
+            Self::Silver => 0.3,
+            Self::Synthetic => 0.5,
         }
     }
     /// Length of one turn of the thread's twist, in thread pitches, and how deep the grooves
@@ -72,11 +96,30 @@ impl Fibre {
             Self::Wool => (0.62, 0.55),
             Self::Linen => (0.8, 0.45),
             Self::Silk => (0.45, 0.22),
-            Self::Gold => (0.4, 0.5),
+            Self::Gold | Self::Silver => (0.4, 0.5),
+            Self::Cotton => (0.55, 0.4),
+            Self::Hemp => (0.9, 0.5),
+            Self::Synthetic => (0.5, 0.15),
+        }
+    }
+    /// How hairy a thread of this fibre is, 0 (a bare filament) to 1: the stray fibres that
+    /// stand off it and the streaks of the fibres along it.
+    pub fn hairiness(self) -> f64 {
+        match self {
+            Self::Wool => 1.,
+            Self::Hemp => 0.6,
+            Self::Cotton => 0.5,
+            Self::Linen => 0.3,
+            Self::Silk => 0.06,
+            Self::Synthetic | Self::Gold | Self::Silver => 0.,
         }
     }
     pub fn metalness(self) -> f64 {
-        if self == Self::Gold { 1. } else { 0. }
+        if matches!(self, Self::Gold | Self::Silver) {
+            1.
+        } else {
+            0.
+        }
     }
 }
 
@@ -106,7 +149,46 @@ pub struct Thread {
         skip_serializing_if = "is_default_dye_length"
     )]
     pub dye_length_mm: f64,
+    /// Thickness relative to the other threads: 1 fills the weave's `cover` of its spacing.
+    /// A thread is never wider than its spacing.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub thickness: f64,
+    /// Spun S, the other way round from the usual Z: the ridges of the twist lean the other
+    /// way.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub s_twist: bool,
+    /// How tightly the thread is twisted, relative to its fibre's own twist: 2 has twice the
+    /// turns in a length, 0.5 half.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub twist: f64,
+    /// Depth of the grooves between the plies, 0 (smooth) to 1, in place of the fibre's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groove: Option<f64>,
+    /// Perceptual roughness, 0 to 1, in place of the fibre's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roughness: Option<f64>,
+    /// Metalness, 0 to 1, in place of the fibre's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metalness: Option<f64>,
+    /// Hairiness, 0 to 1, in place of the fibre's own: stray fibres standing off the thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hairiness: Option<f64>,
 }
+
+fn one() -> f64 {
+    1.
+}
+fn is_one(v: &f64) -> bool {
+    *v == 1.
+}
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// Range of a thread's relative thickness.
+pub const THREAD_THICKNESS: std::ops::RangeInclusive<f64> = 0.3..=2.0;
+/// Range of a thread's relative twist.
+pub const THREAD_TWIST: std::ops::RangeInclusive<f64> = 0.25..=4.0;
 
 fn default_dye_length() -> f64 {
     40.
@@ -114,6 +196,16 @@ fn default_dye_length() -> f64 {
 fn is_default_dye_length(v: &f64) -> bool {
     *v == default_dye_length()
 }
+
+/// Threads an uneven or hairy weave's tile spans at least, each way.
+pub const UNEVEN_TILE_THREADS: usize = 32;
+/// How far the fibres at the edge of the hairiest thread stand out of it and leave gaps in
+/// it, in half thread widths.
+const EDGE_FRINGE: f64 = 0.5;
+/// Fibres drawn side by side on one ply of a thread.
+const FIBRES_PER_PLY: f64 = 5.;
+/// Stray fibres standing off one thread pitch of the hairiest thread.
+const HAIRS_PER_PITCH: f64 = 2.5;
 
 /// Longest stretch of thread a tile is lengthened to, to show a space-dyed thread's colours, mm.
 pub const MAX_DYE_REPEAT_MM: f64 = 160.;
@@ -126,7 +218,36 @@ impl Thread {
             plies: vec![],
             dyed: vec![],
             dye_length_mm: default_dye_length(),
+            thickness: 1.,
+            s_twist: false,
+            twist: 1.,
+            groove: None,
+            roughness: None,
+            metalness: None,
+            hairiness: None,
         }
+    }
+    /// Hairiness: the thread's own, or its fibre's.
+    pub fn hairiness(&self) -> f64 {
+        self.hairiness.unwrap_or(self.fibre.hairiness())
+    }
+    /// Perceptual roughness: the thread's own, or its fibre's.
+    pub fn roughness(&self) -> f64 {
+        self.roughness.unwrap_or(self.fibre.roughness())
+    }
+    /// Metalness: the thread's own, or its fibre's.
+    pub fn metalness(&self) -> f64 {
+        self.metalness.unwrap_or(self.fibre.metalness())
+    }
+    /// Length of one turn of the twist in thread pitches, the depth of its grooves (0 to 1)
+    /// and which way it leans (1: Z, -1: S).
+    pub fn twist(&self) -> (f64, f64, f64) {
+        let (turn, depth) = self.fibre.twist();
+        (
+            turn / self.twist,
+            self.groove.unwrap_or(depth),
+            if self.s_twist { -1. } else { 1. },
+        )
     }
     /// A plied, space-dyed thread.
     pub fn variegated(
@@ -137,11 +258,10 @@ impl Thread {
         dye_length_mm: f64,
     ) -> Self {
         Self {
-            color_srgb,
-            fibre,
             plies,
             dyed,
             dye_length_mm,
+            ..Self::new(color_srgb, fibre)
         }
     }
     fn validate(&self) -> Result<(), String> {
@@ -150,6 +270,21 @@ impl Thread {
         }
         if !(2.0..=1000.0).contains(&self.dye_length_mm) {
             return Err("A dyed colour runs 2 to 1000 mm along the thread".into());
+        }
+        if !THREAD_THICKNESS.contains(&self.thickness) {
+            return Err("A thread's thickness is 0.3 to 2 times the others'".into());
+        }
+        if !THREAD_TWIST.contains(&self.twist) {
+            return Err("A thread's twist is 0.25 to 4 times its fibre's".into());
+        }
+        if [self.groove, self.roughness, self.metalness, self.hairiness]
+            .iter()
+            .flatten()
+            .any(|v| !(0.0..=1.0).contains(v))
+        {
+            return Err(
+                "A thread's groove depth, roughness, metalness and hairiness are 0 to 1".into(),
+            );
         }
         Ok(())
     }
@@ -565,6 +700,23 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
         };
         lengthened(warps, &mut spec.weft.iter().chain(pattern_thread))
     };
+    // Flaws and stray hairs that came round with every repeat of a small draft would show
+    // as a pattern: an uneven or hairy weave takes its repeat as often as it takes to
+    // spread them over `UNEVEN_TILE_THREADS` threads.
+    let uneven = spec.irregularity > 0.
+        || spec
+            .warp
+            .iter()
+            .chain(&spec.weft)
+            .any(|t| t.hairiness() > 0.);
+    let spread = |threads: usize| -> usize {
+        if uneven {
+            threads * UNEVEN_TILE_THREADS.div_ceil(threads).max(1)
+        } else {
+            threads
+        }
+    };
+    let (picks, warps) = (spread(picks), if band { warps } else { spread(warps) });
     let mut ppt = ((pitch / TARGET_MM_PER_PX).round() as u32).max(MIN_PX_PER_THREAD);
     let longest = picks.max(warps) as u32;
     if longest * ppt > MAX_SIDE_PX {
@@ -714,26 +866,48 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
     // What a thread looks like at a point: `a` along it (pitches), `across` from its middle
     // line (pitches). Gives how far the point
     // stands out across the thread's rounding (none outside the thread), how deep it lies
-    // in a groove of the twist, and the thread's colour factor there.
+    // in a groove of the twist, the thread's colour factor there, and how much of the point
+    // the thread covers: a thread is a bundle of fibres, so its edge is not a line but a
+    // fringe of them, thinning out from the thread into the hole beside it.
     let strand_at = |s: Strand, a: f64, period: usize, across: f64, thread: &Thread| {
         let slub = 1. + irregular * 0.34 * (noise(s, 1, a, period) - 0.5);
         let wander = irregular * 0.09 * (noise(s, 3, a, period) - 0.5);
-        let half = (half_cover * slub).min(0.5);
-        let q = (across - wander) / half.max(1e-9);
-        if q.abs() >= 1. {
+        let half = (half_cover * thread.thickness * slub).min(0.5);
+        let half = half.max(1e-9);
+        let q = (across - wander) / half;
+        let (turn, depth, lean) = thread.twist();
+        // The edge: one pixel soft on a bare filament. On a hairy thread the fibres at its
+        // edge stand out of it and leave gaps in it, slanting with the twist, as far as
+        // there is room beside the thread.
+        let room = (0.5 / half - 1.).max(0.);
+        let soft = 0.5 / (f64::from(ppt) * half);
+        let fringe = EDGE_FRINGE * thread.hairiness() * (0.6 + 0.4 * irregular);
+        let (inward, outward) = (fringe, (fringe * 1.4).min(room));
+        if q.abs() >= 1. + outward + soft {
             return None;
         }
-        let bulge = (1. - q * q).sqrt();
+        let span = period.min(1 << 20);
+        let fibre_edge = 0.6 * noise(s, 6, a * 7. - lean * q * 9., span * 7)
+            + 0.4 * noise(s, 7, a * 17. - lean * q * 23., span * 17);
+        let reach = 1. - inward + (inward + outward) * fibre_edge;
+        let soft = soft + 0.3 * (inward + outward);
+        let cover =
+            ((reach - q.abs()) / (2. * soft) + 1. - 0.5 * (room / soft).min(1.)).clamp(0., 1.);
+        let cover = cover * cover * (3. - 2. * cover);
+        if cover <= 0. {
+            return None;
+        }
+        let q = q.clamp(-1., 1.);
+        let bulge = (1. - q * q).sqrt().max(0.15);
         // The plies wind round the thread: ridges slanting across it, a whole number of
         // turns in the tile.
-        let (turn, depth) = thread.fibre.twist();
         let plies = thread.plies.len() + 1;
         let span = period.min(1 << 20) as f64;
         // Every ply comes round a whole number of times in the tile.
         let turns = ((span / turn / plies as f64).round().max(1.)) * plies as f64;
         let length = span / turns;
         let (k, kind) = key(s);
-        let phase = a / length + hash(k, kind + 40) + q.asin() / std::f64::consts::PI;
+        let phase = a / length + hash(k, kind + 40) + lean * q.asin() / std::f64::consts::PI;
         let ridge = 0.5 + 0.5 * (std::f64::consts::TAU * phase).cos();
         // The ply on this ridge, and how far along its dye the thread is: a whole number of
         // dye cycles in the tile (none when the tile is shorter than one), each thread
@@ -749,10 +923,23 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
             + a / span * cycles
             + irregular * 0.06 * (noise(s, 4, a, period) - 0.5);
         let rgb = thread.color_at(ply, dye);
-        let groove = depth * (1. - ridge) * bulge.sqrt();
-        let tint =
-            (0.95 + 0.1 * hash(k, kind)) * (1. + irregular * 0.22 * (noise(s, 2, a, period) - 0.5));
-        Some((bulge, groove, tint, rgb))
+        // The fibres of the thread lie along its plies: fine streaks that follow the twist,
+        // each a little lighter or darker and a little proud of or sunk into the thread,
+        // stronger on a hairy fibre and an irregular thread.
+        let fibres = (turns * FIBRES_PER_PLY) as i64;
+        let along = phase * FIBRES_PER_PLY;
+        let (j, f) = (along.floor(), along - along.floor());
+        let f = f * f * (3. - 2. * f);
+        let fibre_at = |j: i64| hash(k * 7919 + j.rem_euclid(fibres) as usize, kind * 16 + 60);
+        let streak = fibre_at(j as i64) * (1. - f) + fibre_at(j as i64 + 1) * f;
+        let fleck = noise(s, 5, a * 4., period.min(1 << 20) * 4);
+        let fibrous = (0.3 + 0.7 * irregular) * (0.35 + 0.65 * thread.hairiness());
+        let groove =
+            ((depth * (1. - ridge) + fibrous * 0.3 * (1. - streak)) * bulge.sqrt()).min(1.);
+        let tint = (0.95 + 0.1 * hash(k, kind))
+            * (1. + irregular * 0.22 * (noise(s, 2, a, period) - 0.5))
+            * (1. + fibrous * (0.24 * (streak - 0.5) + 0.12 * (fleck - 0.5)));
+        Some((bulge, groove, tint, rgb, cover))
     };
     // A band's weft does not come round across it.
     let (period_x, period_y) = (picks, if band { 1 << 30 } else { warps });
@@ -801,21 +988,11 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
             let lean = f64::from(c.slant) * 0.32 * (fx - 0.5);
             let warp_here = strand_at(warp_strand, ax, period_x, fy - 0.5 - lean, warp_thread);
             let weft_here = strand_at(weft_strand, ay, period_y, fx - 0.5, weft_thread);
-            // Where both pass, the draft says which lies on top; elsewhere the one that is
-            // there shows, between the threads it crosses.
-            let shown = match (warp_here, weft_here) {
-                (Some(warp), Some(weft)) => Some(if c.along_warp {
-                    (warp, true)
-                } else {
-                    (weft, false)
-                }),
-                (Some(warp), None) => Some((warp, true)),
-                (None, Some(weft)) => Some((weft, false)),
-                (None, None) => None,
-            };
             let grain = 1. + irregular * 0.07 * (hash((y * width + x) as usize, 9) - 0.5);
-            let (rgb, h, fibre, occlusion) = if let Some(((bulge, groove, tint, rgb), warp)) = shown
-            {
+            // One thread's look here: its colour in linear light, then height, roughness,
+            // metalness and occlusion, and how much of the pixel it covers.
+            let look = |sample: Option<(f64, f64, f64, [u8; 3], f64)>, warp: bool| {
+                let (bulge, groove, tint, rgb, cover) = sample?;
                 // How high the thread rides here, 0 under the crossing thread to 1 over it.
                 let (i, f) = if warp {
                     ((ax - 0.5).floor(), (ax - 0.5).rem_euclid(1.))
@@ -847,12 +1024,35 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
                     * (1. - 0.5 * groove);
                 let occlusion = (0.45 + 0.55 * bulge) * (0.45 + 0.55 * ride) * (1. - 0.6 * groove);
                 let thread = if warp { warp_thread } else { weft_thread };
-                (rgb, h, Some(thread.fibre), occlusion).map_shade(shade)
-            } else {
-                // No thread passes: a hole through the cloth, dark as the shade between the
-                // threads where the opacity map is not used.
-                (weft_thread.color_srgb, 0., None, 0.08).map_shade(0.12)
+                Some((
+                    rgb.map(|v| linear(v) * shade),
+                    [h, thread.roughness(), thread.metalness(), occlusion],
+                    cover,
+                ))
             };
+            // Under everything a hole through the cloth, dark as the shade between the
+            // threads where the opacity map is not used. Over it the two threads, the one
+            // the draft puts on top last: through the fringe of a thread's edge the thread
+            // under it shows, or the hole.
+            let (warp_look, weft_look) = (look(warp_here, true), look(weft_here, false));
+            let layers = if c.along_warp {
+                [weft_look, warp_look]
+            } else {
+                [warp_look, weft_look]
+            };
+            let mut rgb = weft_thread.color_srgb.map(|v| linear(v) * 0.12);
+            let mut maps = [0., 0.95, 0., 0.08];
+            let mut open = 1.;
+            for (thread_rgb, thread_maps, cover) in layers.into_iter().flatten() {
+                for (under, over) in rgb.iter_mut().zip(thread_rgb) {
+                    *under += (over - *under) * cover;
+                }
+                for (under, over) in maps.iter_mut().zip(thread_maps) {
+                    *under += (over - *under) * cover;
+                }
+                open *= 1. - cover;
+            }
+            let [h, roughness, metalness, occlusion] = maps;
             // Selvedges: the weft turns round the outermost warp, so the relief falls away.
             let edge = if band {
                 let from_edge = (y as f64 + 0.5).min(height as f64 - y as f64 - 0.5);
@@ -863,20 +1063,100 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
             let h = h * edge.sqrt();
             let k = (y * width + x) as usize;
             heights[k] = h as f32;
-            color.put_pixel(x, y, image::Rgb(rgb));
-            rough.put_pixel(
-                x,
-                y,
-                image::Luma([unit(fibre.map_or(0.95, Fibre::roughness))]),
-            );
-            metal.put_pixel(
-                x,
-                y,
-                image::Luma([unit(fibre.map_or(0., Fibre::metalness))]),
-            );
+            color.put_pixel(x, y, image::Rgb(rgb.map(encode)));
+            rough.put_pixel(x, y, image::Luma([unit(roughness)]));
+            metal.put_pixel(x, y, image::Luma([unit(metalness)]));
             occl.put_pixel(x, y, image::Luma([unit(occlusion * (0.4 + 0.6 * edge))]));
-            opacity.put_pixel(x, y, image::Luma([if fibre.is_some() { 255 } else { 0 }]));
+            opacity.put_pixel(x, y, image::Luma([unit(1. - open)]));
         }
+    }
+    // Stray fibres stand off every thread: fine hairs lying over the cloth and across its
+    // holes, as many as the thread is hairy. They come round with the tile.
+    let mut hairs = vec![(0f32, [0u8; 3], 0u8); (width * height) as usize];
+    let px = f64::from(ppt);
+    let strands = (0..warps)
+        .map(|w| (Strand::Warp(w), true, w, picks))
+        .chain((0..picks).map(|p| (Strand::Weft(p), false, p, warps)));
+    for (strand, along_x, line, length) in strands {
+        let (k, kind) = key(strand);
+        let count = (length as f64 * HAIRS_PER_PITCH).ceil() as usize;
+        for i in 0..count {
+            let r = |salt: u64| hash(k * 7919 + i, kind * 16 + 100 + salt);
+            let start = r(0) * length as f64;
+            let thread = strand_thread(
+                strand,
+                if along_x {
+                    start as usize % picks
+                } else {
+                    line
+                },
+            );
+            if r(1) >= thread.hairiness() {
+                continue;
+            }
+            let side = if r(2) < 0.5 { -1. } else { 1. };
+            let forward = if r(3) < 0.5 { -1. } else { 1. };
+            let across = line as f64 + 0.5 + side * 0.3 * r(4);
+            let angle = side * (0.15 + 0.9 * r(5));
+            let long = 0.25 + 0.75 * r(6) * r(6);
+            let bend = (r(7) - 0.5) * 0.6;
+            let strength = 0.45 + 0.4 * r(8);
+            // A hair is a little lighter than its thread: light passes through it.
+            let rgb = thread
+                .color_at(i, r(9))
+                .map(|v| v + ((255 - v) as f64 * 0.22) as u8);
+            let rough = unit(thread.roughness());
+            let steps = (long * px * 2.).ceil().max(1.) as usize;
+            for t in 0..=steps {
+                let u = t as f64 / steps as f64;
+                let a = start + forward * angle.cos() * long * u;
+                let c = across
+                    + angle.sin() * long * u
+                    + bend * long * (std::f64::consts::PI * u).sin();
+                let (fx, fy) = if along_x { (a, c) } else { (c, a) };
+                let (fx, fy) = (fx * px - 0.5, fy * px - 0.5);
+                let cover = strength * (1. - u * u);
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let (x, y) = (fx.floor() as i64 + dx, fy.floor() as i64 + dy);
+                    let weight = (1. - (fx - x as f64).abs()) * (1. - (fy - y as f64).abs());
+                    if band && !(0..height as i64).contains(&y) {
+                        continue;
+                    }
+                    let x = x.rem_euclid(width as i64) as u32;
+                    let y = y.rem_euclid(height as i64) as u32;
+                    let hair = &mut hairs[(y * width + x) as usize];
+                    let cover = (cover * weight) as f32;
+                    if cover > hair.0 {
+                        *hair = (cover, rgb, rough);
+                    }
+                }
+            }
+        }
+    }
+    for (k, (cover, rgb, hair_rough)) in hairs.into_iter().enumerate() {
+        if cover <= 0. {
+            continue;
+        }
+        let (x, y) = (k as u32 % width, k as u32 / width);
+        let c = f64::from(cover);
+        let mix = |from: u8, to: u8, c: f64| {
+            (f64::from(from) + (f64::from(to) - f64::from(from)) * c).round() as u8
+        };
+        let under = color.get_pixel(x, y).0;
+        color.put_pixel(
+            x,
+            y,
+            image::Rgb([0, 1, 2].map(|n| mix(under[n], rgb[n], c))),
+        );
+        heights[k] = (heights[k] + 0.15 * cover).min(1.);
+        let was = rough.get_pixel(x, y).0[0];
+        rough.put_pixel(x, y, image::Luma([mix(was, hair_rough, c)]));
+        let was = metal.get_pixel(x, y).0[0];
+        metal.put_pixel(x, y, image::Luma([mix(was, 0, c)]));
+        let was = occl.get_pixel(x, y).0[0];
+        occl.put_pixel(x, y, image::Luma([mix(was, 215, c * 0.6)]));
+        let was = opacity.get_pixel(x, y).0[0];
+        opacity.put_pixel(x, y, image::Luma([was.max(unit(c))]));
     }
     let mut height_map = image::GrayImage::new(width, height);
     for (k, h) in heights.iter().enumerate() {
@@ -929,32 +1209,24 @@ pub fn generate(spec: &WeaveSpec, mode: WeaveMode) -> Result<WovenMaps, String> 
     })
 }
 
-trait MapShade {
-    fn map_shade(self, shade: f64) -> ([u8; 3], f64, Option<Fibre>, f64);
-}
-impl MapShade for ([u8; 3], f64, Option<Fibre>, f64) {
-    /// Darken the thread colour in linear light, keeping its hue.
-    fn map_shade(self, shade: f64) -> ([u8; 3], f64, Option<Fibre>, f64) {
-        let (rgb, h, fibre, occlusion) = self;
-        let lin = |v: u8| {
-            let s = f64::from(v) / 255.;
-            if s <= 0.04045 {
-                s / 12.92
-            } else {
-                ((s + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        let enc = |l: f64| {
-            let l = l.clamp(0., 1.);
-            let s = if l <= 0.003_130_8 {
-                12.92 * l
-            } else {
-                1.055 * l.powf(1. / 2.4) - 0.055
-            };
-            (s * 255.).round() as u8
-        };
-        (rgb.map(|v| enc(lin(v) * shade)), h, fibre, occlusion)
+/// An sRGB channel in linear light, 0 to 1.
+fn linear(v: u8) -> f64 {
+    let s = f64::from(v) / 255.;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
     }
+}
+/// A channel in linear light as sRGB.
+fn encode(l: f64) -> u8 {
+    let l = l.clamp(0., 1.);
+    let s = if l <= 0.003_130_8 {
+        12.92 * l
+    } else {
+        1.055 * l.powf(1. / 2.4) - 0.055
+    };
+    (s * 255.).round() as u8
 }
 
 fn unit(v: f64) -> u8 {
@@ -1099,7 +1371,7 @@ pub fn fabric_appearance(
     a.back_color_srgb = a.back_color_srgb.map(|_| [255; 3]);
     a.weave = None;
     a.metalness = 0.;
-    a.roughness = spec.weft[0].fibre.roughness();
+    a.roughness = spec.weft[0].roughness();
     a.texture = Some(FabricTexture {
         asset_id: assets.color.clone(),
         width_mm: maps.repeat_mm[0],

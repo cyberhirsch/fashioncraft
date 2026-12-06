@@ -27,14 +27,22 @@ Code: `src/garment/woven.rs` (generator, band geometry), `src/cloth.wgsl` and `s
 
 - `threads_per_cm` (2 to 60): one density for warp and weft.
 - `warp`, `weft`: colour sequences, repeated across and along the cloth. A thread has a colour
-  and a `fibre`: `wool` (default), `linen`, `silk` or `gold`. It may also have
+  and a `fibre`: `wool` (default), `cotton`, `linen`, `hemp`, `silk`, `synthetic`, `gold` or
+  `silver`. It may also have
+  - `thickness` (0.3 to 2, default 1): its width relative to the other threads. A thread is
+    never drawn wider than its spacing;
+  - `twist` (0.25 to 4, default 1): how tightly it is twisted, relative to its fibre's own
+    twist, and `s_twist`: spun S, so the ridges lean the other way from the usual Z;
+  - `groove`, `roughness`, `metalness`, `hairiness` (0 to 1): each in place of the fibre's
+    own value;
   - `plies`: colours of other plies twisted into it (a marl); the twist shows them in turn;
   - `dyed` and `dye_length_mm` (default 40): a space-dyed thread, whose colours follow
     `color_srgb` along its length, each over that length, running into each other. With
     several plies each ply is dyed out of step with the others, as in variegated knitting
     yarn (`--example variegated`).
 - `irregularity` (0 to 1, default 0.5): slubs (thick and thin places), a wandering thread
-  line, colour that varies along each thread and a fine grain. 0 is machine-even.
+  line, colour that varies along each thread, the streaks of its fibres and a fine grain.
+  0 is machine-even (a hairy fibre still has its hairs).
 - `cover` (0.5 to 1, default 0.84): how much of its pitch a thread fills. Under 0.78
   (`OPEN_WEAVE_COVER`) the holes between threads show through.
 - `draft`, one of:
@@ -58,7 +66,9 @@ Code: `src/garment/woven.rs` (generator, band geometry), `src/cloth.wgsl` and `s
 Two modes share the generator (`WeaveMode`):
 
 - **Endless fabric**: one repeat in both directions, the least common multiple of the draft's
-  repeat and the colour sequences.
+  repeat and the colour sequences. An uneven or hairy weave takes that repeat as often as it
+  takes to span 32 threads each way (`UNEVEN_TILE_THREADS`), so that its flaws do not come
+  round with every repeat of a small draft.
 - **Band** of a width in mm: `round(width_cm × threads_per_cm)` warp threads across, repeating
   only along its length. Each long side is a selvedge: its outermost warp is always plain
   ground (a pattern weft never reaches it) and the relief falls away where the weft turns. A
@@ -75,10 +85,10 @@ along the warp (a band's length), y across it.
 | base colour | every thread as a continuous cord in its own colour, darker in the grooves of its twist and where it dives under the thread it crosses |
 | height | the thread's rounding, the grooves between its plies, its rise over and dive under the crossing threads; black in the holes |
 | normal | the height's slope, OpenGL convention, for a relief of 0.45 × the thread pitch |
-| roughness | per fibre: wool 0.86, linen 0.72, silk 0.42, gold 0.26 |
-| metalness | 1 where a gold thread shows, 0 elsewhere |
+| roughness | per fibre (see below), or the thread's own |
+| metalness | 1 where a gold or silver thread shows, 0 elsewhere, or the thread's own |
 | occlusion | lower in the twist's grooves and where a thread dives under another |
-| opacity | white where a thread covers, black in the holes between threads |
+| opacity | white where a thread covers, black in the holes between threads, grey in the fringe of fibres at a thread's edge and on stray hairs |
 
 **Threads.** Each warp and weft thread runs all the way through the cloth at a width of
 `cover` × its pitch. Where two cross, the draft says which lies on top; between crossings the
@@ -90,6 +100,40 @@ other, so a float shows which way its thread runs. The turn length and groove de
 fibre (wool loose and deep, silk fine and shallow, gold a strip wound round a core), and a
 whole number of turns fits the tile. The twist is in the height, so the normal and occlusion
 maps carry it too.
+
+**Fibres.** A fibre is a preset of four values, each of which a thread may replace:
+
+| fibre | roughness | twist turn (pitches) | groove | hairiness | metal |
+|---|---|---|---|---|---|
+| wool | 0.86 | 0.62 | 0.55 | 1 | |
+| cotton | 0.8 | 0.55 | 0.4 | 0.5 | |
+| linen | 0.72 | 0.8 | 0.45 | 0.3 | |
+| hemp | 0.78 | 0.9 | 0.5 | 0.6 | |
+| silk | 0.42 | 0.45 | 0.22 | 0.06 | |
+| synthetic | 0.5 | 0.5 | 0.15 | 0 | |
+| gold, silver | 0.26, 0.3 | 0.4 | 0.5 | 0 | yes |
+
+These are looks chosen by eye, not measured values. Silver is gold's metal with the colour
+the thread is given.
+
+**Fibre streaks.** Five fibres lie side by side on each ply and follow its twist; each is a
+little lighter or darker and a little proud of or sunk into the thread, so base colour, height,
+normal and occlusion all show them. They are stronger on a hairy fibre and with
+`irregularity`.
+
+**Soft edges.** A thread is a bundle of fibres, so its edge is a fringe, not a line. The
+edge of a bare filament is one pixel soft. On a hairy thread the fibres at the edge stand
+out of it and leave gaps in it, slanting with the twist: up to half of the thread's half
+width (times its hairiness, more on an irregular weave), as far as there is room beside the
+thread. The fringe is partly opaque; through it the thread underneath shows, or the hole.
+Colour, height, roughness, metalness and occlusion are blended with what lies under the
+fringe. A packed weave (cover 1) keeps closed edges. The fringe is a few pixels wide at
+0.1 mm per pixel: single fibres are not resolved.
+
+**Stray hairs.** Up to 2.5 hairs per thread pitch (times the thread's hairiness) stand off
+each thread: short, slightly bent lines a pixel wide, a little lighter than the thread,
+lying over the neighbouring threads and across the holes. They raise the height a little
+and are partly opaque in the opacity map. They wrap with the tile.
 
 **Space-dyed threads.** A tile is lengthened (the repeat taken several times) until it holds
 one whole dye cycle of its longest dyed thread, up to 160 mm; each thread starts somewhere
@@ -154,7 +198,8 @@ without its bands; diagnostic views (strain, pressure, technical) hide them.
 - **Fabric inspector › Texture set › Generate weave…**, **Materials › Texture › Generate
   weave…** and the command palette (`materials.generate_weave`): the window, with examples to
   start from, the mode, density, thread cover, irregularity, draft, colour sequences (each thread's **…**
-  holds its ply colours and dyed colours) and a live preview. **Apply to
+  holds its ply colours, dyed colours, thickness, twist, S twist and its own groove depth,
+  roughness, metalness and hairiness) and a live preview. **Apply to
   fabric** weaves the selected piece's fabric; **Add band to selected edge** lays a band along
   the selected outline segment; the piece's bands are listed with **Remove**. Maps are written
   to a `woven` folder beside the project and become image assets (copied with the project when
@@ -198,6 +243,12 @@ without its bands; diagnostic views (strain, pressure, technical) hide them.
   cover 0.5, none at 1, and which fabrics get the opacity map.
 - `a_space_dyed_plied_thread_changes_colour_along_its_length_and_ply_by_ply`: the lengthened
   tile, every dye colour present, a marl's alternating plies.
+- `a_thread_sets_its_own_thickness_twist_and_sheen`: a thick thread covers more than a thin
+  one, an S twist mirrors a Z twist, a tighter twist has more grooves, and a thread's own
+  roughness and metalness replace its fibre's; silver is metal, cotton is not.
+- `hairy_threads_have_stray_fibres_and_bare_ones_have_none`: hairs cross the holes of an open
+  wool weave and not of a synthetic one, hairiness 0 removes them, and an uneven tile spans
+  32 threads and still joins itself.
 - `a_band_continues_its_phase_across_a_sewn_seam`: the dress's two hems at a side seam, in the
   paths and in the faces the renderer gets.
 - `a_band_follows_a_curved_edge_at_constant_distance`: a bowed hem; across is the distance to
